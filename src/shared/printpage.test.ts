@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { emptyState, reduce, sayLike, type Action, type MayorlyState } from '../core/index'
+import { bySection, emptyState, reduce, sayLike, type Action, type MayorlyState } from '../core/index'
 import { printPage } from './printpage'
 
 const TZ = 'America/New_York'
@@ -40,6 +40,15 @@ describe('a list on paper', () => {
     expect(html).toContain('<div class="facts">11:30 AM</div>')
     // Of one ledger alone it goes without saying.
     expect(printPage(s, 'Home', [{ title: null, tasks: [ferns] }], T0)).not.toContain('HOM')
+  })
+
+  it('has the sections of a ledger as headings, and says how much a task matters', () => {
+    let s = run(base(), { type: 'ledger/create', id: 'home', name: 'Home', code: 'HOM', criterion: '', glyph: 'house' } as Action, { type: 'section/add', ledgerId: 'home', name: 'Garden' }, add('Call about the boiler', 'home'), add('Mend the fence', 'home'))
+    const [garden] = s.ledgers[0].sections!
+    s = run(s, { type: 'entry/update', id: at(s, 'Mend the fence').id, patch: { sectionId: garden.id, level: 1 } })
+    const html = printPage(s, 'Home', bySection(s, 'home', s.entries).map((g) => ({ title: g.section?.name ?? null, tasks: g.tasks })), T0)
+    expect([html.indexOf('Call about the boiler'), html.indexOf('<h2>Garden</h2>'), html.indexOf('Mend the fence')].every((x, i, all) => x > (all[i - 1] ?? 0))).toBe(true)
+    expect(html.match(/<div class="facts">[^<]*/g)).toEqual(['<div class="facts">p1'])
   })
 
   it('reads nothing in a title as its own, and loads and runs nothing', () => {

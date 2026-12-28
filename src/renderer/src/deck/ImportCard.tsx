@@ -14,7 +14,7 @@ import { ui9Frame } from './ui9'
 // shows and makes nothing itself: `onImport` hands on the plan (shared/import/plan.ts).
 
 /** The columns worth choosing by hand, as they are called here. */
-const COLUMNS: [Field, string][] = [['title', 'Title'], ['notes', 'Notes'], ['group', 'Project'], ['due', 'Due'], ['notBefore', 'Not before'], ['estimate', 'Estimate'], ['priority', 'Priority'], ['tags', 'Tags'], ['status', 'Done'], ['checklist', 'Checklist']]
+const COLUMNS: [Field, string][] = [['title', 'Title'], ['notes', 'Notes'], ['group', 'Project'], ['section', 'Section'], ['due', 'Due'], ['notBefore', 'Not before'], ['estimate', 'Estimate'], ['priority', 'Priority'], ['tags', 'Tags'], ['status', 'Done'], ['checklist', 'Checklist']]
 /** The most lines of what could not be read that are shown. */
 const MOST = 100
 
@@ -119,6 +119,7 @@ export function ImportCard({ s, read: got, from, onImport, onCancel, onChoice, o
         <p className="field-help import-from">
           {from}
           {!own && got.rows.length > 0 && `: ${coming === got.rows.length ? 'all to bring in' : `${coming.toLocaleString('en-US')} to bring in, ${left.toLocaleString('en-US')} left out`}.`}
+          {!own && plan.sections > 0 && ` ${counted(plan.sections, 'new section')} in ${plan.sections === 1 ? 'a ledger' : 'the ledgers'}.`}
         </p>
 
         {own ? (

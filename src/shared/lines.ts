@@ -111,12 +111,12 @@ function readAs(raws: Raw[]): { raws: Raw[]; plain: boolean } {
   }
 }
 
-/** The headings over a line, as a group and what is inside it. One heading over all the others is the page's title, not a group. */
+/** The headings over a line, as a group and what is inside it. One heading of the first rank over all the others is the page's title, not a group. */
 function grouping(raws: Raw[]): (path: { level: number; text: string }[]) => { group: string | null; section: string | null } {
   const levels = [...new Set(raws.filter((r) => r.level).map((r) => r.level))].sort((a, b) => a - b)
   const [top, under] = levels
   const at = raws.findIndex((r) => r.level === top)
-  const title = under !== undefined && raws.filter((r) => r.level === top).length === 1 && raws.filter((r) => r.level === under).length > 1 && raws[at + 1]?.level === under
+  const title = top === 1 && under !== undefined && raws.filter((r) => r.level === top).length === 1 && raws.filter((r) => r.level === under).length > 1 && raws[at + 1]?.level === under
   return (path) => {
     const names = path.filter((h) => !(title && h.level === top)).map((h) => h.text)
     return { group: names[0] ?? null, section: names.slice(1).join(' / ') || null }

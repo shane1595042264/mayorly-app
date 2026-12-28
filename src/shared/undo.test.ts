@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyState, epochOf, onDeskId, openFlow, reduce, type Action, type Ctx, type MayorlyState } from '../core/index'
+import { bySection, droppedOn, emptyState, epochOf, onDeskId, openFlow, reduce, type Action, type Ctx, type MayorlyState } from '../core/index'
 import { eventsIn, onId } from '../core/calevents'
 import { movesTo } from './ordering'
 import { makeUndo, type UndoNote } from './undo'
@@ -99,6 +99,71 @@ describe('undo of what is done by hand', () => {
     expect([w.open().sort(), one.tags ?? [], one.wait ?? null, w.s.entries.find((e) => e.title === 'two')!.subtasks ?? []]).toEqual([['one', 'two'], [], null, []])
   })
 
+  it('says how much a task matters, one or many, and takes it back', async () => {
+    const w = world('one', 'two', 'three')
+    await w.act({ type: 'entry/update', id: w.id('one'), patch: { level: 1 } })
+    expect(w.notes.at(-1)).toMatchObject({ says: 'one: priority 1', loud: true })
+    await w.act({ type: 'entry/batch', ids: [w.id('one'), w.id('two')], patch: { level: 3 } })
+    expect(w.says()).toBe('2 tasks: priority 3')
+    await w.act({ type: 'entry/update', id: w.id('two'), patch: { level: null } })
+    expect(w.says()).toBe('two: no priority')
+    const levels = () => w.s.entries.map((e) => e.level ?? null)
+    w.undo.undo()
+    expect(levels()).toEqual([3, 3, null])
+    w.undo.undo()
+    expect(levels()).toEqual([1, null, null])
+    w.undo.undo()
+    expect(levels()).toEqual([null, null, null])
+    expect(w.undo.redo()).toBe('Done again: one: priority 1')
+    expect(levels()).toEqual([1, null, null])
+  })
+  it('puts a section back where it stood with the tasks that were under it, and takes out one that was made', async () => {
+    const w = world('one', 'two', 'three')
+    const l = w.s.ledgers[0].id
+    const page = () => bySection(w.s, l, openFlow(w.s).filter((e) => e.ledgerId === l)).map((g) => `${g.section?.name ?? '-'}: ${g.tasks.map((e) => e.title).join(' ')}`)
+    const section = (name: string) => w.s.ledgers[0].sections!.find((x) => x.name === name)!.id
+    for (const t of ['one', 'two', 'three']) w.run({ type: 'entry/update', id: w.id(t), patch: { ledgerId: l } })
+    await w.act({ type: 'section/add', ledgerId: l, name: 'Garden' })
+    expect(w.notes.at(-1)).toMatchObject({ says: 'New section: Garden', loud: false })
+    await w.act({ type: 'section/add', ledgerId: l, name: 'Shed' })
+    await w.act({ type: 'entry/batch', ids: [w.id('one'), w.id('two')], patch: { sectionId: section('Garden') } })
+    expect(w.says()).toBe('2 tasks under Garden')
+    const was = page()
+    expect(was).toEqual(['-: three', 'Garden: one two', 'Shed: '])
+    await w.act({ type: 'section/remove', ledgerId: l, id: section('Garden') })
+    expect(w.notes.at(-1)).toMatchObject({ says: 'Section taken off: Garden, its 2 tasks stay in Work', loud: true })
+    expect(page()).toEqual(['-: one two three', 'Shed: '])
+    expect(w.undo.undo()).toBe('Undone: section taken off Garden, its 2 tasks stay in Work')
+    expect(page()).toEqual(was)
+    w.undo.redo()
+    expect(page()).toEqual(['-: one two three', 'Shed: '])
+    w.undo.undo()
+    await w.act({ type: 'section/move', ledgerId: l, id: section('Shed'), to: 0 })
+    expect([w.says(), page()]).toEqual(['Section moved: Shed', ['-: three', 'Shed: ', 'Garden: one two']])
+    await w.act({ type: 'section/rename', ledgerId: l, id: section('Garden'), name: 'Yard' })
+    expect([w.says(), page()[2]]).toEqual(['Section renamed: Yard', 'Yard: one two'])
+    w.undo.undo()
+    w.undo.undo()
+    expect(page()).toEqual(was)
+    w.undo.undo()
+    w.undo.undo()
+    expect(page()).toEqual(['-: one two three', 'Garden: '])
+  })
+  it('takes a task dropped under a heading for one thing, its place there and all', async () => {
+    const w = world('one', 'two', 'three', 'four')
+    const l = w.s.ledgers[0].id
+    for (const t of ['one', 'two', 'three', 'four']) w.run({ type: 'entry/update', id: w.id(t), patch: { ledgerId: l } })
+    w.run({ type: 'section/add', ledgerId: l, name: 'Garden' })
+    const g = w.s.ledgers[0].sections![0].id
+    for (const t of ['one', 'two']) w.run({ type: 'entry/update', id: w.id(t), patch: { sectionId: g } })
+    const flow = () => openFlow(w.s).map((e) => e.title)
+    await w.act(...droppedOn(w.s, [w.id('four')], { ledgerId: l, sectionId: g, before: w.id('two') }))
+    expect([flow(), w.s.entries.find((e) => e.title === 'four')!.sectionId, w.says()]).toEqual([['one', 'four', 'two', 'three'], g, 'four under Garden'])
+    expect(w.undo.undo()).toBe('Undone: four under Garden')
+    expect([flow(), w.s.entries.find((e) => e.title === 'four')!.sectionId ?? null]).toEqual([['one', 'two', 'three', 'four'], null])
+    await w.act({ type: 'entry/update', id: w.id('one'), patch: { ledgerId: null } })
+    expect(w.says()).toBe('one to the tray')
+  })
   it('puts a picture back where it stood, takes one off that was put on, and gives one its name back', async () => {
     const w = world('ferns')
     const file = (n: number) => ({ id: n.toString(16).padStart(64, '0'), name: `fern ${n}.jpg`, type: 'image/jpeg', size: 9, at: T0 })

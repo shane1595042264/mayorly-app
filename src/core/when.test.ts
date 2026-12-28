@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dueOf, dueText, epochOf, momentOf, titleSaid, whenLine } from './when'
+import type { Ledger } from './model'
+import { dueOf, dueText, epochOf, momentOf, readLine, titleSaid, whenLine } from './when'
 import { zonedEpoch } from './zone'
 
 const TZ = 'America/New_York'
@@ -60,6 +61,34 @@ describe('a line that says when', () => {
   })
   it('takes its words out and leaves the rest as it was', () => {
     expect(whenLine('Email  Dana about the   lease by fri', NOW, TZ)).toMatchObject({ title: 'Email Dana about the lease', said: 'by fri' })
+  })
+})
+
+describe('a line that says how much it matters, and where in a ledger it goes', () => {
+  const LEDGERS = [{ id: 'l1', code: 'LGL', name: 'Legal' }, { id: 'l2', code: 'HOM', name: 'Home', sections: [{ id: 's1', name: 'Garden' }, { id: 's2', name: 'Tool shed' }] }, { id: 'l3', code: 'PRJ', name: 'Prj', sections: [{ id: 's3', name: 'To do' }, { id: 's4', name: 'To buy' }] }] as unknown as Ledger[]
+  const read = (t: string) => { const f = readLine(t, LEDGERS, NOW, TZ); return [f.title, 'level' in f ? f.level : undefined, f.sectionId ?? f.ledgerId] }
+  it.each<[string, string, number | null | undefined]>([
+    ['fix the gate p1', 'fix the gate', 1], ['fix the gate P2', 'fix the gate', 2], ['fix the gate p4', 'fix the gate', null],
+    ['fix the gate p1 friday ~20', 'fix the gate', 1], ['fix the gate friday p1 ~20', 'fix the gate', 1], ['fix the gate ~20 friday p1', 'fix the gate', 1], ['fix the gate p3 #phone by friday 5pm', 'fix the gate #phone', 3],
+    ['fix the gate, p1', 'fix the gate', 1], ['fix the gate p1.', 'fix the gate', 1], ['fix the gate p1 every friday', 'fix the gate', 1], ['交房租 p1 明天', '交房租', 1], ['remind me to fix the gate at 5pm p1', 'fix the gate', 1],
+    // Two of them: the last one is the word, and the one before it a part of the title.
+    ['fix the gate p1 p2', 'fix the gate p1', 2],
+  ])('%s', (t, title, level) => expect(read(t).slice(0, 2)).toEqual([title, level]))
+  it.each(['p1 bug in the gate', 'p1: gate', 'fix the p1 bug friday', 'a bug in p1', 'the call with p2', 'p1', 'call p11', 'p1-gate', 'look at p5', 'read "the p1'])('%s says nothing of it', (t) => {
+    expect(readLine(t, LEDGERS, NOW, TZ).level).toBeUndefined()
+    expect(read(t)[0]).toBe(t.replace(/ friday$/, ''))
+  })
+  it.each<[string, string, string]>([
+    ['home/garden: mend the fence', 'mend the fence', 's1'], ['home / garden : mend the fence', 'mend the fence', 's1'], ['home > gard: mend the fence', 'mend the fence', 's1'], ['HOM/Tool shed: axe', 'axe', 's2'], ['mend the fence #home/garden', 'mend the fence', 's1'], ['#home/tool axe', 'axe', 's2'],
+    ['home/garden: mend the fence p1 friday', 'mend the fence', 's1'], ['home: mend the fence', 'mend the fence', 'l2'],
+  ])('%s', (t, title, at) => expect([read(t)[0], read(t)[2]]).toEqual([title, at]))
+  it('and leaves a section nobody has as it is typed, and one that could be two', () => {
+    for (const t of ['home/cellar: sweep', 'legal/garden: sweep', 'prj/to: paint', 'sweep #home/cellar', 'tea/coffee: buy filters', 'https://example.com/a: read it']) expect(read(t)).toEqual([t, undefined, null])
+    expect(read('prj/to buy: paint')[2]).toBe('s4')
+  })
+  it('and stands as it is written where that is asked for', () => {
+    const f = readLine('home/garden: read chapter p1', LEDGERS, NOW, TZ, 9 * 60, ['p1', 'home/garden:'])
+    expect([f.title, f.level, f.ledgerId]).toEqual(['home/garden: read chapter p1', undefined, null])
   })
 })
 

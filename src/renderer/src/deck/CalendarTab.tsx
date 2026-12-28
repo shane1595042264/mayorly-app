@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarBlank, CaretLeft, CaretRight, GearSix, Sparkle, Warning, X } from '@phosphor-icons/react'
 import { eventsIn, type EventOn } from '@core/calevents'
-import { openFlow, tomorrowIn, type Entry, type EntryPatch, type Id, type MayorlyState } from '@core/index'
+import { nextLevel, openFlow, tomorrowIn, type Entry, type EntryPatch, type Id, type MayorlyState } from '@core/index'
 import {
   addDays, dayTimeLabel, firstWeekday, hoursOn, lengthLabel, MIN, minuteOn, newEventTimes, shortDate, startEntry, troubles, wallMinutes, weekDays, weekStart, workedDay, type Trouble, type Worked,
 } from '../../../shared/daylayout'
@@ -209,6 +209,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
         return true
       case 'list.estimate': if (e) goInto('[aria-label="Estimate in minutes"]'); return !!e
       case 'list.rush': return patch({ rush: !e?.rush })
+      case 'list.level': return patch({ level: nextLevel(e?.level) })
       case 'list.later': if (e) dispatch({ type: 'entry/batch', ids: [e.id], to: { day: tomorrowIn(Date.now(), tz) } }); return !!e
       case 'list.moveDown': return nudge(it, 1)
       case 'list.moveUp': return nudge(it, -1)

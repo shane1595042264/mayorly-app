@@ -1,4 +1,4 @@
-import { clockText, dayAt, waitSaid, wallClock, type Entry, type Epoch, type MayorlyState } from '../core/index'
+import { clockText, dayAt, levelText, waitSaid, wallClock, type Entry, type Epoch, type MayorlyState } from '../core/index'
 import { machineZone } from './windows'
 import { realZone } from './import/dates'
 
@@ -49,7 +49,7 @@ export function printPage(s: MayorlyState, title: string, groups: PaperGroup[], 
   // Whose it is, where they are not all one ledger's.
   const mixed = new Set(all.map((e) => e.ledgerId)).size > 1
   const task = (e: Entry, at?: Epoch) => {
-    const facts = [at ? clockText(at, tz) : '', e.due ? due(e.due) : '', mixed ? s.ledgers.find((l) => l.id === e.ledgerId)?.code ?? '' : ''].filter(Boolean)
+    const facts = [levelText(e.level), at ? clockText(at, tz) : '', e.due ? due(e.due) : '', mixed ? s.ledgers.find((l) => l.id === e.ledgerId)?.code ?? '' : ''].filter(Boolean)
     // A step under another one is kept with a dash before it.
     const steps = (e.subtasks ?? []).map((x) => ((under) => `<li style="margin-left:${under.length * 7}pt">${box(x.done)}<span class="what">${safe(x.text.slice(under.length))}</span></li>`)(/^(?:- )*/.exec(x.text)![0]))
     return `<li>${box()}<div class="what">${safe(e.title)}${e.wait ? ` <span>(${safe(waitSaid(s, e.wait))})</span>` : ''}${steps.length ? `<ul class="steps">${steps.join('')}</ul>` : ''}</div>${facts.length ? `<div class="facts">${safe(facts.join(' \u00b7 '))}</div>` : ''}</li>`

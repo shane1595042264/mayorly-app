@@ -18,6 +18,7 @@ const NAMES: Record<Field, string> = {
   notBefore: 'not before|start date|start|start on|starts|begin|begin date|defer|defer date|defer until|scheduled|do date|startdatum|beginn|date de debut|debut|fecha de inicio|inicio|data de inicio|data di inizio|inizio|begindatum|startdato|\u5f00\u59cb\u65e5\u671f|\u5f00\u59cb\u65f6\u95f4|\u958b\u59cb\u65e5\u671f|\u958b\u59cb\u6642\u9593|\u958b\u59cb\u65e5|\uc2dc\uc791\uc77c|\u043d\u0430\u0447\u0430\u043b\u043e',
   estimate: 'estimate|estimated time|time estimate|estimated duration|estimate min|estimated minutes|estimated hours|duration|minutes planned|total work|effort|dauer|aufwand|schatzung|duree|duracion|duracao|durata|duur|\u9884\u8ba1\u65f6\u95f4|\u65f6\u957f|\u9810\u4f30\u6642\u9593|\u6642\u9577|\u898b\u7a4d|\u6240\u8981\u6642\u9593|\uc608\uc0c1 \uc2dc\uac04',
   priority: 'priority|importance|important|prioritat|wichtigkeit|priorite|prioridad|prioridade|priorita|prioriteit|prioritet|priorytet|\u4f18\u5148\u7ea7|\u91cd\u8981\u6027|\u512a\u5148\u7d1a|\u512a\u5148\u5ea6|\uc6b0\uc120\uc21c\uc704|\u043f\u0440\u0438\u043e\u0440\u0438\u0442\u0435\u0442',
+  upNext: 'up next|rush',
   tags: 'tags|tag|labels|label|contexts|context|schlagworter|etiquettes|etiquetas|marcadores|etichette|\u6807\u7b7e|\u6a19\u7c64|\u30bf\u30b0|\u30e9\u30d9\u30eb|\ud0dc\uadf8|\u0442\u0435\u0433\u0438|\u043c\u0435\u0442\u043a\u0438',
   checklist: 'checklist|checklist items|subtasks|sub tasks|subtask|steps|unteraufgaben|sous taches|subtareas|subtarefas|\u5b50\u4efb\u52a1|\u68c0\u67e5\u4e8b\u9879|\u6e05\u5355\u9879|\u5b50\u4efb\u52d9|\u30b5\u30d6\u30bf\u30b9\u30af|\ud558\uc704 \uc791\uc5c5',
   repeat: 'repeat|recurrence|recurring|repeats|frequency|wiederholung|repetition|recurrencia|repeticao|ripetizione|herhaling|\u91cd\u590d|\u91cd\u8907|\u7e70\u308a\u8fd4\u3057|\ubc18\ubcf5',
@@ -30,7 +31,7 @@ const NAMES: Record<Field, string> = {
 }
 const SPLIT = Object.fromEntries(Object.entries(NAMES).map(([f, names]) => [f, names.split('|')])) as Record<Field, string[]>
 /** What is looked for first: a table with "Content" and "Title" has its notes in the first and its titles in the second. */
-const ORDER: Field[] = ['title', 'doneAt', 'status', 'createdAt', 'due', 'notBefore', 'group', 'section', 'notes', 'tags', 'priority', 'estimate', 'checklist', 'repeat', 'link', 'key', 'parent', 'dueTime']
+const ORDER: Field[] = ['title', 'doneAt', 'status', 'createdAt', 'due', 'notBefore', 'group', 'section', 'notes', 'tags', 'priority', 'upNext', 'estimate', 'checklist', 'repeat', 'link', 'key', 'parent', 'dueTime']
 
 /** Which column is which, by their names. */
 export function columnsOf(header: string[]): Columns {

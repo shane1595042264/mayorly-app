@@ -3,7 +3,7 @@ import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTa
 import { ASKERS, DEFAULT_SETTINGS, hotkeysOf } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
 import type {
-  Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, FileRef, GlyphName, HeldSession, HudEvent, Id, ImportItem, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx, TrashedEntry, VoiceSettings, WebOff, WebTrigger,
+  Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, FileRef, GlyphName, HeldSession, HudEvent, Id, ImportItem, Ledger, LeisureItem, Level, MayorlyState, Mode, Plan, Section, Settings, Superset, TokenTx, TrashedEntry, VoiceSettings, WebOff, WebTrigger,
 } from './model'
 import { advance, entrySpentMs, firstBlock, firstOpenInLedger, focusForSlot, initialPlan, leisureBlock, nextInFlow, nextOfFlow, openFlow, type DeployOpts } from './planner'
 import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, PROMPTS_KEPT, SLEEP_GAP_MS, tokensForTomato, WORD_CAP } from './rules'
@@ -28,13 +28,15 @@ import { cleanBy, saidLine, TALK_MOST, talkBack } from './talk'
 import { movedAlong, reminderLine, ringable } from './reminders'
 import { asWritten, cleanAsIs, stillThere } from './aswritten'
 import { asMeant } from './lineparts'
-import { firstFrom, movedOn, nextDays, nextRound, repeatLine, repeatSet, untouchedNext } from './repeats'
-import { dayAt, dayOfDue, epochOf, onItsDay, putOffTo, readLine, whenLine } from './when'
+import { firstFrom, movedOn, nextDays, nextRound, repeatLine, repeatSet, seriesOfTask, untouchedNext } from './repeats'
+import { dayAt, dayOfDue, epochOf, levelIn, onItsDay, putOffTo, readLine, whenLine } from './when'
 import { wallClock } from './zone'
 import { dayMeant } from './day'
 import { usualTimes } from './record'
 import { NOTES_MAX, cleanTags, cleanWait, released, tagsIn, waitsInRound } from './facts'
+import { cleanLevel } from './levels'
 import { cleanPlace } from './place'
+import { cleanSections, foldedSections, movedSection, rankBack, sectionIn, sectionName, sectionRefused, sectionsBack, withSection } from './sections'
 import { cleanReaders, FEEDS_CAP, isGiven, withReaders } from './feeds'
 import { cleanFileName, cleanFiles, filesBack, withFiles } from './files'
 import { forgetStood, stands, standsAgain, stoodBack, stoodOf } from './stood'
@@ -66,7 +68,7 @@ export type Action =
    */
   | { type: 'entry/capture'; text: string; filing?: Filing; start?: boolean; /** The day it is for where the line says none: written in today's list. */ day?: string; /** What it is about: the page or the app it was found in, with the address. */ notes?: string; /** Pictures and files that came with the line. */ files?: FileRef[]; /** Words of it that are meant as they are written, whatever they could be read as (aswritten.ts). */ asIs?: string[] }
   /** `by`: who added it, where that is somebody the ledger is shared with; `id`: given with it, so that the same line sent twice is one entry. */
-  | { type: 'entry/add'; title: string; ledgerId: Id | null; estimateMin: number | null; id?: Id; by?: string }
+  | { type: 'entry/add'; title: string; ledgerId: Id | null; estimateMin: number | null; id?: Id; by?: string; level?: Level | null; /** One of that ledger's. */ sectionId?: Id | null }
   /** The quick drawer: notes, a checklist and context switch rules (cues), the same under an entry and a couch item. */
   | { type: 'entry/note'; id: Id; text: string }
   /** Where you left off on it, or what comes next: a line; empty takes it away. */
@@ -179,7 +181,15 @@ export type Action =
   | { type: 'ledger/create'; /** Its own id, for one whose entries come in the same breath. */ id?: Id; name: string; code?: string; criterion: string; glyph: GlyphName; pays?: boolean; theme?: LedgerTheme; byClerk?: boolean; log?: string }
   /** The clerk folds a ledger it started into another; everything on it moves there. `asked`: the person said so, and it may be one of theirs. */
   | { type: 'ledger/merge'; from: Id; into: Id; log?: string; asked?: boolean }
-  | { type: 'ledger/update'; id: Id; patch: Partial<Pick<Ledger, 'name' | 'code' | 'criterion' | 'glyph' | 'pays' | 'theme'>> & { /** Minutes of focus a week; null for none. */ aimMin?: number | null } }
+  | { type: 'ledger/update'; id: Id; patch: Partial<Pick<Ledger, 'name' | 'code' | 'criterion' | 'glyph' | 'pays' | 'theme'>> & { /** Minutes of focus a week; null for none. */ aimMin?: number | null; /** All of them at once, in their order, each with the id it has: for an undo, and for whoever writes the whole list. Tasks under one that is not in it stand under none. */ sections?: Section[] } }
+  /** A heading inside a ledger (sections.ts): last, or at the place `to`. One of that name is there already, or no room for another: nothing. `id` and `entries`: one that is put back, as what it was and with the tasks that stood in it. */
+  | { type: 'section/add'; ledgerId: Id; name: string; to?: number; id?: Id; entries?: Id[] }
+  /** Its new name; one another section of the ledger has is refused (`sectionRefused` says why). */
+  | { type: 'section/rename'; ledgerId: Id; id: Id; name: string }
+  /** To this place among the ledger's sections. */
+  | { type: 'section/move'; ledgerId: Id; id: Id; to: number }
+  /** The heading goes; its tasks stay in the ledger, with no section. */
+  | { type: 'section/remove'; ledgerId: Id; id: Id }
   | { type: 'ledger/delete'; id: Id }
   | { type: 'superset/save'; superset: Superset }
   | { type: 'superset/delete'; id: Id }
@@ -254,7 +264,7 @@ export type Action =
   | { type: 'sync/merge'; state: unknown; syncedAt: number | null; base?: SyncBase | null; agent?: string; computer?: boolean }
 
 /** What of an entry is changed by hand. */
-export type EntryPatch = Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar' | 'tags' | 'remindAt' | 'heard' | 'repeat' | 'alarm' | 'place'>> & { /** What it waits for; null and it is in the flow again. */ wait?: Wait | null }
+export type EntryPatch = Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'level' | 'sectionId' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar' | 'tags' | 'remindAt' | 'heard' | 'repeat' | 'alarm' | 'place'>> & { /** What it waits for; null and it is in the flow again. */ wait?: Wait | null }
 /** So many at once: a list longer than this is a file, and comes in pieces. */
 export const BATCH_MAX = 1000
 /** The most a ledger's aim for a week can be, minutes. */
@@ -313,6 +323,20 @@ function migrateSync(raw: unknown, local: MayorlyState, now: Epoch): MayorlyStat
     migrated.entries = back(migrated.entries, [...local.trash, ...local.entries])
     migrated.trash = back(migrated.trash, [...local.entries, ...local.trash] as typeof migrated.trash)
     migrated.leisure = back(migrated.leisure, local.leisure)
+  }
+  // And for the sections of a ledger, how much a task matters and which section it stands in.
+  const ranked = [...local.trash, ...local.entries].filter((e) => e.level !== undefined || e.sectionId !== undefined)
+  if (ranked.length) {
+    const here = new Map(ranked.map((e) => [e.id, e]))
+    // The next one of a series was written anew as the one before it was cleared there: it is like that one.
+    const series = new Map(ranked.flatMap((e) => (e.repeat ? [[seriesOfTask(e.id), e] as const] : [])))
+    const mine = (e: Entry) => here.get(e.id) ?? (e.repeat ? series.get(seriesOfTask(e.id)) : undefined)
+    migrated.entries = migrated.entries.map((e) => rankBack(e, mine(e)))
+    migrated.trash = migrated.trash.map((e) => rankBack(e, mine(e)))
+  }
+  if (local.ledgers.some((l) => l.sections !== undefined)) {
+    const here = new Map(local.ledgers.map((l) => [l.id, l]))
+    migrated.ledgers = migrated.ledgers.map((l) => sectionsBack(l, here.get(l.id)))
   }
   // A device's own choices are never another's: from a save somebody imports, the account's come, not what it kept.
   const incoming = accountCopy(migrated)
@@ -655,6 +679,10 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (byClerk && !when.repeat) clerksDay(e, filing, s.settings.calendar.tz, now)
       if (when.repeat) e.repeat = when.repeat
       if (when.alarm) e.alarm = true
+      if (when.level) e.level = when.level
+      // Named by hand with its ledger: the clerk may have thought of another one, and then it is none of its sections.
+      const under = sectionIn(s.ledgers, e.ledgerId, byClerk ? clerk.file(text, s.ledgers).sectionId : filing.sectionId)
+      if (under) e.sectionId = under
       if (notes) e.notes = notes
       if (files.length) e.files = files
       if (action.day && cleanDay(action.day) && !e.due && !e.notBefore && !e.remindAt) planPatch(e, putOffTo(e, action.day, s.settings.calendar.tz), s.settings.calendar.tz)
@@ -677,6 +705,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (!title || (action.id && [...s.entries, ...s.trash].some((x) => x.id === action.id))) break
       const e = addEntry(s, ctx, title, validLedger(s, action.ledgerId), clampEstimate(action.estimateMin))
       if (action.id) e.id = action.id
+      rankPatch(s, e, action)
       const by = cleanBy(action.by)
       if (by) e.by = by
       break
@@ -758,7 +787,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const t = e?.subtasks?.find((x) => x.id === action.subId && !x.done)
       if (!e || !t) break
       e.subtasks = e.subtasks!.filter((x) => x !== t)
-      under(s, e, { id: ctx.newId(), title: t.text, ledgerId: e.ledgerId, estimateMin: null, order: 0, createdAt: now, doneAt: null, tomatoes: 0, ...(e.tags?.length ? { tags: e.tags } : {}) })
+      under(s, e, { id: ctx.newId(), title: t.text, ledgerId: e.ledgerId, estimateMin: null, order: 0, createdAt: now, doneAt: null, tomatoes: 0, ...(e.tags?.length ? { tags: e.tags } : {}), ...(e.sectionId ? { sectionId: e.sectionId } : {}) })
       break
     }
     case 'entry/subtask-add': {
@@ -823,7 +852,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       // A day that can still be read in its title was left there on purpose: the words were meant as they are written.
       if (!e.repeat && !readLine(e.title, [], now, s.settings.calendar.tz, s.settings.reminders.morningMin).said) clerksDay(e, action, s.settings.calendar.tz, now)
       if (action.ledgerId === e.ledgerId) break
-      e.ledgerId = action.ledgerId
+      moveInto(s, e, action.ledgerId)
       e.clerkFiled = { ledgerId: action.ledgerId, model: action.model ?? 'clerk', confidence: action.confidence ?? 'sure' }
       if (e.estimateMin === null && action.estimateMin !== null) e.estimateMin = clampEstimate(action.estimateMin)
       // Filed while on the desk (captured and started): the block follows it to its ledger.
@@ -1016,10 +1045,13 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       // Deleted that day: it stays deleted. Already made: a key run puts it on the desk.
       if (!e && s.trash.some((x) => x.id === id)) break
       if (!e) {
-        const f = clerk.file(recipeLine(s, r.line, action.day), s.ledgers)
+        const line = recipeLine(s, r.line, action.day)
+        const lv = levelIn(line, s.ledgers, now, s.settings.calendar.tz, s.settings.reminders.morningMin)
+        const f = clerk.file(lv?.text ?? line, s.ledgers)
         if (!f.title || f.leisure) break
         e = addEntry(s, ctx, f.title, f.ledgerId, clampEstimate(r.estimateMin ?? f.estimateMin))
         e.id = id
+        rankPatch(s, e, { level: lv?.level, sectionId: f.sectionId })
         if (r.notes) e.notes = r.notes
         // Named by the entry: two computers that each made it make one checklist.
         if (r.steps?.length) e.subtasks = r.steps.map((text, i) => ({ id: `${id}:${i}`, text, done: false }))
@@ -1082,6 +1114,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         if (notes) e.notes = notes
         const tags = cleanTags(it.tags)
         if (tags.length) e.tags = tags
+        rankPatch(s, e, it)
         const steps = (it.checklist ?? []).map((t) => ({ text: cut(t.replace(/^\[x\] /, '').trim(), 160), done: t.startsWith('[x] ') })).filter((t) => t.text).slice(0, 200)
         if (steps.length) e.subtasks = steps.map((t) => ({ id: ctx.newId(), ...t }))
         s.entries.push(e)
@@ -1124,6 +1157,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       s.trash = purgedTrash(s, now).filter((x) => x.id !== t.id)
       const { deletedAt: _gone, ...e } = t
       e.ledgerId = e.ledgerId !== null && s.ledgers.some((l) => l.id === e.ledgerId) ? e.ledgerId : null
+      if (e.sectionId) e.sectionId = sectionIn(s.ledgers, e.ledgerId, e.sectionId)
       // After the deletion, whatever the clock of the device that made that says: a merge goes by the later.
       e.restoredAt = Math.max(now, t.deletedAt + 1)
       e.tomatoes = unharvestedTomatoes(s, e.id, now)
@@ -1178,11 +1212,13 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const into = s.ledgers.find((l) => l.id === action.into)
       // The clerk may fold only a ledger it started: a hand-written one is the user's.
       if (!from || !into || from.id === into.id || (from.handWritten && !action.asked)) break
+      // Its sections come along, those of a name that is there already as one, and its tasks stay under theirs.
+      if (from.sections?.length) into.sections = foldedSections(into.sections ?? [], from.sections)
       for (const e of s.entries) {
-        if (e.ledgerId === from.id) e.ledgerId = into.id
+        if (e.ledgerId === from.id) moveInto(s, e, into.id)
         if (e.clerkFiled?.ledgerId === from.id) e.clerkFiled = { ...e.clerkFiled, ledgerId: into.id }
       }
-      s.trash = s.trash.map((t) => (t.ledgerId === from.id ? { ...t, ledgerId: into.id } : t))
+      s.trash = s.trash.map((t) => (t.ledgerId === from.id ? { ...t, ledgerId: into.id, ...(t.sectionId ? { sectionId: sectionIn(s.ledgers, into.id, t.sectionId) } : {}) } : t))
       for (const ss of s.supersets) for (const sl of ss.slots) if (sl.target.kind === 'ledger' && sl.target.ledgerId === from.id) sl.target.ledgerId = into.id
       const d = s.desk
       for (const b of heldBlocks(d)) {
@@ -1210,6 +1246,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         if (Number.isFinite(min) && min > 0) l.aimMin = Math.min(AIM_MOST, min)
         else delete l.aimMin
       }
+      if (p.sections !== undefined) setSections(s, l, cleanSections(p.sections))
       if (p.code !== undefined) {
         const c = normaliseCode(p.code)
         if (c && !s.ledgers.some((o) => o.id !== l.id && o.code === c)) l.code = c
@@ -1217,6 +1254,33 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (s.desk.block?.ledgerId === l.id) s.desk.block.label = l.name
       // Only a person edits a ledger: one the clerk started becomes theirs, and the clerk leaves it be.
       l.handWritten = true
+      break
+    }
+    case 'section/add': {
+      const l = s.ledgers.find((x) => x.id === action.ledgerId)
+      if (!l || sectionRefused(l, action.name)) break
+      const had = l.sections ?? []
+      const to = withSection(l, action.name, action.to, s.ledgers.some((x) => x.sections?.some((o) => o.id === action.id)) ? undefined : action.id)
+      setSections(s, l, to)
+      const made = to.find((x) => !had.some((o) => o.id === x.id))!
+      const back = new Set(action.entries ?? [])
+      if (back.size) for (const e of s.entries) if (back.has(e.id) && e.ledgerId === l.id && !e.sectionId) e.sectionId = made.id
+      break
+    }
+    case 'section/rename': {
+      const l = s.ledgers.find((x) => x.id === action.ledgerId)
+      if (!l?.sections?.some((x) => x.id === action.id) || sectionRefused(l, action.name, action.id)) break
+      setSections(s, l, l.sections.map((x) => (x.id === action.id ? { ...x, name: sectionName(action.name) } : x)))
+      break
+    }
+    case 'section/move': {
+      const l = s.ledgers.find((x) => x.id === action.ledgerId)
+      if (l?.sections?.some((x) => x.id === action.id)) setSections(s, l, movedSection(l.sections, action.id, action.to))
+      break
+    }
+    case 'section/remove': {
+      const l = s.ledgers.find((x) => x.id === action.ledgerId)
+      if (l?.sections?.some((x) => x.id === action.id)) setSections(s, l, l.sections.filter((x) => x.id !== action.id))
       break
     }
     case 'ledger/delete': {
@@ -2026,8 +2090,9 @@ function updateEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, p: Entry
       if (to !== from) learnRule(s, ctx, e.title, from, to)
     }
     delete e.clerkFiled
-    e.ledgerId = to
+    moveInto(s, e, to)
   }
+  rankPatch(s, e, p)
   if (p.alarm !== undefined) {
     if (p.alarm === true) e.alarm = true
     else delete e.alarm
@@ -2061,6 +2126,33 @@ function updateEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, p: Entry
     }
   }
 }
+/** An entry into another ledger, or the tray: under the section of the same name there, else under none. How much it matters stays as it is. */
+function moveInto(s: MayorlyState, e: Entry, to: Id | null) {
+  e.ledgerId = to
+  if (e.sectionId) e.sectionId = sectionIn(s.ledgers, to, e.sectionId)
+}
+/** How much an entry matters and the section it stands in, each checked; a section its ledger does not have changes nothing. Taken off, either is there and null, or this would look like an app that knows of neither (rankBack). */
+function rankPatch(s: MayorlyState, e: Entry, p: Pick<EntryPatch, 'level' | 'sectionId'>) {
+  if (p.level !== undefined) {
+    const level = cleanLevel(p.level)
+    if (level) e.level = level
+    else if (e.level && p.level === null) e.level = null
+  }
+  if (p.sectionId !== undefined) {
+    const to = sectionIn(s.ledgers, e.ledgerId, p.sectionId)
+    if (to) e.sectionId = to
+    else if (e.sectionId && p.sectionId === null) e.sectionId = null
+  }
+}
+/** A ledger's sections as they are now. The tasks under one that went stand under none, those that were cleared as well. */
+function setSections(s: MayorlyState, l: Ledger, to: Section[]) {
+  const [had, has] = [l.sections ?? [], new Set(to.map((x) => x.id))]
+  if (sameValue(had, to)) return
+  l.sections = to
+  if (had.some((x) => !has.has(x.id))) for (const e of s.entries) if (e.sectionId && e.ledgerId === l.id && !has.has(e.sectionId)) e.sectionId = null
+  // As any other change of a ledger: one the clerk started is the person's from here on.
+  l.handWritten = true
+}
 /** With no time left to ring at it is no alarm: one put there later must not wake anybody who only asked to be reminded. */
 function quietAlarm(e: Entry | undefined, tz: string) {
   if (e?.alarm && !ringable(e, tz)) delete e.alarm
@@ -2088,9 +2180,16 @@ const remindsOf = (s: MayorlyState, line: string, now: number) => !!reminderLine
 const asksAlarm = (s: MayorlyState, line: string, now: number) => !!readLine(line, s.ledgers, now, s.settings.calendar.tz, s.settings.reminders.morningMin).alarm
 
 /** When a captured line is to be done: out of the title it was given, else out of the words as they were typed. */
-function readWhen(s: MayorlyState, title: string, line: string, now: number): Pick<Filing, 'title' | 'estimateMin' | 'due' | 'notBefore' | 'remindAt' | 'repeat' | 'alarm'> {
+function readWhen(s: MayorlyState, called: string, line: string, now: number): Pick<Filing, 'title' | 'estimateMin' | 'due' | 'notBefore' | 'remindAt' | 'repeat' | 'alarm' | 'level'> {
   const tz = s.settings.calendar.tz
-  const [own, typed] = [reminderLine(title, now, tz, s.settings.reminders.morningMin) ?? whenLine(title, now, tz), readLine(line, s.ledgers, now, tz, s.settings.reminders.morningMin)]
+  const typed = readLine(line, s.ledgers, now, tz, s.settings.reminders.morningMin)
+  // How much it matters is out of the title too, where the clerk left it in.
+  const title = (typed.level !== undefined && levelIn(called, s.ledgers, now, tz, s.settings.reminders.morningMin)?.text) || called
+  return { ...whenRead(s, title, typed, now), ...(typed.level !== undefined ? { level: typed.level } : {}) }
+}
+function whenRead(s: MayorlyState, title: string, typed: Filing & { said?: string }, now: number): Pick<Filing, 'title' | 'estimateMin' | 'due' | 'notBefore' | 'remindAt' | 'repeat' | 'alarm'> {
+  const tz = s.settings.calendar.tz
+  const own = reminderLine(title, now, tz, s.settings.reminders.morningMin) ?? whenLine(title, now, tz)
   // What comes back says so in the words as they were typed; a title may still have them.
   if (typed.repeat) return { title: repeatLine(title, now, tz)?.title ?? own.title, estimateMin: typed.estimateMin, due: typed.due ?? null, notBefore: typed.notBefore ?? null, repeat: typed.repeat, ...(typed.remindAt ? { remindAt: typed.remindAt } : {}), ...(typed.alarm ? { alarm: true } : {}) }
   // Asked to be reminded of: the words as they were typed say when, whatever the clerk made of them.
@@ -3293,6 +3392,7 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
       notBefore: e.notBefore ?? null,
       wish: dayMeant(e, now, settings.tz),
       rush: !!e.rush,
+      level: e.level ?? null,
       order: e.order,
       splittable: e.splittable !== false,
       minChunkMin: minChunk,

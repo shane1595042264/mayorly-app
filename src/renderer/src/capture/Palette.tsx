@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowCounterClockwise, ArrowRight, ChatText, Command as CommandIcon, Couch, Gear, Keyboard, ListChecks, Notebook, Play, Plus, Repeat, SquaresFour, type Icon } from '@phosphor-icons/react'
-import { blockView, findTasks, type FoundTask, type MayorlyState } from '@core/index'
+import { blockView, findTasks, foldSearch, type FoundTask, type Ledger, type MayorlyState } from '@core/index'
 import { commandOf, commandsOf, keyOfCommand, nowOf, saidOf, searchCommands, stepped, valueFrom, type Command, type Value } from '../../../shared/commands'
 import type { UiMode } from '../../../shared/bridge'
 import type { Told } from '../../../shared/tell'
 import { bridge } from '../bridge'
 import { HERE, useCommandKey } from '../lib/keyCapture'
+import { openLedger } from '../lib/deckTab'
 import { actionFor, keyLabel, keysFor, recordUse, usesOf } from '../lib/keymap'
 import { hotkeyLabel } from '../lib/keys'
 import { meaningBy, nearest, type Meaning } from '../lib/nearby'
@@ -27,12 +28,15 @@ type Row =
   | { kind: 'do'; c: Command; value?: Value }
   | { kind: 'task'; f: FoundTask }
   | { kind: 'one'; value: Value; label: string }
+  /** The ledger a new section goes into. */
+  | { kind: 'into'; l: Ledger }
   | { kind: 'new' }
   | { kind: 'tell' }
   | { kind: 'pick'; of: NonNullable<Told['options']>[number] }
   | { kind: 'undo' }
 
 const MOST = 9
+const SECTION = 'new:section'
 const rowId = (i: number) => `palette-row-${i}`
 const idOfTask = (f: FoundTask) => (f.kind === 'entry' ? `start:e:${f.entry.id}` : `start:c:${f.item.id}`)
 const titleOf = (f: FoundTask) => (f.kind === 'entry' ? f.entry.title : f.item.title)
@@ -41,7 +45,7 @@ const titleOf = (f: FoundTask) => (f.kind === 'entry' ? f.entry.title : f.item.t
 let words: Promise<Meaning | null> | null = null
 const readWords = () => (words ??= import('../lib/settings-words.json').then((x) => meaningBy(x.default), () => ((words = null), null)))
 
-const ICONS: Record<string, Icon> = { Desk: Play, Ledger: Notebook, Superset: Repeat, 'Go to': ArrowRight, New: Plus, Task: ListChecks, Couch: Couch, Lists: ListChecks, App: SquaresFour, Anywhere: CommandIcon, Pet: SquaresFour }
+const ICONS: Record<string, Icon> = { Desk: Play, Ledger: Notebook, Section: Notebook, Superset: Repeat, 'Go to': ArrowRight, New: Plus, Task: ListChecks, Couch: Couch, Lists: ListChecks, App: SquaresFour, Anywhere: CommandIcon, Pet: SquaresFour }
 
 /** With nothing typed: what the desk wants now, then what is done here most. */
 function offered(s: MayorlyState, all: Command[]): Command[] {
@@ -56,8 +60,10 @@ function offered(s: MayorlyState, all: Command[]): Command[] {
 export function Palette({ s, close, open }: { s: MayorlyState; close: () => void; open: (m: UiMode) => void }) {
   const [text, setText] = useDraft('palette', 'palette-input')
   const [picked, setPicked] = useState(0)
-  /** Inside one setting: its choices, or its number. */
+  /** Inside one setting: its choices, or its number. Or in New section, which asks for its ledger. */
   const [inside, setInside] = useState<string | null>(() => takeWanted())
+  /** The ledger whose page stood here before this box did. */
+  const [ledgerOn] = useState(openLedger)
   /** The line whose shortcut is being pressed. */
   const [keyFor, setKeyFor] = useState<Command | null>(null)
   /** Asked once whether it is meant. */
@@ -78,6 +84,7 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
   const create = useMemo(() => plan(text, s, { tasks: true }), [text, s])
 
   const rows = useMemo<Row[]>(() => {
+    if (inside === SECTION) return s.ledgers.filter((l) => !query || foldSearch(`${l.code} ${l.name}`).includes(foldSearch(query))).map((l): Row => ({ kind: 'into', l }))
     if (setting?.is) {
       const { is } = setting
       const has = (label: string) => !query || label.toLowerCase().includes(query.toLowerCase())
@@ -110,7 +117,7 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
       ...(tells && known ? [{ kind: 'tell' } as const] : []),
       ...(create.run && !tasks.some((f) => titleOf(f).toLowerCase() === query.toLowerCase()) ? [{ kind: 'new' } as const] : []),
     ]
-  }, [s, all, near, query, setting, create, told])
+  }, [s, all, near, query, inside, setting, create, told])
   const at = Math.min(picked, Math.max(0, rows.length - 1))
   // Done, and nothing more was typed: it goes by itself. An answer stays to be read, and a question to be answered.
   const over = !!told?.is?.undoes && !told.is.asks && !told.is.options && !text && picked < 0
@@ -160,6 +167,7 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
       run(setting.id, r.value, open)
       return stay ? undefined : close()
     }
+    if (r.kind === 'into') return void run(SECTION, r.l.id, open)
     if (r.kind === 'task') {
       void dispatch(r.f.kind === 'entry' ? { type: 'desk/select', entryId: r.f.entry.id, ledgerId: r.f.entry.ledgerId } : { type: 'desk/select', leisureId: r.f.item.id })
       return close()
@@ -175,7 +183,9 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
     // A choice or a number with nothing said of what it should be: what it can be.
     if (c.is && c.is.kind !== 'on' && value === undefined) return enter(c.id)
     recordUse(c.id)
-    if (run(c.id, value, open) && !(stay && c.is)) close()
+    const at = c.id === SECTION ? ledgerOn ?? undefined : value
+    if (c.id === SECTION && !at && s.ledgers.length > 1) return enter(c.id)
+    if (run(c.id, at, open) && !(stay && c.is)) close()
   }
   /** A setting changed where it stands, with the arrows. */
   const nudge = (r: Row | undefined, by: 1 | -1): boolean => {
@@ -232,6 +242,9 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
     }
     if (r.kind === 'one') {
       return <li key={String(r.value)} {...props}><span className="find-code" /><span className="find-title">{r.label}</span><span className="find-meta">{setting && r.value === valueNow(setting) ? 'Now' : ''}</span></li>
+    }
+    if (r.kind === 'into') {
+      return <li key={r.l.id} {...props}><Notebook size={16} className="find-code" aria-hidden /><span className="find-title">{r.l.name}</span><span className="find-meta">{r.l.sections?.map((x) => x.name).join(', ') || r.l.code}</span></li>
     }
     if (r.kind === 'new') {
       return (
@@ -293,7 +306,7 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
             if (told?.is && !told.is.asks && e.target.value) setTold(null)
           }}
           onKeyDown={onKey}
-          placeholder={told ? (told.is?.asks ? 'Your answer' : told.is ? 'Anything else?' : '') : !setting ? 'A setting, a page, a task, or what you want: focus 45' : setting.is?.kind === 'number' ? `${setting.is.min} to ${setting.is.max}${setting.is.unit === '%' ? '%' : setting.is.unit ? ' minutes' : ''}` : 'Which one'}
+          placeholder={told ? (told.is?.asks ? 'Your answer' : told.is ? 'Anything else?' : '') : !setting ? 'A setting, a page, a task, or what you want: focus 45' : setting.is?.kind === 'number' ? `${setting.is.min} to ${setting.is.max}${setting.is.unit === '%' ? '%' : setting.is.unit ? ' minutes' : ''}` : inside === SECTION ? 'Which ledger' : 'Which one'}
         />
       </div>
       <div className="capture-under">
@@ -304,13 +317,13 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
           </div>
         )}
         {keyFor ? <KeyFor c={keyFor} done={() => (setKeyFor(null), setTimeout(() => input.current?.focus()))} /> : rows.length === 0 ? told ? null : (
-          <p className="capture-preview">{setting ? 'That is none of what it can be.' : 'Nothing like that.'}</p>
+          <p className="capture-preview">{inside === SECTION ? 'No ledger of that name.' : setting ? 'That is none of what it can be.' : 'Nothing like that.'}</p>
         ) : (
           <ul className="find-list" id="palette-list" role="listbox" aria-label="Everything">{rows.map(line)}</ul>
         )}
         {!keyFor && (
           <footer className="hint-row">
-            <Hint k={label('palette.run')}>{row?.kind === 'do' && row.c.is ? (row.c.is.kind === 'on' ? 'Turn' : row.value === undefined ? 'Choose' : 'Set') : row?.kind === 'new' ? 'Add' : row?.kind === 'one' ? 'Set' : row?.kind === 'tell' ? (told?.is?.asks ? 'Answer' : 'Ask') : row?.kind === 'pick' ? 'That one' : row?.kind === 'undo' ? 'Undo' : told ? 'Close' : 'Do'}</Hint>
+            <Hint k={label('palette.run')}>{row?.kind === 'do' && row.c.is ? (row.c.is.kind === 'on' ? 'Turn' : row.value === undefined ? 'Choose' : 'Set') : row?.kind === 'new' ? 'Add' : row?.kind === 'one' ? 'Set' : row?.kind === 'tell' ? (told?.is?.asks ? 'Answer' : 'Ask') : row?.kind === 'pick' || row?.kind === 'into' ? 'That one' : row?.kind === 'undo' ? 'Undo' : told ? 'Close' : 'Do'}</Hint>
             {row?.kind === 'do' && row.c.is && <Hint k={`${label('palette.less')} ${label('palette.more')}`}>Change it here</Hint>}
             {commandFor(row) && <Hint k={label('palette.key')}>{keyOfCommand(s.settings, commandFor(row)!) ? 'Other shortcut' : 'Give it a shortcut'}</Hint>}
             <Hint k="Esc">{inside ? 'Back' : 'Close'}</Hint>

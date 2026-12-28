@@ -6,7 +6,7 @@ import type { FlowOrder, FlowView, KeptView } from './model'
 export const VIEW_NAME_MAX = 30
 const WORDS_MAX = 80
 const VIEWS: FlowView[] = ['all', 'today', 'coming', 'none', 'waiting']
-const ORDERS: FlowOrder[] = ['yours', 'due', 'ledger', 'new', 'short']
+const ORDERS: FlowOrder[] = ['yours', 'level', 'due', 'ledger', 'new', 'short']
 
 export function cleanViews(raw: unknown): KeptView[] {
   const line = (v: unknown, most: number) => (typeof v === 'string' ? cut(v.replace(/\s+/g, ' ').trim(), most).trim() : '')

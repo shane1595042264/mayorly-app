@@ -107,15 +107,16 @@ export function buildServer(auth: AuthInfo | undefined): McpServer {
     description: 'The open entries (things to do), in the order the flow works them, grouped by ledger. Each has an id for mayorly_update_entry, mayorly_clear_entry and mayorly_start, its estimate, due time, tomatoes of focus so far, and whether it is on the desk. Filter with ledger (a code such as WRK, a name, or "tray" for unfiled lines). Pages with limit and offset. Example: "What is left in my work ledger?" gives ledger="work".',
     inputSchema: z.strictObject({
       ledger: z.string().max(100).optional().describe('A ledger code, name or id; "tray" for entries filed nowhere. Leave out for every ledger.'),
+      priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional().describe('Only entries of this priority, 1 the most.'),
       limit: z.number().int().min(1).max(200).default(50).describe('How many entries to return.'),
       offset: z.number().int().min(0).default(0).describe('How many to skip, for the next page.'),
     }),
     annotations: READ,
-  }, async ({ ledger, limit, offset }) => guarded('mayorly_list_entries', () => read((s, at) => entriesView(s, at, { ledger, limit, offset }))))
+  }, async ({ ledger, priority, limit, offset }) => guarded('mayorly_list_entries', () => read((s, at) => entriesView(s, at, { ledger, priority, limit, offset }))))
 
   server.registerTool('mayorly_list_ledgers', {
     title: 'Ledgers',
-    description: 'The ledgers entries are filed into: code, name, what belongs there, how many are open, and whether its time earns coins. A captured line that starts with a code and a colon ("WRK: ...") is filed into that ledger.',
+    description: 'The ledgers entries are filed into: code, name, what belongs there, the sections (headings) inside, how many are open, and whether its time earns coins. A captured line that starts with a code and a colon ("WRK: ...") is filed into that ledger.',
     inputSchema: z.strictObject({}),
     annotations: READ,
   }, async () => guarded('mayorly_list_ledgers', () => read((s) => ledgersView(s))))

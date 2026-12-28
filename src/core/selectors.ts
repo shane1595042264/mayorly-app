@@ -4,7 +4,8 @@ import { coinsBetween, coinsOf, focusBetween, latest, spentOn } from './logindex
 import { shownChore } from './chores'
 import { openFlow, openTasks, peekNext, supersetOf } from './planner'
 import { restSession, switchBack, switchSession, type Action } from './reducer'
-import { matchLedger, parseEstimate } from './clerk'
+import { parseEstimate, placeAsked } from './clerk'
+import { levelWord } from './levels'
 import { COUCH_COINS_PER_TOMATO } from './rules'
 import { SOON_MS } from './schedule'
 import { startOfDayIn } from './zone'
@@ -213,21 +214,18 @@ export function findTasks(s: MayorlyState, query: string, limit = 8): FoundTask[
   const recent = new Map(recentTasks(s).map((f, i) => [idOf(f), i]))
   const soonest = (f: FoundTask) => recent.get(idOf(f)) ?? recent.size
   const ledgers = new Map(s.ledgers.map((l) => [l.id, foldSearch(`${l.name} ${l.code}`)]))
+  // With the section it stands in, and p1 to p3 asks for what stands at that priority, unless a title has the word.
+  const sections = new Map(s.ledgers.flatMap((l) => (l.sections ?? []).map((x) => [x.id, foldSearch(x.name)] as const)))
+  const groupOf = (e: Entry) => (e.ledgerId ? [ledgers.get(e.ledgerId) ?? '', (e.sectionId && sections.get(e.sectionId)) ?? ''].join(' ').trim() : 'tray')
   // An estimate at the end ("~20m") is how long, not what: it is not searched for.
-  let raw = parseEstimate(query.trim()).rest.trim()
-  let only: Id | null | undefined
-  const filing = raw.match(/^#(\S+)\s*(.*)$/) ?? raw.match(/^([^\s:]+):\s*(.*)$/)
-  if (filing) {
-    const word = filing[1].toLowerCase()
-    const ledger = matchLedger(word, s.ledgers)
-    if (ledger) { only = ledger.id; raw = filing[2] }
-    else if (word === 'tray') { only = null; raw = filing[2] }
-  }
+  const typed = parseEstimate(query.trim()).rest.trim()
+  const filing = placeAsked(typed, s.ledgers)
+  const [raw, only] = [filing?.rest ?? typed, filing?.ledgerId]
   const all = [
-    ...openTasks(s).map((entry) => ({ found: { kind: 'entry', entry } as FoundTask, ledgerId: entry.ledgerId as Id | null | undefined, title: foldSearch(entry.title), group: entry.ledgerId ? (ledgers.get(entry.ledgerId) ?? '') : 'tray' })),
-    ...leisureList(s).map((item) => ({ found: { kind: 'leisure', item } as FoundTask, ledgerId: undefined as Id | null | undefined, title: foldSearch(item.title), group: 'couch leisure' })),
+    ...openTasks(s).map((entry) => ({ found: { kind: 'entry', entry } as FoundTask, ledgerId: entry.ledgerId as Id | null | undefined, title: foldSearch(entry.title), group: groupOf(entry), level: entry.level ?? null })),
+    ...leisureList(s).map((item) => ({ found: { kind: 'leisure', item } as FoundTask, ledgerId: undefined as Id | null | undefined, title: foldSearch(item.title), group: 'couch leisure', level: null })),
   ]
-    .filter((x) => only === undefined || (x.found.kind === 'entry' && x.ledgerId === only))
+    .filter((x) => only === undefined || (x.found.kind === 'entry' && x.ledgerId === only && (!filing?.sectionId || x.found.entry.sectionId === filing.sectionId)))
     .sort((a, b) => soonest(a.found) - soonest(b.found))
   const q = foldSearch(raw)
   // Nothing typed lists what was used last. Something typed that folds to nothing (only an
@@ -240,8 +238,9 @@ export function findTasks(s: MayorlyState, query: string, limit = 8): FoundTask[
       // One letter, or two typed alone, count only where a word starts, so "e" or "le" does not
       // match every title; "up" in "folow up" still finds "follow-up".
       const has = (text: string, w: string) => (w.length === 1 || (w.length === 2 && words.length === 1) ? startsWord(text, w) : text.includes(w))
-      const exact = words.every((w) => has(x.title, w) || has(x.group, w))
-      const near = exact || words.every((w) => has(x.title, w) || has(x.group, w) || nearWord(x.title, w))
+      const theirs = (w: string) => has(x.group, w) || (x.level !== null && levelWord(w) === x.level)
+      const exact = words.every((w) => has(x.title, w) || theirs(w))
+      const near = exact || words.every((w) => has(x.title, w) || theirs(w) || nearWord(x.title, w))
       // Said the way you would say it, one word more than the title holds ("book haircut
       // tomorrow"): of three words or more, all but one is enough, ranked last.
       const matched = words.filter((w) => has(x.title, w) || nearWord(x.title, w))

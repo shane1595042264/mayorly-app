@@ -320,6 +320,7 @@ export const DEEDS: Record<string, Deed> = {
   'new:chore': go('New chore', { tab: 'Chores', press: 'list.new' }, 'dishes, routine, repeat, add', 'New'),
   'new:couch': go('New couch item', { tab: 'Leisure', press: 'list.new' }, 'game, show, leisure, add', 'New'),
   'new:ledger': go('New ledger', { tab: 'Shelf', press: 'shelf.new' }, 'list, project, category, add', 'New'),
+  'new:section': { title: 'New section', group: 'New', words: 'heading in a ledger, divider, group tasks, sub list, add', act: () => 'No ledger to put it in yet' },
   'ask:calendar': go('Ask the clerk about the calendar', { tab: 'Calendar', press: 'cal.ask' }, 'move, reschedule, plan', 'Go to'),
 
   'go:Flow': go('Flow', { tab: 'Flow' }, 'tasks, list, everything open, to do'),
@@ -416,6 +417,7 @@ export function commandsOf(s: MayorlyState, o: On): Command[] {
       { id: `start:l:${l.id}`, title: `Focus on ${l.name}`, group: 'Ledger', words: `${l.code}, ledger, start, pomodoro` },
       { id: `open:l:${l.id}`, title: `Open ${l.name}`, group: 'Ledger', words: `${l.code}, ledger, list, tasks` },
       { id: `share:l:${l.id}`, title: `Share ${l.name}`, group: 'Ledger', words: `${l.code}, link, invite, family, others, together, collaborate, groceries` },
+      ...(l.sections ?? []).map((x): Command => ({ id: `open:h:${x.id}`, title: `Open ${l.name}, ${x.name}`, group: 'Section', words: `${l.code}, section, heading` })),
     ]),
     ...s.settings.views.map((v): Command => ({ id: `look:${v.name}`, title: `Flow: ${v.name}`, group: 'View', words: `view, filter, smart list, ${v.words}` })),
     ...s.supersets.map((x): Command => ({ id: `start:s:${x.id}`, title: `Start ${x.name}`, group: 'Superset', words: 'superset, rotation, rounds' })),
@@ -479,14 +481,14 @@ export type Step =
   /** As its shortcut. */
   | { do: 'key'; action: HotkeyAction }
   | { do: 'page'; page: Page }
-  /** The page of a ledger. */
-  | { do: 'ledger'; id: string; share?: boolean }
+  /** The page of a ledger: at one of its sections, or with the box for a new one open (null). */
+  | { do: 'ledger'; id: string; share?: boolean; section?: string | null }
   /** The flow in a view that was kept. */
   | { do: 'view'; name: string }
   /** Onto that task, as a pick in Find is. */
   | { do: 'task'; kind: 'e' | 'c'; id: string }
   | { do: 'shell'; shell: Shell }
-  /** The box opens on it: a number wants one. */
+  /** The box opens on it: a number wants one, a new section its ledger. */
   | { do: 'ask'; id: string }
   /** Why not. */
   | { do: 'no'; why: string }
@@ -517,6 +519,15 @@ export function stepOf(s: MayorlyState, id: string, o: On, now: number, value?: 
     if (kind === 's') return s.supersets.some((y) => y.id === x) ? { do: 'act', action: { type: 'desk/deploy', mode: 'superset', supersetId: x } } : { do: 'no', why: 'That superset is gone' }
     if (!s.ledgers.some((l) => l.id === x)) return { do: 'no', why: 'That ledger is gone' }
     return how !== 'start' ? { do: 'ledger', id: x, ...(how === 'share' ? { share: true } : {}) } : { do: 'act', action: { type: 'desk/select', entryId: null, ledgerId: x } }
+  }
+  if (id.startsWith('open:h:')) {
+    const l = s.ledgers.find((y) => y.sections?.some((x) => x.id === id.slice(7)))
+    return l ? { do: 'ledger', id: l.id, section: id.slice(7) } : { do: 'no', why: 'That section is gone' }
+  }
+  // Whoever knows which ledger is open says it as the value; with one ledger there is nothing to ask.
+  if (id === 'new:section' && s.ledgers.length) {
+    const l = value === undefined ? (s.ledgers.length === 1 ? s.ledgers[0] : null) : s.ledgers.find((x) => x.id === value)
+    return l ? { do: 'ledger', id: l.id, section: null } : value === undefined ? { do: 'ask', id } : { do: 'no', why: 'That ledger is gone' }
   }
   if (id.startsWith('look:')) return s.settings.views.some((v) => v.name === id.slice(5)) ? { do: 'view', name: id.slice(5) } : { do: 'no', why: 'That view is gone' }
   if (id.startsWith('make:')) {

@@ -1,5 +1,5 @@
 import {
-  VIEW_NAME_MAX, addDays, agendaOf, comingDays, cut, dayAt, dayEdges, dayPlace, daysBetween, entrySpentMs, foldSearch, normalize, openFlow, subtract, todayOf, clip, waitingOf, waitSaid,
+  VIEW_NAME_MAX, addDays, agendaOf, comingDays, cut, dayAt, dayEdges, dayPlace, daysBetween, entrySpentMs, foldSearch, levelRank, levelText, levelWord, normalize, openFlow, sectionOf, subtract, todayOf, clip, waitingOf, waitSaid,
   type Entry, type Epoch, type FlowOrder, type FlowView, type KeptView, type MayorlyState,
 } from '../core/index'
 import { eventsIn } from '../core/calevents'
@@ -15,7 +15,7 @@ export const FLOW_VIEWS: { id: FlowView; label: string }[] = [
 /** The views there is something to turn to in: what waits has one once something does. */
 export const viewsOf = (counts: Record<FlowView, number>, view: FlowView) => FLOW_VIEWS.filter((v) => v.id !== 'waiting' || counts.waiting > 0 || view === 'waiting')
 export const FLOW_ORDERS: { id: FlowOrder; label: string }[] = [
-  { id: 'yours', label: 'My order' }, { id: 'due', label: 'By day' }, { id: 'ledger', label: 'By ledger' }, { id: 'new', label: 'Newest first' }, { id: 'short', label: 'Shortest first' },
+  { id: 'yours', label: 'My order' }, { id: 'level', label: 'By priority' }, { id: 'due', label: 'By day' }, { id: 'ledger', label: 'By ledger' }, { id: 'new', label: 'Newest first' }, { id: 'short', label: 'Shortest first' },
 ]
 
 export interface FlowGroup {
@@ -42,27 +42,35 @@ export function flowCounts(s: MayorlyState, now: Epoch): Record<FlowView, number
 /** Everything written on a task, for the words somebody looks for; "@home" in a title is found as it is written. */
 function written(s: MayorlyState, e: Entry): string {
   const l = s.ledgers.find((x) => x.id === e.ledgerId)
-  return foldSearch([e.title, e.notes ?? '', ...(e.subtasks ?? []).map((t) => t.text), ...(e.cues ?? []), e.next ?? '', ...(e.tags ?? []).map((t) => `#${t}`), e.wait ? waitSaid(s, e.wait) : '', l ? `#${l.code} ${l.name}` : '#tray tray'].join('\n'))
+  return foldSearch([e.title, e.notes ?? '', ...(e.subtasks ?? []).map((t) => t.text), ...(e.cues ?? []), e.next ?? '', ...(e.tags ?? []).map((t) => `#${t}`), e.wait ? waitSaid(s, e.wait) : '', l ? `#${l.code} ${l.name}` : '#tray tray', sectionOf(s, e)?.name ?? ''].join('\n'))
 }
 /**
- * Those that hold all the words. One with a minus before it must not be there ("-#phone"), and ~15 is what takes a quarter
- * of an hour at the most, by its estimate.
+ * Those that hold all the words. One with a minus before it must not be there ("-#phone"), ~15 is what takes a quarter of
+ * an hour at the most, by its estimate, and p1 is what stands at that priority, or has the word in it; of p1 and p2 either
+ * will do, since no task is both.
  */
 export function holding(s: MayorlyState, tasks: Entry[], words: string, now?: Epoch): Entry[] {
-  const all = words.trim().split(/\s+/)
+  const typed = words.trim().split(/\s+/)
+  const levels = typed.filter((w) => levelWord(w.replace(/^-/, '')))
+  const all = typed.filter((w) => !levels.includes(w))
+  const [no, yes] = [levels.filter((w) => w[0] === '-').map((w) => w.slice(1).toLowerCase()), levels.filter((w) => w[0] !== '-').map((w) => w.toLowerCase())]
   const most = all.flatMap((w) => { const m = /^~(\d{1,3})(m|h)?$/i.exec(w); return m ? [Number(m[1]) * (/h/i.test(m[2] ?? '') ? 60 : 1)] : [] })
   const said = all.filter((w) => !/^(?:-|~|~\d{1,3}[mh]?)$/i.test(w))
   const of = (xs: string[]) => xs.flatMap((w) => foldSearch(w).split(/\s+/)).filter(Boolean)
   const [without, has] = [of(said.filter((w) => /^-./.test(w)).map((w) => w.slice(1))), of(said.filter((w) => !/^-./.test(w)))]
-  if (!most.length && !without.length && !has.length) return tasks
+  if (!most.length && !without.length && !has.length && !levels.length) return tasks
   return tasks.filter((e) => {
+    if (levels.length) {
+      const at = [levelText(e.level), ...written(s, e).split(' ')]
+      if ((yes.length && !yes.some((w) => at.includes(w))) || no.some((w) => at.includes(w))) return false
+    }
     if (most.length && !(e.estimateMin && (now === undefined ? e.estimateMin : leftMin(s, e, now)!) <= Math.min(...most))) return false
     const text = without.length || has.length ? written(s, e) : ''
     return has.every((w) => text.includes(w)) && !without.some((w) => text.includes(w))
   })
 }
 /** What the box can be told, in a line. */
-export const FIND_HOW = 'Words, a #tag or a ledger. -word is without it, ~15 is fifteen minutes or less.'
+export const FIND_HOW = 'Words, a #tag, a ledger or a section. -word is without it, ~15 is fifteen minutes or less, p1 is priority 1.'
 
 // ---- Kept views ----
 
@@ -101,7 +109,7 @@ function sorted(s: MayorlyState, tasks: Entry[], order: FlowOrder, now: Epoch): 
   const day = (e: Entry) => (e.notBefore && e.notBefore > now ? e.notBefore : e.due ?? Infinity)
   const ledger = new Map(s.ledgers.map((l, i) => [l.id, i]))
   const by: Record<Exclude<FlowOrder, 'yours'>, (e: Entry) => number> = {
-    due: day, ledger: (e) => (e.ledgerId === null ? -1 : ledger.get(e.ledgerId) ?? -1), new: (e) => -e.createdAt, short: (e) => leftMin(s, e, now) ?? Infinity,
+    due: day, level: levelRank, ledger: (e) => (e.ledgerId === null ? -1 : ledger.get(e.ledgerId) ?? -1), new: (e) => -e.createdAt, short: (e) => leftMin(s, e, now) ?? Infinity,
   }
   const of = new Map(tasks.map((e) => [e.id, by[order](e)]))
   return [...tasks].sort((a, b) => { const [x, y] = [of.get(a.id)!, of.get(b.id)!]; return x === y ? a.order - b.order : x < y ? -1 : 1 })

@@ -1,4 +1,4 @@
-import { entryTomatoes, foldSearch, leisureSpentMs, oftenSaid, openFlow, placeSaid, type Entry, type Ledger, type LeisureItem, type MayorlyState, waitSaid } from '../core/index'
+import { entryTomatoes, foldSearch, leisureSpentMs, oftenSaid, openFlow, placeSaid, sectionOf, type Entry, type Ledger, type LeisureItem, type MayorlyState, waitSaid } from '../core/index'
 
 // What is in Mayorly as somebody outside it is told: the connector's tools (server/src/connector/) and the AI that reads
 // a longer request said out loud (more.ts). Pure: views of the document, in the account's own zone.
@@ -60,6 +60,8 @@ export function entryOut(s: MayorlyState, e: Entry, now: number, onDesk: Set<str
     id: e.id,
     title: e.title,
     ledger: ledgerOf(s, e.ledgerId)?.code ?? null,
+    ...(sectionOf(s, e) ? { section: sectionOf(s, e)!.name } : {}),
+    ...(e.level ? { priority: e.level } : {}),
     estimate_min: e.estimateMin,
     due: when(e.due ?? null, tz),
     ...(e.remindAt ? { remind_at: when(e.remindAt, tz) } : {}),
@@ -104,6 +106,7 @@ export function entryFull(s: MayorlyState, e: Entry, now: number) {
     id: e.id,
     title: e.title,
     ledger: ledgerRef(ledgerOf(s, e.ledgerId)) ?? 'tray',
+    section: sectionOf(s, e)?.name ?? null,
     state: e.doneAt === null ? 'open' : 'cleared',
     ...(e.doneAt === null ? (at < 0 ? {} : { position: at + 1 }) : { cleared: local(e.doneAt, tz) }),
     estimate_min: e.estimateMin,
@@ -114,6 +117,7 @@ export function entryFull(s: MayorlyState, e: Entry, now: number) {
     place: e.place ? placeSaid(e.place) : null,
     repeat: e.repeat ? oftenSaid(e.repeat) : 'once',
     up_next: !!e.rush,
+    priority: e.level ?? null,
     tags: e.tags ?? [],
     waiting: e.wait ? waitSaid(s, e.wait) : null,
     one_piece: e.splittable === false,

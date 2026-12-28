@@ -1,8 +1,9 @@
-import { useState } from 'react'
-import { ArrowSquareOut, Hash, HourglassMedium, MapPin, MoonStars } from '@phosphor-icons/react'
-import { foldSearch, placeSaid, placesKnown, tagsOf, typedPlace, typedTags, typedWait, waitSaid, type Entry, type EntryPatch, type MayorlyState } from '@core/index'
+import { useRef, useState } from 'react'
+import { ArrowSquareOut, Flag, Hash, HourglassMedium, MapPin, MoonStars } from '@phosphor-icons/react'
+import { foldSearch, LEVELS, levelSaid, placeSaid, placesKnown, sectionOf, sectionsOf, tagsOf, typedPlace, typedTags, typedWait, waitSaid, type Entry, type EntryPatch, type Id, type Level, type MayorlyState } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { linkName, linksIn } from '../../../shared/links'
+import { stepIn } from '../lib/a11y'
 import { openLink } from '../lib/Linked'
 import { useLeave } from '../lib/useLeave'
 import { Pop } from './DueBox'
@@ -12,6 +13,41 @@ import { Pop } from './DueBox'
 
 /** The addresses in its notes and checklist; one in the title opens from there. */
 const linksOf = (t: Pick<Entry, 'title' | 'notes' | 'subtasks'>) => linksIn(t.notes, ...(t.subtasks ?? []).map((x) => x.text)).filter((x) => !linksIn(t.title).includes(x))
+
+/** How much it matters: one of four, and the arrows go along them, as in any group where one is on. */
+export function LevelField({ level, set }: { level: Level | null | undefined; set: (level: Level | null) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const all: (Level | null)[] = [...LEVELS, null]
+  const at = all.indexOf(level || null)
+  return (
+    <div className="seg level-pick" role="radiogroup" aria-label="Priority" ref={box} onKeyDown={(e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      const to = stepIn(e.key, at, all.length) ?? stepIn(e.key, at, all.length, 'column')
+      if (to === null) return
+      // The arrows are this row's while the keys are in it, and not the list's under it.
+      e.preventDefault()
+      e.stopPropagation()
+      set(all[to]);
+      (box.current?.children[to] as HTMLElement | undefined)?.focus()
+    }}>
+      {all.map((x, i) => (
+        <button key={x ?? 0} type="button" role="radio" aria-checked={i === at} aria-label={levelSaid(x)} tabIndex={i === at ? 0 : -1} className={i === at ? 'on' : ''} onClick={() => set(x)}>
+          {x ? <><Flag size={13} weight={x === 3 ? 'regular' : 'fill'} aria-hidden /> {x}</> : 'None'}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Which heading of its ledger it stands under. */
+export function SectionField({ s, e, set }: { s: MayorlyState; e: Pick<Entry, 'ledgerId' | 'sectionId'>; set: (sectionId: Id | null) => void }) {
+  return (
+    <select aria-label="Section" value={sectionOf(s, e)?.id ?? ''} onChange={(ev) => set(ev.target.value || null)}>
+      <option value="">None</option>
+      {sectionsOf(s, e.ledgerId).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+    </select>
+  )
+}
 
 /** Its tags, or those that all that is marked have. */
 export function TagsField({ s, tags, set, autoFocus = false, done }: { s: MayorlyState; tags: string[]; set: (tags: string[]) => void; autoFocus?: boolean; done?: () => void }) {

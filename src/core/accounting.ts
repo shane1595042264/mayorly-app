@@ -1,6 +1,7 @@
 import type { Id, MayorlyState, Segment, TokenTx } from './model'
 import { COUCH_COINS_PER_TOMATO, tokensForTomato } from './rules'
 import { coinsOf, harvestsOf, intervalsIn, intervalsOf, lengths, tomatoesIn, tomatoesOn } from './logindex'
+import { inSections } from './sections'
 
 export { segmentMs } from './logindex'
 
@@ -241,12 +242,12 @@ export function withoutTwins(segments: Segment[]): Segment[] {
   return segments.filter((x) => !empty(x) || !inside(x.start))
 }
 
-/** Nothing is lost with a ledger that is gone: its entries go back to the tray, and a superset's slot on it goes. */
+/** Nothing is lost with a ledger that is gone: its entries go back to the tray, and a superset's slot on it goes. And no task stands under a section its ledger does not have. */
 export function housed(s: MayorlyState): MayorlyState {
   const gone = (id: Id | null) => id !== null && !s.ledgers.some((l) => l.id === id)
   return {
-    ...s,
-    entries: s.entries.map((e) => (gone(e.ledgerId) ? { ...e, ledgerId: null } : e)),
+    // Its sections are gone with it, and a task that was moved by another copy stands under none of the ledger it was in.
+    ...inSections({ ...s, entries: s.entries.map((e) => (gone(e.ledgerId) ? { ...e, ledgerId: null } : e)) }),
     supersets: s.supersets.map((x) => ({ ...x, slots: x.slots.filter((sl) => sl.target.kind !== 'ledger' || !gone(sl.target.ledgerId)) })),
   }
 }

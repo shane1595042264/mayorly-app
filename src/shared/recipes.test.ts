@@ -120,6 +120,12 @@ describe('what it makes', () => {
     expect(recipeMakes(s, { ...r, when: read('daily', 600)!, steps: [], line: 'Sweep' }, NOW)).toBe('At once, for today: Sweep, in the tray, 25 min')
     expect(recipeMakes(s, { ...r, when: { kind: 'key', key: 'Alt+H' }, start: true, estimateMin: null, steps: ['One'] }, NOW)).toBe('Pressed today: Water the ferns 12/28, in HOM, 1 step, and started')
     expect(recipeMakes(s, { ...r, line: ' ' }, NOW)).toBe('')
+    // As the line itself will be read: under a heading there, and how much it matters.
+    s = run(s, NOW, { type: 'section/add', ledgerId: s.ledgers[0].id, name: 'Garden' })
+    const g = { ...r, line: 'home/garden: Water the ferns p2', steps: [] }
+    expect(recipeMakes(s, g, NOW)).toBe('Next Friday at 9 AM: Water the ferns, in HOM, Garden, priority 2, 25 min')
+    s = run(s, NOW, { type: 'recipe/update', id: 'r', patch: { line: g.line } }, { type: 'recipe/run', id: 'r', day: '2027-01-01' })
+    expect(s.entries.at(-1)).toMatchObject({ title: 'Water the ferns', level: 2, sectionId: s.ledgers[0].sections![0].id })
   })
 
   it('goes on counting its weeks when only its time is changed', () => {

@@ -2,20 +2,21 @@ import { asWritten } from './aswritten'
 import { choreLine } from './chorewords'
 import { parseEstimate, prefixClerk, type Filing } from './clerk'
 import { tagsIn } from './facts'
+import { levelSaid } from './levels'
 import type { Epoch, Ledger } from './model'
 import { ringSaid } from './reminders'
 import { oftenSaid } from './repeats'
-import { clockText, dayAt, dayIn, dueText, fromText, lengthIn, onItsDay, readLine } from './when'
+import { clockText, dayAt, dayIn, dueText, fromText, lengthIn, levelIn, onItsDay, readLine } from './when'
 import { DAY_LAST, wallClock } from './zone'
 
 // A line as it is typed, taken apart: what each word in it was read as, for the chips under a box. One chip a reading,
 // with the very words it came from, so that whoever meant them as they are written can say so (aswritten.ts). It goes
 // through the same readers as the line itself will (`readLine`), so a chip never says what the task would not be. Pure.
 
-export type PartKind = 'length' | 'ledger' | 'couch' | 'chore' | 'tray' | 'often' | 'ring' | 'when' | 'tag'
+export type PartKind = 'length' | 'ledger' | 'couch' | 'chore' | 'tray' | 'often' | 'ring' | 'when' | 'level' | 'tag'
 export interface LinePart {
   kind: PartKind
-  /** What was read: "Fri", "every Friday", "20 min", "Legal", "#errands". */
+  /** What was read: "Fri", "every Friday", "20 min", "Legal", "Home, Garden" for a ledger with its section, "Priority 1", "#errands". */
   label: string
   /** The words it was read from, as typed: more than one where they stand apart, "remind me to" and "at 5pm". */
   words: string[]
@@ -50,13 +51,16 @@ export const lengthSaid = (min: number): string => [min >= 60 ? `${Math.floor(mi
 /** What a line says, a chip for each: what `readLine` makes of it, in the order they are read out. `today`: the chores' day. */
 export function partsOf(line: string, ledgers: Ledger[], now: Epoch, tz: string, morningMin: number | null = 9 * 60, asIs: readonly string[] = [], today: string = dayAt(now, tz)): LinePart[] {
   const kept = asWritten(asIs)
-  const text = tidy(kept.hide(line))
-  if (!text) return []
+  const whole = tidy(kept.hide(line))
+  if (!whole) return []
   const out: LinePart[] = []
   const add = (kind: PartKind, label: string, before: string, after: string) => {
     const words = takenOut(before, after).map((w) => kept.back(w))
     if (label && words.length) out.push({ kind, label: kept.back(label), words })
   }
+  // How much it matters is taken out first, as `readLine` does, and said behind the day. On the couch and among the chores it is a word like any other.
+  const lv = ((x) => (x && !((f) => f.leisure || f.chore)(prefixClerk.file(x.text, ledgers)) ? x : null))(levelIn(whole, ledgers, now, tz, morningMin))
+  const text = lv ? tidy(lv.text) : whole
   const est = parseEstimate(text)
   const placed = prefixClerk.file(text, ledgers)
   // A line that is nothing but this is no line yet.
@@ -65,7 +69,8 @@ export function partsOf(line: string, ledgers: Ledger[], now: Epoch, tz: string,
   if (est.minutes) add('length', lengthSaid(est.minutes), text, from)
   if (from !== placed.title) {
     const ledger = ledgers.find((l) => l.id === placed.ledgerId)
-    add(placed.leisure ? 'couch' : placed.chore ? 'chore' : ledger ? 'ledger' : 'tray', placed.leisure ? 'Couch' : placed.chore ? 'Chore' : ledger ? ledger.name : 'Tray', from, placed.title)
+    const section = ledger?.sections?.find((x) => x.id === placed.sectionId)
+    add(placed.leisure ? 'couch' : placed.chore ? 'chore' : ledger ? 'ledger' : 'tray', placed.leisure ? 'Couch' : placed.chore ? 'Chore' : ledger ? [ledger.name, section?.name].filter(Boolean).join(', ') : 'Tray', from, placed.title)
   }
   if (placed.leisure) return out
   if (placed.chore) {
@@ -92,6 +97,7 @@ export function partsOf(line: string, ledgers: Ledger[], now: Epoch, tz: string,
   }
   title = tidy(w.title)
   if (w.said) length()
+  if (lv) add('level', ((x) => x[0].toUpperCase() + x.slice(1))(levelSaid(lv.level)), whole, text)
   for (const m of title.matchAll(/(?:^|\s)(#\p{L}[\p{L}\p{N}_-]*)/gu)) {
     const [tag] = tagsIn(m[1], ledgers).tags
     if (tag && !out.some((p) => p.label === `#${tag}`)) out.push({ kind: 'tag', label: `#${tag}`, words: [m[1]] })

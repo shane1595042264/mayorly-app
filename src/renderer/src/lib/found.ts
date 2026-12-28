@@ -118,6 +118,10 @@ export function openFound(f: Found) {
       return row('Calendar', f.id)
     case 'ledger':
       return bridge.run(`open:l:${f.id}`)
+    // A heading inside a ledger: its ledger's page, unfolded there.
+    case 'section':
+      bridge.run(`open:h:${f.id}`)
+      return row('Shelf', f.id)
     case 'superset': {
       bridge.run('go:supersets')
       // Theirs is a list of buttons, and the one picked is the one shown.
@@ -140,4 +144,4 @@ export function openFound(f: Found) {
 /** What Enter does with it, as the box says it. */
 export const opens = (f: Found): string =>
   f.off ? (f.kind === 'couch' ? 'Put it back on the couch list' : 'Put it back on sale')
-    : { entry: 'Start', couch: 'Start', cleared: 'Open it in the history', trash: 'Open it in the trash', chore: 'Open the chores', event: 'Show it on the calendar', ledger: 'Open the ledger', superset: 'Open the superset', market: 'Open the market', recipe: 'Open the recipes', rule: 'Open the house rules' }[f.kind]
+    : { entry: 'Start', couch: 'Start', cleared: 'Open it in the history', trash: 'Open it in the trash', chore: 'Open the chores', event: 'Show it on the calendar', ledger: 'Open the ledger', section: 'Open it in its ledger', superset: 'Open the superset', market: 'Open the market', recipe: 'Open the recipes', rule: 'Open the house rules' }[f.kind]

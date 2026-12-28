@@ -12,7 +12,7 @@ const TZ = 'America/New_York'
 /** Monday, December 28, 2026, 10:30 AM. */
 const NOW = zonedEpoch(TZ, 2026, 12, 28, 10 * 60 + 30)
 const day = (d: string, min: number | null = null, whole: 'start' | 'end' = 'end') => epochOf({ day: d, min }, TZ, whole)
-const LEDGERS = [{ id: 'l1', code: 'LGL', name: 'Legal' }, { id: 'l2', code: 'HOM', name: 'Home' }] as unknown as Ledger[]
+const LEDGERS = [{ id: 'l1', code: 'LGL', name: 'Legal' }, { id: 'l2', code: 'HOM', name: 'Home', sections: [{ id: 's1', name: 'Garden' }, { id: 's2', name: 'Tool shed' }] }] as unknown as Ledger[]
 const parts = (t: string, asIs: string[] = []) => partsOf(t, LEDGERS, NOW, TZ, 9 * 60, asIs).map((p) => `${p.kind} ${p.label} <${p.words.join(' | ')}>`)
 
 describe('what a line was read as, a chip each', () => {
@@ -33,6 +33,12 @@ describe('what a line was read as, a chip each', () => {
     ['tray: call the vet', ['tray Tray <tray:>']],
     ['call the vet 20m #errands #phone', ['length 20 min <20m>', 'tag #errands <#errands>', 'tag #phone <#phone>']],
     ['明天交房租', ['when tomorrow <明天>']],
+    ['home/garden: mend the fence p1 friday ~20 #errands', ['length 20 min <~20>', 'ledger Home, Garden <home/garden:>', 'when Fri <friday>', 'level Priority 1 <p1>', 'tag #errands <#errands>']],
+    ['Home > tool: sharpen the axe P3', ['ledger Home, Tool shed <Home > tool:>', 'level Priority 3 <P3>']],
+    ['mend the fence #home/tool-shed p4', ['ledger Home, Tool shed <#home/tool-shed>', 'level No priority <p4>']],
+    ['remind me to call the vet at 5pm p2', ['ring rings 5 PM <remind me to | at 5pm>', 'level Priority 2 <p2>']],
+    ['p1 bug in the gate', []], ['fix the p1 bug', []], ['p1', []], ['couch: the p1 race', ['couch Couch <couch:>']], ['chore: mop p1', ['chore Chore <chore:>']],
+    ['home/cellar: sweep', []], ['cellar/garden: sweep', []], ['mend it #home/cellar', []],
     ['do the dishes', []], ['friday', []], ['legal:', []], ['30m', []], ['', []],
   ])('%s', (t, want) => expect(parts(t)).toEqual(want))
   it('never says what the task would not be', () => {
@@ -60,7 +66,7 @@ describe('words meant as they are written', () => {
     expect(read('call the crew friday', ['fri'])).toEqual(['call the crew', day('2027-01-01'), null, null, null])
   })
   it('take every chip with them, and no other', () => {
-    for (const t of ['legal: call the vet 20m by friday 5pm #errands', 'call the vet by friday 20m #errands #phone', 'remind me to call the vet at 5pm', 'chore: mop every other saturday', '明天交房租', 'read the lease #legal 20m']) {
+    for (const t of ['legal: call the vet 20m by friday 5pm #errands', 'home/garden: mend the fence p1 friday ~20 #errands', 'mend the fence p2', 'call the vet by friday 20m #errands #phone', 'remind me to call the vet at 5pm', 'chore: mop every other saturday', '明天交房租', 'read the lease #legal 20m']) {
       const all = partsOf(t, LEDGERS, NOW, TZ)
       for (const p of all) expect(partsOf(t, LEDGERS, NOW, TZ, 9 * 60, p.words).map((x) => x.kind).sort()).toEqual(all.filter((x) => x !== p).map((x) => x.kind).sort())
       expect(partsOf(t, LEDGERS, NOW, TZ, 9 * 60, all.flatMap((p) => p.words))).toEqual([])

@@ -161,6 +161,17 @@ describe('a guest with the link', () => {
     expect(r.list.open.map((t: { title: string }) => t.title)).toEqual(['eggs', 'bread'])
     for (const word of ['dentist', 'Private', 'example.com', 'Pat', 'MacBook', user, 'What to buy', 'revision']) expect(JSON.stringify(r)).not.toContain(word)
   })
+  it('sees the headings of the ledger, with what stands under them', async () => {
+    const at = home.ledger('Groceries')
+    home.act({ type: 'section/add', ledgerId: at, name: 'Bakery' }, { type: 'section/add', ledgerId: at, name: 'Cellar' }, { type: 'entry/update', id: home.task('bread')!.id, patch: { sectionId: `section:${at}:bakery`, level: 2 } })
+    await home.push()
+    const r = await guest(tokenOf(await share())).look()
+    expect(r.list.sections).toEqual(['Bakery'])
+    expect(r.list.open).toMatchObject([{ title: 'eggs' }, { title: 'bread', under: 0, level: 2 }])
+    // Off again, for the ones after this.
+    home.act({ type: 'section/remove', ledgerId: at, id: `section:${at}:bakery` }, { type: 'section/remove', ledgerId: at, id: `section:${at}:cellar` }, { type: 'entry/update', id: home.task('bread')!.id, patch: { level: null } })
+    await home.push()
+  })
   it('adds a task and ticks one, and the owner has both in a moment, under the name that was given', async () => {
     const sam = guest(tokenOf(await share()), ' Sam ')
     const eggs = home.task('eggs')!.id

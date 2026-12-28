@@ -1,4 +1,4 @@
-import { cleanDay, cut, dueOf, dueText, epochOf, startAction, type Action, type Epoch, type FoundTask, type Id, type ImportItem, type MayorlyState } from '../core/index'
+import { cleanDay, cut, dueOf, dueText, epochOf, levelOf, levelSaid, placeInShelf, startAction, typedSection, type Action, type Epoch, type FoundTask, type Id, type ImportItem, type MayorlyState } from '../core/index'
 import { taskAsked } from './voice'
 import { findLedger } from './views'
 
@@ -6,7 +6,8 @@ import { findLedger } from './views'
 // task's own notes, on a computer and on the phone alike. Whoever carries it out does no more than the step says.
 //
 //   mayorly://capture?text=call the dentist friday     a line, read as Capture reads one; without text the box opens
-//   mayorly://add?title=&notes=&due=&ledger=           a task just as it is written here, nothing read out of its title
+//   mayorly://add?title=&notes=&due=&ledger=&priority= a task just as it is written here, nothing read out of its title;
+//                                                      ledger=home/garden is under a heading there
 //   mayorly://start?task=                              onto the desk: a task by its name, or its id
 //   mayorly://open?tab=  or  ?task=  or  ?ledger=      a page of the app, a task's own sheet, a ledger's list
 //   mayorly://deck, plus, pause                        the main window, the swap menu, pause and resume
@@ -46,7 +47,7 @@ export const placeOf = (word: string): Place | null => {
 /** A link as it is written, before anybody looks at what is there. */
 export type Link =
   | { is: 'capture'; text: string }
-  | { is: 'add'; title: string; notes: string; due: string; ledger: string }
+  | { is: 'add'; title: string; notes: string; due: string; ledger: string; priority: string }
   | { is: 'start'; task: string }
   | { is: 'open'; tab: string; task: string; ledger: string }
   | { is: 'deck' | 'plus' | 'pause' }
@@ -83,7 +84,7 @@ export function parseLink(raw: string): Link | null {
   const under = u.hostname ? first : second
   const q = (name: string) => u.searchParams.get(name)
   if (what === 'capture') return { is: 'capture', text: line(q('text')) }
-  if (what === 'add') return { is: 'add', title: line(q('title')), notes: lines(q('notes')), due: line(q('due')), ledger: line(q('ledger')) }
+  if (what === 'add') return { is: 'add', title: line(q('title')), notes: lines(q('notes')), due: line(q('due')), ledger: line(q('ledger')), priority: line(q('priority')) }
   if (what === 'start') return { is: 'start', task: line(q('task')) }
   if (what === 'open') return { is: 'open', tab: line(q('tab')), task: line(q('task')), ledger: line(q('ledger')) }
   if (what === 'task') return { is: 'open', tab: '', task: line(q('id') ?? whole(under ?? '')), ledger: '' }
@@ -157,14 +158,19 @@ export function stepOfLink(s: MayorlyState, link: Link, now: Epoch, newId: () =>
     case 'add': {
       if (!link.title) return no('That link has no title, so nothing was added')
       const due = link.due ? dueSaid(link.due, now, tz) : null
-      const ledger = link.ledger ? findLedger(s, link.ledger) : 'tray'
+      // A ledger may be called so itself; else what is behind the slash is one of its sections.
+      const [, first, under] = /^([^/>]+)[/>](.+)$/.exec(link.ledger) ?? []
+      const plain = link.ledger ? findLedger(s, link.ledger) : 'tray'
+      const ledger = plain ?? (first ? findLedger(s, first.trim()) : null)
       const into = ledger && ledger !== 'tray' ? ledger : null
-      const item: ImportItem = { id: newId(), title: link.title, ledgerId: into?.id ?? null, notes: link.notes, due: due ?? null, notBefore: null, checklist: [], estimateMin: null, rush: false }
+      const section = !plain && into ? typedSection(into.sections ?? [], under) : null
+      const level = levelOf(link.priority)
+      const item: ImportItem = { id: newId(), title: link.title, ledgerId: into?.id ?? null, notes: link.notes, due: due ?? null, notBefore: null, checklist: [], estimateMin: null, rush: false, ...(level ? { level } : {}), ...(section ? { sectionId: section } : {}) }
       // What could not be read never costs the task: it is said, and the rest is as it was written.
-      const missed = [due === undefined ? `no day in ${named(link.due)}` : '', ledger ? '' : `no ledger called ${named(link.ledger)}`].filter(Boolean)
+      const missed = [due === undefined ? `no day in ${named(link.due)}` : '', ledger ? '' : `no ledger called ${named(link.ledger)}`, section === undefined || (!plain && ledger === 'tray') ? `no section called ${named(under.trim())}` : '', level === undefined ? `no priority in ${named(link.priority)}` : ''].filter(Boolean)
       return {
         do: 'add', action: { type: 'entry/import', items: [item] }, id: item.id, tray: !link.ledger,
-        says: `Added ${named(link.title)} to ${into?.name ?? 'the tray'}${due ? `, due ${dueText(due, now, tz).text.replace(/^late, since /, '')}` : ''}${missed.length ? `. There is ${missed.join(', and ')}` : ''}`,
+        says: `Added ${named(link.title)} to ${placeInShelf(s, { ledgerId: item.ledgerId, sectionId: item.sectionId }, 'the tray')}${level ? `, ${levelSaid(level)}` : ''}${due ? `, due ${dueText(due, now, tz).text.replace(/^late, since /, '')}` : ''}${missed.length ? `. There is ${missed.join(', and ')}` : ''}`,
       }
     }
     case 'start': {

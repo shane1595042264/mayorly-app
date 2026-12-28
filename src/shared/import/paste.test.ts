@@ -37,6 +37,16 @@ describe('a list pasted where a task is typed', () => {
     expect(made(paste(lines.map((l) => `- ${l}`).join('\n')).many)).toEqual(made(lines.map((text) => ({ type: 'entry/capture', text }))))
     expect(tasksIn(paste('- socks\n- passport', 'pack for the trip by Friday').one).map((x) => [x.title, day(x.due), x.checklist.length])).toEqual([['pack for the trip', '2027-01-01 23:59', 2]])
   })
+  it('goes under the headings a ledger has, by its own words or by those over it, and starts none', () => {
+    const s = reduce(state(), { type: 'section/add', ledgerId: 'h', name: 'Kitchen' }, { now: NOW, newId, random: () => 0.5, device: 'here' }).state
+    const p = pasted(s, '# Lists\n\n## Home\n\n- Dishes p1\n\n### Kitchen\n\n- Mop ~20 p2\n- p1 cable for the hall\n\n### Attic\n\n- Boxes\n- home/kit: oven friday p3\n\n## Garden\n\n- Ferns', '', NOW, newId)!
+    const at = s.ledgers[0].sections![0].id
+    expect(tasksIn(p.many).map((x) => [x.title, x.ledgerId, x.sectionId ?? null, x.level ?? null, x.notes])).toEqual([
+      ['Dishes', 'h', null, 1, ''], ['Mop', 'h', at, 2, ''], ['p1 cable for the hall', 'h', at, null, ''], ['Boxes', 'h', null, null, 'Was in: Attic'], ['oven', 'h', at, 3, ''], ['Ferns', 'g', null, null, ''],
+    ])
+    expect(p.many.map((a) => a.type)).toEqual(['entry/import'])
+    expect(tasksIn(pasted(s, 'Passport\nSocks', 'home/kitchen: pack p2', NOW, newId)!.one).map((x) => [x.title, x.ledgerId, x.sectionId, x.level])).toEqual([['pack', 'h', at, 2]])
+  })
   it('is new each time, also what is there already', () => {
     const [a, b] = [paste('Dishes\nBins'), paste('Dishes\nBins')].map((p) => tasksIn(p.many).map((x) => x.id))
     expect(new Set([...a, ...b]).size).toBe(4)

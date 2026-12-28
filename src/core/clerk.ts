@@ -1,5 +1,6 @@
 import { brief } from './format'
-import type { ChoreRepeat, Epoch, Id, Ledger } from './model'
+import type { ChoreRepeat, Epoch, Id, Ledger, Level, Section } from './model'
+import { matchSection } from './sections'
 
 // The clerk is mute. It files and tags; it never asks. Its only voice is the log.
 // This is the deterministic stand-in for the classifier the spec describes as a
@@ -8,6 +9,10 @@ import type { ChoreRepeat, Epoch, Id, Ledger } from './model'
 export interface Filing {
   title: string
   ledgerId: Id | null
+  /** The section of that ledger the line names with it: "home/garden: mend the fence". */
+  sectionId?: Id | null
+  /** How much it matters, where the line says so: "p1"; null for "p4", which is none (`readLine`). */
+  level?: Level | null
   estimateMin: number | null
   /** Machine-log voice. No feelings, no advice. */
   log: string
@@ -53,7 +58,9 @@ const TRAILING = /\s(?:for\s+)?(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|min
 /** "Check the oven in 10 minutes" says when, not how long. */
 const UNTIL = /(?:^|\s)in$/i
 const PREFIX = /^\s*([a-z][\w-]{0,23}|家务)\s*[:：]\s*/i
-const TAG = /(?:^|\s)#([a-z][\w-]{0,23}|家务)(?=\s|$)/gi
+/** The same with one of its sections behind it, "home/garden:" or "Home > Garden:"; and as a tag, "#home/garden". */
+const PREFIX_IN = /^\s*([a-z][\w-]{0,23})\s*[/>]\s*([^:：]{1,60}?)\s*[:：]\s*/i
+const TAG = /(?:^|\s)#([a-z][\w-]{0,23}|家务)(?:[/>]([^\s#]{1,60}?)[.,;!?]*)?(?=\s|$)/gi
 
 /** The words for the couch list and for the chores, as a prefix or a tag. A ledger with exactly that name keeps it. */
 const COUCH_WORDS = new Set(['couch', 'leisure'])
@@ -73,6 +80,26 @@ export function matchLedger(word: string, ledgers: Ledger[]): Ledger | null {
     ledgers.find((l) => w.length >= 3 && l.name.toLowerCase().startsWith(w)) ??
     null
   )
+}
+
+/** A ledger with one of its sections, by the words typed for both. Null where either is not there: then they are words like any others. */
+function matchPlace(word: string, under: string, ledgers: Ledger[]): { ledger: Ledger; section: Section } | null {
+  const ledger = matchLedger(word, ledgers)
+  const section = ledger && matchSection(under, ledger.sections ?? [])
+  return ledger && section ? { ledger, section } : null
+}
+
+/**
+ * A search that begins with a place is kept to it, as the line that would add a task there: "legal: lease", "#legal lease",
+ * "home/garden: fence", "tray:". Null where it names none.
+ */
+export function placeAsked(raw: string, ledgers: Ledger[]): { ledgerId: Id | null; sectionId?: Id; rest: string } | null {
+  const inside = raw.match(/^#([^\s/>]+)[/>](\S+)\s*(.*)$/) ?? raw.match(/^([^\s:/>]+)\s*[/>]\s*([^:]+?)\s*:\s*(.*)$/)
+  const at = inside && matchPlace(inside[1], inside[2], ledgers)
+  if (at) return { ledgerId: at.ledger.id, sectionId: at.section.id, rest: inside[3] }
+  const m = raw.match(/^#(\S+)\s*(.*)$/) ?? raw.match(/^([^\s:]+):\s*(.*)$/)
+  const ledger = m && matchLedger(m[1], ledgers)
+  return ledger ? { ledgerId: ledger.id, rest: m[2] } : m && m[1].toLowerCase() === 'tray' ? { ledgerId: null, rest: m[2] } : null
 }
 
 /** Hours and minutes together, at either end: "1h30m", "1h 30m", "~1 hr 30 min". */
@@ -99,12 +126,19 @@ export const prefixClerk: Clerk = {
     const { rest, minutes } = parseEstimate(text)
     let title = rest
     let ledger: Ledger | null = null
+    let section: Section | null = null
     let how = ''
     let leisure = false
     let chore = false
 
-    const prefix = title.match(PREFIX)
-    if (prefix && isCouch(prefix[1], ledgers)) {
+    const inside = title.match(PREFIX_IN)
+    const at = inside && matchPlace(inside[1], inside[2], ledgers)
+    const prefix = at ? null : title.match(PREFIX)
+    if (at) {
+      ;({ ledger, section } = at)
+      how = 'prefix'
+      title = title.slice(inside![0].length)
+    } else if (prefix && isCouch(prefix[1], ledgers)) {
       leisure = true
       title = title.slice(prefix[0].length)
     } else if (prefix && isChore(prefix[1], ledgers)) {
@@ -124,8 +158,13 @@ export const prefixClerk: Clerk = {
     if (!ledger && !leisure && !chore) {
       // The first that says where it goes; any other is a tag of the task's own (facts.ts).
       const says = (w: string) => w.toLowerCase() === 'tray' || isCouch(w, ledgers) || isChore(w, ledgers) || !!matchLedger(w, ledgers)
-      const tag = [...title.matchAll(TAG)].find((m) => says(m[1]))
-      if (tag && tag[1].toLowerCase() === 'tray' && !matchLedger('tray', ledgers)) {
+      const tag = [...title.matchAll(TAG)].find((m) => (m[2] ? !!matchPlace(m[1], m[2], ledgers) : says(m[1])))
+      const under = tag?.[2] ? matchPlace(tag[1], tag[2], ledgers) : null
+      if (tag && under) {
+        ;({ ledger, section } = under)
+        how = 'tag'
+        title = title.replace(tag[0], ' ')
+      } else if (tag && tag[1].toLowerCase() === 'tray' && !matchLedger('tray', ledgers)) {
         title = title.replace(tag[0], ' ')
       } else if (tag && isCouch(tag[1], ledgers)) {
         leisure = true
@@ -151,9 +190,9 @@ export const prefixClerk: Clerk = {
     if (leisure) return { title, ledgerId: null, estimateMin: minutes, log: `couch ${quoted}: named`, leisure: true }
     if (chore) return { title, ledgerId: null, estimateMin: null, log: `chore ${quoted}: named`, chore: {} }
     const log = ledger
-      ? `filed ${quoted} -> ${ledger.code} (${how})${est}`
+      ? `filed ${quoted} -> ${ledger.code}${section ? `/${section.name}` : ''} (${how})${est}`
       : `tray ${quoted}: no ledger named${est}`
-    return { title, ledgerId: ledger?.id ?? null, estimateMin: minutes, log }
+    return { title, ledgerId: ledger?.id ?? null, ...(section ? { sectionId: section.id } : {}), estimateMin: minutes, log }
   },
 }
 

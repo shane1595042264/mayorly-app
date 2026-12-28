@@ -48,7 +48,7 @@ describe("Apple Reminders, as the Mac's and the iPhone's reader say them", () =>
     expect(row({ due: { day: '2026-12-30' }, start: { day: '2026-12-29' } }).notBefore?.day).toBe('2026-12-29')
   })
 
-  it('only the highest priority is up next; the others are told in the notes', () => {
+  it('its three priorities are high, medium and low', () => {
     expect([0, 1, 4, 5, 6, 9].map((priority) => row({ priority }).priority)).toEqual([null, 'high', 'high', 'medium', 'low', 'low'])
   })
 
@@ -95,8 +95,8 @@ describe('brought in', () => {
     const s = run(fresh(), p.actions as Action[])
     expect(s.ledgers.map((l) => l.name)).toEqual(['Garden'])
     const by = Object.fromEntries(s.entries.map((e) => [e.title, e]))
-    expect(by['Buy soil']).toMatchObject({ ledgerId: s.ledgers[0].id, due: at(30, 17), remindAt: at(30, 17), createdAt: NOW - 9e8, notes: 'the dark one\n\nhttps://example.com/soil\nPriority: low' })
-    expect(by['Water the ferns']).toMatchObject({ rush: true, repeat: { every: 'day', n: 1 }, remindAt: at(28, 8) })
+    expect(by['Buy soil']).toMatchObject({ ledgerId: s.ledgers[0].id, due: at(30, 17), remindAt: at(30, 17), createdAt: NOW - 9e8, notes: 'the dark one\n\nhttps://example.com/soil', level: 3 })
+    expect(by['Water the ferns']).toMatchObject({ level: 1, repeat: { every: 'day', n: 1 }, remindAt: at(28, 8) })
     expect(by['Bring the keys']).toMatchObject({ ledgerId: null, place: { name: 'Home', on: 'leave', radius: 200 } })
     // It rang yesterday; that is over.
     expect(by['Call the dentist'].remindAt).toBeUndefined()

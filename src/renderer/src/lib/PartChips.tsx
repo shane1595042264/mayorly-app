@@ -1,11 +1,11 @@
-import { Bell, Broom, CalendarBlank, Clock, Couch, Notebook, Repeat, Tray, X, type Icon } from '@phosphor-icons/react'
+import { Bell, Broom, CalendarBlank, Clock, Couch, Flag, Notebook, Repeat, Tray, X, type Icon } from '@phosphor-icons/react'
 import type { LinePart, PartKind } from '@core/index'
 import type { LineRead } from './lineRead'
 
 // The chips under a Capture box: what of the line was read, one each, and pressed one says that its words are meant as they
 // are written. Those stand beside them, faint, and pressed are read again. A press leaves the cursor in the box.
 
-const ICON: Partial<Record<PartKind, Icon>> = { when: CalendarBlank, often: Repeat, ring: Bell, length: Clock, ledger: Notebook, couch: Couch, chore: Broom, tray: Tray }
+const ICON: Partial<Record<PartKind, Icon>> = { when: CalendarBlank, often: Repeat, ring: Bell, length: Clock, ledger: Notebook, couch: Couch, chore: Broom, tray: Tray, level: Flag }
 const stays = { onMouseDown: (e: { preventDefault(): void }) => e.preventDefault() }
 const cut = (x: string) => (x.length > 28 ? `${x.slice(0, 27).trimEnd()}…` : x)
 
