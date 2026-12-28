@@ -1,6 +1,6 @@
 import {
   askedChore, balance, choreComes, choreDue, choreLate, choreNamed, choreOwed, CHORES_CAP, choresNow, choresOf, choreTitle, choreToday, cleanDay, dayOfDue, LEDGER_CAP, LEDGER_THEMES, OFTEN_HOW, oftenOf, MARKET_UNDO_MS, marketBought, onItsDay, openFlow, purchases, reduce, restSession, switchBack, switchSession, switchToAction, timersOf,
-  type Action, type Chore, type Ctx, type LedgerTheme, type MayorlyState, type Mode, type Recipe, type Superset, cleanTags, NOTES_MAX, typedWait,
+  type Action, type Chore, type Ctx, type LedgerTheme, type MayorlyState, type Mode, type Recipe, type Superset, cleanTags, NOTES_MAX, placesKnown, ringable, typedPlace, typedWait,
 } from '../core/index'
 import { choreLine, dayFor, nextText, oftenText, repeatText, whenOf, type When } from './chores'
 import { afterChange, comesText, eventAt, eventOften, seriesOf, type EventOn, type EventPatch, type Reach } from '../core/calevents'
@@ -109,6 +109,10 @@ export interface EntryEdit extends DrawerEdit {
   not_before?: string | null
   /** A day alone is that morning. */
   remind_at?: string | null
+  /** What it rings by is an alarm: loud on an iPhone, and until it is answered. */
+  alarm?: boolean
+  /** Where it rings on the iPhone, by the name of a place a task has had: "Home", "leaving Home"; null or "" for nowhere. */
+  place?: string | null
   /** "every friday", "every 2 weeks on mon at 9am"; "once" or null: it does not come back. */
   repeat?: string | null
   /** Not this time: one that comes back is on its next day. */
@@ -202,6 +206,18 @@ function editEntry(d: Draft, id: string, p: EntryEdit) {
     if (often.due && patch.due === undefined) Object.assign(patch, { due: often.due, notBefore: often.notBefore ?? null })
   }
   if (patch.remindAt && patch.remindAt <= d.ctx.now) throw new ToolError(`${local(patch.remindAt, tz)} has passed, so it cannot ring then.`)
+  if (p.alarm !== undefined) {
+    if (p.alarm && !ringable({ remindAt: patch.remindAt !== undefined ? patch.remindAt : cur.remindAt, due: patch.due !== undefined ? patch.due : cur.due }, tz)) throw new ToolError('An alarm needs a time to ring at. Give remind_at, or a due with a time.')
+    patch.alarm = p.alarm
+  }
+  if (p.place !== undefined) {
+    const place = typedPlace(d.s, p.place ?? '')
+    if (place === undefined) {
+      const known = placesKnown(d.s).map((x) => x.name)
+      throw new ToolError(`No place is called "${p.place}". A new one is picked on the iPhone, on a task there. ${known.length ? `Known by name: ${known.join(', ')}.` : 'None is known yet.'}`)
+    }
+    patch.place = place
+  }
   // One to be done on its day is, on another day, to be done on that.
   if (patch.due !== undefined && patch.notBefore === undefined && onItsDay(cur, tz)) patch.notBefore = patch.due && dayOfDue(patch.due, tz)
   const due = patch.due !== undefined ? patch.due : cur.due

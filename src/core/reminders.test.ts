@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayAhead, emptyState, reduce, reminderLine, ringSaid, ringsOf, ringStands, type Action, type MayorlyState } from './index'
+import { againId, baseOf, dayAhead, emptyState, mergeStates, reduce, reminderLine, ringOfTask, ringsAgain, ringSaid, ringsOf, ringStands, whenSaid, readLine, type Action, type Filing, type MayorlyState } from './index'
 
 const TZ = 'America/New_York'
 /** Monday 28 December 2026, 9:47 in the morning there. */
@@ -177,5 +177,122 @@ describe('one that rings until it is answered', () => {
   it('leaves an event to ring once', () => {
     const s = again(run(start(), { type: 'calendar/event-add', title: 'Dentist', start: at(28, 15), end: at(28, 16) }), 10)
     expect(rung(s)).toEqual(['19:50 In 10 minutes, 3 PM'])
+  })
+})
+
+/** What an alarm is for and when it rings; null for a line that asks for none. */
+const alarm = (text: string) => {
+  const r = reminderLine(text, NOW, TZ, 9 * 60)
+  return r?.alarm ? [r.title, r.remindAt] : null
+}
+
+describe('an alarm', () => {
+  it.each([
+    ['alarm at 7am to take the pills', 'take the pills', at(29, 7)],
+    ['alarm at 7 to take the pills', 'take the pills', at(28, 19)],
+    ['alarm for 6:30', 'Alarm', at(28, 18, 30)],
+    ['alarm tomorrow at 7: standup', 'standup', at(29, 7)],
+    ['alarm at 7 to take the pills tomorrow', 'take the pills', at(29, 7)],
+    ['alarm in an hour: laundry', 'laundry', NOW + 60 * MIN],
+    ['set an alarm for 3pm: call the garage', 'call the garage', at(28, 15)],
+    ['please set me an alarm at 15:00 to move the car', 'move the car', at(28, 15)],
+    ['set my alarm for 7am', 'Alarm', at(29, 7)],
+    ['set the alarm for 7am', 'Alarm', at(29, 7)],
+    ['take the pills at 5pm with an alarm', 'take the pills', at(28, 17)],
+    ['remind me to take the pills at 5pm with an alarm', 'take the pills', at(28, 17)],
+    // The morning is what one is woken in.
+    ['wake me at 6:30', 'Wake up', at(29, 6, 30)],
+    ['wake me up tomorrow at 6 for the flight', 'the flight', at(29, 6)],
+    ['tomorrow at 6 wake me up', 'Wake up', at(29, 6)],
+    ['can you wake me up at 7 and water the ferns', 'water the ferns', at(29, 7)],
+    ['wake me in 20 minutes', 'Wake up', NOW + 20 * MIN],
+    ['明天7点叫我起床', '起床', at(29, 7)],
+    ['7点叫醒我', '起床', at(29, 7)],
+    ['闹钟 明天7点 吃药', '吃药', at(29, 7)],
+  ])('%s', (line, title, when) => expect(alarm(line)).toEqual([title, when]))
+
+  it('wakes from a nap in the afternoon it is asked for', () => {
+    expect(reminderLine('wake me at 3', at(28, 14), TZ, null)?.remindAt).toBe(at(28, 15))
+    expect(reminderLine('wake me at 3', at(28, 22), TZ, null)?.remindAt).toBe(at(29, 3))
+  })
+
+  it.each([
+    'fix the alarm', 'alarm system quote', 'buy an alarm clock', 'alarm company at 3pm', 'call the alarm company at 3pm', 'alarm test at 5pm', 'alarm in the hall at 5pm', 'alarm 3000 installation',
+    'set an alarm', 'set the alarm at 10pm', 'set the alarm at the office', 'test the fire alarm tomorrow', 'alarms review friday', 'alarm-system quote at 7pm', 'replace the smoke alarm with an alarm',
+    'wake me when it is over', 'wake up at 6:30', 'wake Tom at 7', 'alarming news at 7', 'alarm', 'wake me', '闹钟坏了', '买个闹钟', 'remind me to call mom at 5pm',
+  ])('is none of: %s', (line) => expect(alarm(line)).toBeNull())
+
+  it('is a task whose reminder is one, and the box says so as it is typed', () => {
+    const line = 'alarm every weekday at 7am to take the pills'
+    const s = run(start(), { type: 'entry/capture', text: line })
+    expect(s.entries[0]).toMatchObject({ title: 'take the pills', alarm: true, remindAt: at(29, 7), repeat: { every: 'week', n: 1, days: [1, 2, 3, 4, 5] } })
+    expect(whenSaid(readLine(line, [], NOW, TZ), NOW, TZ)).toBe(', weekdays, alarm tomorrow 7 AM')
+    expect(whenSaid(readLine('wake me at 6:30', [], NOW, TZ), NOW, TZ)).toBe(', alarm tomorrow 6:30 AM')
+    expect(run(start(), { type: 'entry/capture', text: 'fix the alarm' }).entries[0]).not.toHaveProperty('alarm')
+  })
+
+  it('stays a task whatever the clerk makes of the line, since an event is no alarm', () => {
+    const filing: Filing = { title: 'Take the pills', ledgerId: null, estimateMin: null, log: 'calendar', model: 'x', event: { start: at(28, 17), end: at(28, 18) } }
+    const s = run(start(), { type: 'entry/capture', text: 'alarm at 5pm to take the pills', filing })
+    expect([s.calendar.events.length, s.entries[0].title, s.entries[0].alarm, s.entries[0].remindAt]).toEqual([0, 'Take the pills', true, at(28, 17)])
+    // Nor does the sweep of the tray make one of it.
+    expect(run(s, { type: 'entry/toEvent', id: s.entries[0].id, start: at(28, 17), end: at(28, 18) }).entries).toHaveLength(1)
+    expect(run(start(), { type: 'entry/capture', text: 'the dentist at 5pm', filing }).calendar.events).toHaveLength(1)
+  })
+
+  it('rings until it is answered, for that task alone', () => {
+    let s = run(start(), { type: 'entry/capture', text: 'alarm at 5pm to take the pills' })
+    s = run(s, { type: 'entry/capture', text: 'remind me to call mom at 5pm' })
+    s = run(s, { type: 'settings/update', patch: { reminders: { ...s.settings.reminders, morningMin: null } } })
+    const rings = ringsOf(s, NOW, at(29, 12))
+    expect(rings.filter((r) => r.title === 'call mom')).toHaveLength(1)
+    const mine = rings.filter((r) => r.title === 'take the pills')
+    expect(mine.map((r) => [r.at, !!r.first, r.alarm])).toEqual([[at(28, 17), false, true], [at(28, 17, 5), true, true], [at(28, 17, 10), true, true], [at(28, 17, 15), true, true]])
+    expect([ringsAgain(s, mine[0]), ringsAgain(s, rings.find((r) => r.title === 'call mom')!)]).toEqual([true, false])
+    s = run(s, { type: 'entry/update', id: mine[0].of!, patch: { heard: at(28, 17, 1) } }, at(28, 17, 1))
+    expect(ringStands(s, mine[1])).toBe(false)
+    // As often as is chosen for every reminder, where one is.
+    s = run(s, { type: 'settings/update', patch: { reminders: { ...s.settings.reminders, again: 15 } } })
+    expect(ringsOf(run(s, { type: 'entry/update', id: mine[0].of!, patch: { remindAt: at(28, 18) } }), at(28, 17, 1), at(29, 12)).filter((r) => r.title === 'take the pills')[1].at).toBe(at(28, 18, 15))
+  })
+
+  it('goes by a due with a time as well, and means nothing without either', () => {
+    let s = run(start(), { type: 'entry/capture', text: 'send the form by 5pm' })
+    const id = s.entries[0].id
+    s = run(s, { type: 'entry/update', id, patch: { alarm: true } })
+    expect(ringsOf(s, NOW, at(28, 23))[0]).toMatchObject({ kind: 'due', at: at(28, 16, 30), alarm: true })
+    expect(ringOfTask(s.entries[0], s, NOW)).toBe(at(28, 16, 30))
+    // No word ahead of a due is wanted: then the alarm is as it is due.
+    s = run(s, { type: 'settings/update', patch: { reminders: { ...s.settings.reminders, dueMin: null } } })
+    expect(ringsOf(s, NOW, at(28, 23))[0]).toMatchObject({ kind: 'due', at: at(28, 17), says: 'Due now, 5 PM' })
+    s = run(s, { type: 'entry/update', id, patch: { due: null } })
+    expect(s.entries[0]).not.toHaveProperty('alarm')
+    s = run(s, { type: 'entry/update', id, patch: { alarm: true } })
+    expect(s.entries[0]).not.toHaveProperty('alarm')
+    s = run(s, { type: 'entry/update', id, patch: { remindAt: at(28, 18), alarm: true } })
+    expect(s.entries[0].alarm).toBe(true)
+    expect(run(s, { type: 'entry/update', id, patch: { alarm: false } }).entries[0]).not.toHaveProperty('alarm')
+    expect(run(s, { type: 'entry/update', id, patch: { remindAt: null } }).entries[0]).not.toHaveProperty('alarm')
+  })
+
+  it('goes with a copy and with the next one of a task that comes back', () => {
+    let s = run(start(), { type: 'entry/capture', text: 'alarm every day at 5pm to take the pills' })
+    const { id } = s.entries[0]
+    expect(run(s, { type: 'entry/duplicate', id }).entries[1].alarm).toBe(true)
+    // What has rung has rung, and a copy with no time left to ring at is no alarm.
+    const once = run(start(), { type: 'entry/capture', text: 'alarm at 5pm to take the pills' })
+    expect(run(once, { type: 'entry/duplicate', id: once.entries[0].id }, at(28, 18)).entries[1]).not.toHaveProperty('alarm')
+    s = run(s, { type: 'entry/complete', id }, at(28, 17, 2))
+    expect(s.entries.find((e) => e.id === againId(id, '2026-12-29'))).toMatchObject({ alarm: true, remindAt: at(29, 17) })
+  })
+
+  it('comes through a merge from whichever copy it was set on', () => {
+    const was = run(start(), { type: 'entry/capture', text: 'remind me to take the pills at 5pm' })
+    const id = was.entries[0].id
+    const mine = run(was, { type: 'entry/update', id, patch: { alarm: true } })
+    const theirs = run(was, { type: 'entry/note', id, text: 'with water' })
+    expect(mergeStates(mine, theirs, NOW, 'mac', baseOf(was)).entries[0]).toMatchObject({ alarm: true, notes: 'with water' })
+    // Taken off here since, it stays off.
+    expect(mergeStates(run(mine, { type: 'entry/update', id, patch: { alarm: false } }), run(mine, { type: 'entry/note', id, text: 'x' }), NOW, 'mac', baseOf(mine)).entries[0].alarm).toBeUndefined()
   })
 })

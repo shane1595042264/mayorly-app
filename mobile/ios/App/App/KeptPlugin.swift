@@ -47,7 +47,7 @@ public class KeptPlugin: CAPPlugin, CAPBridgedPlugin {
         let folder = try files.url(for: .libraryDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("mayorly")
         let here = folder.appendingPathComponent("moved-in")
         guard !files.fileExists(atPath: here.path) else { return }
-        for name in secrets + [Kept.phone, Kept.widgets] { try Kept.remove(name) }
+        for name in secrets + [Kept.phone, Kept.widgets, Kept.alarms] { try Kept.remove(name) }
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data().write(to: here)
     }

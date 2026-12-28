@@ -79,6 +79,10 @@ export interface Entry {
   remindAt?: Epoch | null
   /** Its reminder was answered at this moment, on whichever device: until then it may ring again (`again` in the settings). */
   heard?: Epoch
+  /** What it rings by is an alarm: on an iPhone one that comes through silent mode and a Focus, on a computer one that rings on until it is answered. Kept only while it has a time to ring at. */
+  alarm?: boolean
+  /** It rings as an iPhone gets there, or leaves there (core/place.ts). Missing or null for nowhere. */
+  place?: TaskPlace | null
   /** It rang at this minute of the day before it was put off: the next one rings then. */
   ringMin?: number
   /** How often it comes back (core/repeats.ts); missing or null for once. */
@@ -122,6 +126,16 @@ export interface FileRef {
   /** Of a picture, in pixels. */
   w?: number
   h?: number
+}
+
+/** Where a task rings. The iPhone watches the circle by itself, `radius` metres round the point, and tells nobody where it is. */
+export interface TaskPlace {
+  /** As the person calls it: Home, the garden centre. */
+  name: string
+  lat: number
+  lng: number
+  radius: number
+  on: 'arrive' | 'leave'
 }
 
 /** What a task waits for: another task (`on`), which brings it back once it is done; words of your own; or nothing at all. Since `at`. */

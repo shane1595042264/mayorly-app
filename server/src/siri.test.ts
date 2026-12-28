@@ -363,6 +363,23 @@ describe('Siri behind a locked screen: what the phone sets by itself', () => {
     expect(answer.glance).toMatchObject({ title: 'do the dishes', kind: 'Focus, round 1', paused: false, end: T0 + 25 * MIN })
   })
 
+  it('has an alarm answered with the desk left where it is, and rings it again when it was put off', async () => {
+    const w = world()
+    const now = T0 + 10 * MIN
+    const id = w.mac.entries.find((e) => e.title === 'do the dishes')!.id
+    const raw = sent(as(w.mac, { type: 'entry/update', id, patch: { remindAt: now - MIN, alarm: true } }, T0 + MIN, 'mac-1'))
+    const phone = { ...copy(w.from), loud: true, places: true }
+    const press = (text: string, doc: MayorlyState) => siri(doc, { command: { id: randomUUID(), kind: 'ring', taskId: id, text }, phone, talk: null }, now)
+    const heard = await press('heard', raw)
+    const doc = copy(heard.doc) as unknown as MayorlyState
+    expect(doc.entries.find((e) => e.id === id)!.heard).toBe(now)
+    expect([doc.desk.device, title(doc)]).toEqual([raw.desk.device, 'write the report'])
+    const later = await press(String(now + 10 * MIN), raw)
+    expect((later.doc as unknown as MayorlyState).entries.find((e) => e.id === id)).toMatchObject({ remindAt: now + 10 * MIN, alarm: true })
+    expect(later.result!.ring).toMatchObject({ loud: [{ title: 'do the dishes', at: now + 10 * MIN, of: id, kind: 'remind' }], places: [] })
+    expect(later.result!.ring!.alarms.some((a) => a.title === 'do the dishes')).toBe(false)
+  })
+
   it('goes quiet when the desk stops', async () => {
     const { answer } = await say(world(), ['pause'])
     expect([answer.ring!.alarms, answer.glance]).toEqual([[], expect.objectContaining({ paused: true, kind: 'Focus, round 1, paused' })])

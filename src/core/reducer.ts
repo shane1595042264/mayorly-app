@@ -25,12 +25,13 @@ import { choreLine, repeatText } from './chorewords'
 import { cleanReminders } from './reminders-settings'
 import { cleanViews } from './keptviews'
 import { cleanBy, saidLine, TALK_MOST, talkBack } from './talk'
-import { movedAlong, reminderLine } from './reminders'
+import { movedAlong, reminderLine, ringable } from './reminders'
 import { firstFrom, movedOn, nextDays, nextRound, repeatLine, repeatSet, untouchedNext } from './repeats'
 import { dayAt, dayOfDue, epochOf, onItsDay, putOffTo, readLine, whenLine } from './when'
 import { wallClock } from './zone'
 import { dayMeant } from './day'
 import { NOTES_MAX, cleanTags, cleanWait, released, tagsIn, waitsInRound } from './facts'
+import { cleanPlace } from './place'
 import { cleanFileName, cleanFiles, filesBack, withFiles } from './files'
 
 /** The settings with what `patch` changed of the young ones marked as this device's. */
@@ -245,7 +246,7 @@ export type Action =
   | { type: 'sync/merge'; state: unknown; syncedAt: number | null; base?: SyncBase | null; agent?: string; computer?: boolean }
 
 /** What of an entry is changed by hand. */
-export type EntryPatch = Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar' | 'tags' | 'remindAt' | 'heard' | 'repeat'>> & { /** What it waits for; null and it is in the flow again. */ wait?: Wait | null }
+export type EntryPatch = Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar' | 'tags' | 'remindAt' | 'heard' | 'repeat' | 'alarm' | 'place'>> & { /** What it waits for; null and it is in the flow again. */ wait?: Wait | null }
 /** So many at once: a list longer than this is a file, and comes in pieces. */
 export const BATCH_MAX = 1000
 /** The most a ledger's aim for a week can be, minutes. */
@@ -596,8 +597,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (!filing.title) break
       const notes = cut((action.notes ?? '').trim(), 2000)
       const files = cleanFiles(action.files)
-      // Something at a set time: an event of yours on the calendar, never an entry in a ledger. An event holds no picture, so one with a picture stays a task.
-      if (filing.event && !files.length) {
+      // Something at a set time: an event of yours on the calendar, never an entry in a ledger. An event holds no picture and is no alarm, so what has one or is one stays a task.
+      if (filing.event && !files.length && !asksAlarm(s, text, now)) {
         s.calendar.events.push({ id: ctx.newId(), title: cut(filing.title, 160), origin: 'user', entryId: null, start: filing.event.start, end: filing.event.end, createdAt: now, ...(remindsOf(s, text, now) ? { remindMin: 0 } : {}), seq: 0 })
         log(s, now, filing.log)
         break
@@ -633,6 +634,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (words.length && rest) e.tags = words
       planPatch(e, { due: when.due, notBefore: when.notBefore, ...(when.remindAt ? { remindAt: when.remindAt } : {}) }, s.settings.calendar.tz)
       if (when.repeat) e.repeat = when.repeat
+      if (when.alarm) e.alarm = true
       if (notes) e.notes = notes
       if (files.length) e.files = files
       if (action.day && cleanDay(action.day) && !e.due && !e.notBefore && !e.remindAt) planPatch(e, putOffTo(e, action.day, s.settings.calendar.tz), s.settings.calendar.tz)
@@ -718,6 +720,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         // What has rung has rung.
         ...(e.remindAt ? { remindAt: e.remindAt > now ? e.remindAt : null } : {}),
       })
+      quietAlarm(s.entries.at(-1), s.settings.calendar.tz)
       break
     }
     case 'entry/subtask-move': {
@@ -1348,8 +1351,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       // Only a line nobody has worked on: time on the desk stays with a task.
       if (!e || e.doneAt !== null || !validSpan(action.start, action.end)) break
       if (workedOn(s, e.id)) break
-      // And no event has a picture or a file: with one it stays where those are.
-      if (e.files?.length) break
+      // And no event has a picture or a file, rings as an alarm or rings at a place: with one of those it stays what it is.
+      if (e.files?.length || e.alarm || e.place) break
       putAway(s, e, now)
       s.calendar.events.push({ id: ctx.newId(), title: cut(action.title?.trim(), 160) || e.title, origin: 'user', entryId: null, start: action.start, end: action.end, createdAt: now, ...(e.remindAt ? { remindMin: 0 } : {}), seq: 0 })
       log(s, now, action.log?.trim() || `calendar '${brief(e.title)}': an event, not an entry`)
@@ -1981,6 +1984,16 @@ function updateEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, p: Entry
     delete e.clerkFiled
     e.ledgerId = to
   }
+  if (p.alarm !== undefined) {
+    if (p.alarm === true) e.alarm = true
+    else delete e.alarm
+  }
+  quietAlarm(e, s.settings.calendar.tz)
+  if (p.place !== undefined) {
+    const place = cleanPlace(p.place)
+    if (place) e.place = place
+    else delete e.place
+  }
   if (p.estimateMin !== undefined) e.estimateMin = clampEstimate(p.estimateMin)
   if (p.tags !== undefined) {
     const tags = cleanTags(p.tags)
@@ -2004,6 +2017,10 @@ function updateEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, p: Entry
     }
   }
 }
+/** With no time left to ring at it is no alarm: one put there later must not wake anybody who only asked to be reminded. */
+function quietAlarm(e: Entry | undefined, tz: string) {
+  if (e?.alarm && !ringable(e, tz)) delete e.alarm
+}
 /** Moved again so soon after it taught a rule, it is one correction still being made. */
 const STILL_MOVING_MS = 5 * 60_000
 
@@ -2022,14 +2039,17 @@ function deleteEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
 /** The line asks to be reminded, so what it became rings as it begins. */
 const remindsOf = (s: MayorlyState, line: string, now: number) => !!reminderLine(line, now, s.settings.calendar.tz, s.settings.reminders.morningMin)
 
+/** The line asks for an alarm, which only a task can be. */
+const asksAlarm = (s: MayorlyState, line: string, now: number) => !!readLine(line, s.ledgers, now, s.settings.calendar.tz, s.settings.reminders.morningMin).alarm
+
 /** When a captured line is to be done: out of the title it was given, else out of the words as they were typed. */
-function readWhen(s: MayorlyState, title: string, line: string, now: number): Pick<Filing, 'title' | 'estimateMin' | 'due' | 'notBefore' | 'remindAt' | 'repeat'> {
+function readWhen(s: MayorlyState, title: string, line: string, now: number): Pick<Filing, 'title' | 'estimateMin' | 'due' | 'notBefore' | 'remindAt' | 'repeat' | 'alarm'> {
   const tz = s.settings.calendar.tz
   const [own, typed] = [reminderLine(title, now, tz, s.settings.reminders.morningMin) ?? whenLine(title, now, tz), readLine(line, s.ledgers, now, tz, s.settings.reminders.morningMin)]
   // What comes back says so in the words as they were typed; a title may still have them.
-  if (typed.repeat) return { title: repeatLine(title, now, tz)?.title ?? own.title, estimateMin: typed.estimateMin, due: typed.due ?? null, notBefore: typed.notBefore ?? null, repeat: typed.repeat, ...(typed.remindAt ? { remindAt: typed.remindAt } : {}) }
+  if (typed.repeat) return { title: repeatLine(title, now, tz)?.title ?? own.title, estimateMin: typed.estimateMin, due: typed.due ?? null, notBefore: typed.notBefore ?? null, repeat: typed.repeat, ...(typed.remindAt ? { remindAt: typed.remindAt } : {}), ...(typed.alarm ? { alarm: true } : {}) }
   // Asked to be reminded of: the words as they were typed say when, whatever the clerk made of them.
-  if (typed.remindAt) return { title: own.title, estimateMin: typed.estimateMin, due: typed.due ?? null, notBefore: typed.notBefore ?? null, remindAt: typed.remindAt }
+  if (typed.remindAt) return { title: own.title, estimateMin: typed.estimateMin, due: typed.due ?? null, notBefore: typed.notBefore ?? null, remindAt: typed.remindAt, ...(typed.alarm ? { alarm: true } : {}) }
   return { title: own.title, estimateMin: typed.estimateMin, due: own.said ? own.due ?? null : typed.due ?? null, notBefore: own.said ? own.notBefore ?? null : typed.notBefore ?? null }
 }
 

@@ -105,6 +105,18 @@ describe('saying where a captured line went', () => {
     expect(said.at(-1)).toBe("'Dentist' is on the calendar, Tue, Dec 22, 3:00 PM")
   })
 
+  it('as an alarm is a task, whatever the clerk makes of it, and the calendar is not offered to it', async () => {
+    const engine = real()
+    const start = Date.UTC(2026, 11, 22, 13, 0)
+    const clerk = clerkFiling({ title: 'Take the pills', ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure', event: { start, end: start + 3_600_000 } })
+    const events = engine.state.calendar.events.length
+    await makeCapture(engine, clerk, () => {}).captureLine('alarm tomorrow at 7 to take the pills')
+    expect((clerk.fileEntry as ReturnType<typeof vi.fn>).mock.calls[0][3].calendar).toBeUndefined()
+    expect(engine.state.calendar.events.length).toBe(events)
+    const e = engine.state.entries.at(-1)!
+    expect([e.title.toLowerCase(), e.alarm, e.remindAt! > 0]).toEqual(['take the pills', true, true])
+  })
+
   it('with a picture on it is a task: the clerk is not asked about the calendar or the chores, for the line or for the tray', async () => {
     const fern = { id: 'a'.repeat(64), name: 'fern.jpg', type: 'image/jpeg', size: 900, at: T0 }
     const engine = real((s) => s.entries.push({ ...s.entries[0], id: 'waiting', title: 'which pot', ledgerId: null, doneAt: null, files: [{ ...fern, id: 'b'.repeat(64) }] }))

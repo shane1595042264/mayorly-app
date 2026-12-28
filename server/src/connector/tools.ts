@@ -61,6 +61,8 @@ const plan = {
   due: z.string().max(40).nullable().optional().describe('Finish by: YYYY-MM-DDTHH:MM in the person\'s time zone, or a day alone for the end of it; null for none.'),
   not_before: z.string().max(40).nullable().optional().describe('Never planned before this time; null for none.'),
   remind_at: z.string().max(40).nullable().optional().describe('When Mayorly rings for it on every device: YYYY-MM-DDTHH:MM in the person\'s time zone, or a day alone for that morning; null for no reminder. Without it, a task with a due time still rings a little ahead of that time.'),
+  alarm: z.boolean().optional().describe('What it rings by is an alarm: on an iPhone it comes through silent mode and Focus where they have allowed that, on a computer it rings on until it is answered. Only with remind_at or a due with a time.'),
+  place: z.string().max(90).nullable().optional().describe('Where it rings on their iPhone, by the name of a place one of their entries has had: "Home" as they arrive, "leaving Home" as they leave; null for nowhere. A new place can only be picked on the iPhone.'),
   repeat: z.string().max(80).nullable().optional().describe('How often it comes back, for something to be done again and again: "every day", "every friday at 5pm", "every weekday", "every 2 weeks on mon", "every month on the 1st"; "once" or null when it does not. Cleared, it is done, and the next one waits for its day. Small things about the house are chores instead (mayorly_chore).'),
   skip: z.boolean().optional().describe('Of one that comes back: not this time. It goes to its next day, with nothing in the history.'),
   up_next: z.boolean().optional().describe('Plan it ahead of every due time.'),

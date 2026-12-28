@@ -14,8 +14,8 @@ import { butFor, covers, makeVoice, nothingOf, offered, saidAgain, soOf, ONLY_WH
 export interface SiriCommand {
   /** Its own: one that is handed over twice is done once. */
   id: string
-  /** A task Siri knows by name, words for the command layer, or a line to add as it stands. */
-  kind: 'switch' | 'say' | 'add'
+  /** A task Siri knows by name, words for the command layer, a line to add as it stands, or an alarm that was answered (`text`: the moment it is to ring again, in ms, else it was only heard). */
+  kind: 'switch' | 'say' | 'add' | 'ring'
   taskId?: Id
   /** The task's title, the words or the line. */
   text: string
@@ -51,6 +51,8 @@ export interface Landed {
 export interface SiriShell extends Pick<VoiceShell, 'state' | 'now' | 'pickTask' | 'understand' | 'more' | 'tellMakers' | 'newId'> {
   /** Done as the person on this phone. */
   act: (actions: Action[]) => void
+  /** The same for an answer to an alarm, which takes the desk from nobody, where that is another way to do it. */
+  aside?: (actions: Action[]) => void
   add: (line: string) => Promise<Landed>
   /** The zone this phone is in, where the command is carried out somewhere else. */
   tz?: string
@@ -172,8 +174,26 @@ function asItWasSaid(s: MayorlyState, undo: Action[], at: number): Done | null {
   return title ? { at, undo, says: `Took back: ${title}`, did: `Added ${title}` } : null
 }
 
+/** So long an alarm waits when it is asked to come again: as the other reminders' button has it (src/phone/rings.ts). */
+export const LATER_MS = 10 * 60_000
+/** When an alarm that was put off is to ring again; null for one that was only heard, or that has rung again by now. */
+export function againAt(text: string, now: number): number | null {
+  const at = /^\d{12,15}$/.test(text) ? Number(text) : 0
+  return at > now && at <= now + 2 * LATER_MS ? at : null
+}
+
 /** One command, carried out, and what Siri says. */
 export async function askSiri(shell: SiriShell, { placed: put, ...talk }: SiriTalk, c: SiriCommand): Promise<SiriAnswer> {
+  // An alarm was answered (AlarmPlugin.swift). It is no part of the conversation, and what "undo" takes back stays what it was.
+  if (c.kind === 'ring') {
+    const kept: SiriTalk = { ...talk, ...(put ? { placed: put } : {}) }
+    const e = shell.state().entries.find((x) => x.id === c.taskId && x.doneAt === null)
+    if (!e) return { says: 'That one is over', talk: kept }
+    const now = shell.now()
+    const again = againAt(c.text, now)
+    ;(shell.aside ?? shell.act)([{ type: 'entry/update', id: e.id, patch: again ? { remindAt: again } : { heard: now } }])
+    return { says: again ? 'It rings again' : 'Heard', talk: kept }
+  }
   // Nobody answered in time.
   if (put && talk.window && shell.now() > talk.window.until) talk.last = asItWasSaid(shell.state(), put, talk.window.until) ?? talk.last
   const landing: Promise<Landed>[] = []
@@ -501,7 +521,7 @@ function titleOf(s: MayorlyState, undo: Action[], now: number): string | null {
   if (a?.type === 'chore/remove') return s.chores.find((c) => c.id === a.id)?.title ?? null
   const e = a?.type === 'entry/delete' ? s.entries.find((x) => x.id === a.id) : undefined
   // Its day is said with it: that was read out of the words.
-  return e ? (e.remindAt && e.remindAt > now ? `${e.title}${ringSaid(e.remindAt, now, s.settings.calendar.tz)}` : titleSaid(e, now, s.settings.calendar.tz)) : null
+  return e ? (e.remindAt && e.remindAt > now ? `${e.title}${ringSaid(e.remindAt, now, s.settings.calendar.tz, e.alarm)}` : titleSaid(e, now, s.settings.calendar.tz)) : null
 }
 
 /** Where a line just added is now, by what would take it back: its ledger's name, the tray, the couch, the chores or the calendar. */
@@ -523,5 +543,5 @@ export interface SiriFile {
   tasks: SiriTask[]
 }
 
-export const siriFile = (s: MayorlyState, id: string, name: string, url: string, prefer: string | null = null, force: number | null = null): SiriFile =>
-  ({ v: 1, url, phone: JSON.stringify({ id, name, settings: s.settings, here: s.here, orders: s.deviceOrders.map((o) => o.id), told: lastAt(s, id), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(prefer ? { prefer } : {}), ...(force === null ? {} : { force }) }), tasks: siriTasks(s) })
+export const siriFile = (s: MayorlyState, id: string, name: string, url: string, prefer: string | null = null, force: number | null = null, can: { loud?: boolean; places?: boolean } = {}): SiriFile =>
+  ({ v: 1, url, phone: JSON.stringify({ id, name, settings: s.settings, here: s.here, orders: s.deviceOrders.map((o) => o.id), told: lastAt(s, id), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(prefer ? { prefer } : {}), ...(force === null ? {} : { force }), ...can }), tasks: siriTasks(s) })

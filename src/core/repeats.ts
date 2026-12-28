@@ -88,7 +88,7 @@ export function nextRound(e: Entry, now: Epoch, tz: string): Entry | null {
   if (at.remindAt) next.remindAt = at.remindAt
   // Its steps are all to do again. They keep their ids: two devices that clear it make one list of them.
   if (e.subtasks?.length) next.subtasks = e.subtasks.map((t) => ({ ...t, done: false }))
-  for (const k of ['notes', 'files', 'splittable', 'minChunkMin', 'maxChunkMin', 'offCalendar', 'cues', 'watch'] as const) if (e[k] !== undefined) (next as unknown as Record<string, unknown>)[k] = structuredClone(e[k])
+  for (const k of ['notes', 'files', 'splittable', 'minChunkMin', 'maxChunkMin', 'offCalendar', 'cues', 'watch', 'alarm', 'place'] as const) if (e[k] !== undefined) (next as unknown as Record<string, unknown>)[k] = structuredClone(e[k])
   return next
 }
 

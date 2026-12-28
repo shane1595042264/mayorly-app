@@ -83,6 +83,8 @@ export class Overlay {
   private chore: BrowserWindow | null = null
   /** A chore is to show: 0 for the one asked for, else how many there are to pick from; null for none. */
   private choreAsks: number | null = null
+  /** What the card is for is an alarm: on a Mac, where it is a window of its own, it comes over Immersive too and with the HUD hidden. */
+  private choreMust = false
   private choreLeaves: NodeJS.Timeout | null = null
   private immersive: BrowserWindow | null = null
   /** An eye break has the screens black. */
@@ -761,16 +763,18 @@ export class Overlay {
    * answer or the rest is over. It waits while anything else of ours is open or the pet is hidden or
    * carried. `asks`: 0 for the chore asked for, else how many there are to pick from; null for none.
    */
-  setChore(asks: number | null) {
-    if (asks === this.choreAsks || this.win.isDestroyed()) return
+  setChore(asks: number | null, must = false) {
+    if ((asks === this.choreAsks && must === this.choreMust) || this.win.isDestroyed()) return
     this.choreAsks = asks
+    this.choreMust = must
     this.syncChore()
     this.placeCaption()
   }
 
   /** Where the chore's card stands now, on the screen; null when it does not show. */
   private chorePlace(): (Rectangle & { where: PanelWhere }) | null {
-    if (this.choreAsks === null || this.mode !== 'field' || this.dragging || this.petHidden() || this.win.isDestroyed() || !this.win.isVisible()) return null
+    if (this.choreAsks === null || this.mode !== 'field' || this.dragging || this.dark || this.win.isDestroyed()) return null
+    if (!(mac && this.choreMust) && (this.petHidden() || !this.win.isVisible())) return null
     if ([this.drawer, this.switchLog].some((w) => w && !w.isDestroyed() && w.isVisible())) return null
     const wa = this.display().workArea
     const a = this.anchor ?? this.defaultAnchor(wa)

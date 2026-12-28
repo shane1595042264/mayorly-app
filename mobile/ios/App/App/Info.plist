@@ -58,10 +58,14 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Mayorly rings a task as an alarm, through silent mode and a Focus, once you turn that on for it.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Mayorly opens the camera only when you choose Take Photo, to add a picture to a task or to your feedback.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Mayorly saves your contacts' names and birthdays, without the year, to your Mayorly account so its calendar, here and on your Mac or PC, can show them. It reads nothing else from your contacts.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Your iPhone reminds you of a task as you arrive at the place you gave it, or leave. Mayorly itself looks where you are only when you choose Where I am now, to make that the task's place.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Mayorly listens while you hold the microphone in Capture, so you can say a task instead of typing it.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

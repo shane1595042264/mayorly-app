@@ -4,10 +4,12 @@ import { askSiri, siriFile, talkOf, whereIs, type SiriAnswer, type SiriCommand, 
 import { VOICE_START, type Choice } from '../shared/voice'
 import { freshAccount, signSiri } from './account'
 import { addLine, longer, pickTask, preferred, understand } from './ai'
+import { loudOn, onAlarmLeave } from './alarmkit'
 import type { PhoneEngine } from './engine'
 import { submitFeedback } from './feedback'
 import { forced, onForce } from './force'
 import { showDesk } from './live'
+import { placesHere } from './places'
 import { API_URL, deviceName, native, writeJson } from './platform'
 import { actAll, current } from './store'
 import { updateWaitsFor } from './updater'
@@ -84,7 +86,7 @@ export function siriTaker(deps: SiriDeps): () => Promise<void> {
       return talkOf(null)
     }
   }
-  /** Asked too long ago to be done, but a line to add is one to keep whenever it comes. */
+  /** Asked too long ago to be done, but a line to add is one to keep whenever it comes. An alarm answered says itself when it was for. */
   const lateOne = async (c: Handed): Promise<SiriAnswer> => {
     let added = false
     const r = await askSiri({
@@ -124,7 +126,7 @@ export function siriTaker(deps: SiriDeps): () => Promise<void> {
         add: (line) => deps.add(line, Math.min(FILE_MS, Math.max(LAST_MS, until - deps.now()))),
       }
       // Done there, and how to take it back was lost with the answer: "undo" must not take back the one before.
-      let r: SiriAnswer = there ? { says: 'Done', talk: VOICE_START } : late() ? await lateOne(c) : await askSiri(shell, parsed(talk), c)
+      let r: SiriAnswer = there ? { says: 'Done', talk: VOICE_START } : late() && c.kind !== 'ring' ? await lateOne(c) : await askSiri(shell, parsed(talk), c)
       if (missed) r = { says: LATE, talk: VOICE_START }
       // Done is done, though the phone could not write it down.
       await deps.saved().catch(() => {})
@@ -181,6 +183,8 @@ export function startSiri(engine: PhoneEngine): void {
     state: current,
     now: Date.now,
     act: (actions: Action[]) => actAll(actions),
+    // An alarm that was answered is no act of a person's at the desk.
+    aside: (actions) => actions.forEach((a) => engine.dispatch(a)),
     add: async (line, ms) => {
       const undo = await addLine(line, ms)
       return { undo, where: whereIs(current(), undo) }
@@ -205,7 +209,7 @@ export function startSiri(engine: PhoneEngine): void {
   updateWaitsFor(() => busy)
   const drain = () => void (busy = take())
   void Siri.addListener('command', drain)
-  const names = siriNames(() => siriFile(engine.state, engine.deviceId, deviceName, `${API_URL}/siri`, preferred(), forced(Date.now())), (f) => writeJson(FILE, f), () => Siri.refresh())
+  const names = siriNames(() => siriFile(engine.state, engine.deviceId, deviceName, `${API_URL}/siri`, preferred(), forced(Date.now()), { ...(loudOn() ? { loud: true } : {}), ...(placesHere() ? { places: true } : {}) }), (f) => writeJson(FILE, f), () => Siri.refresh())
   // The server moved the account on behind this page's back, and the native part set what rings, what the lock screen
   // shows and the names. The first two are set again once the account tells this page of the command (live.ts, alarms.ts),
   // though the desk may be back where it last saw it by then, and not before: out of reach, what Siri set is right.
@@ -217,5 +221,6 @@ export function startSiri(engine: PhoneEngine): void {
   void names.now()
   engine.on(() => names.soon())
   onForce(() => names.soon())
+  onAlarmLeave(() => names.soon())
   document.addEventListener('visibilitychange', () => void (document.visibilityState === 'visible' ? showDesk(engine.state, engine.deviceId) : names.now()))
 }

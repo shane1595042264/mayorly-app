@@ -122,8 +122,11 @@ export class Ringer {
       const late = missed && now - r.at > LATE_MS
       // The morning's word at three in the afternoon is still the day's; one of yesterday's is not.
       if (r.kind === 'day' && now - r.at > 8 * 60 * 60_000) continue
-      fresh = { ...r, late, says: late ? `Missed: ${this.o.clock(r.when)}` : r.says }
-      this.up = [fresh, ...this.up.filter((x) => x.of !== r.of || r.of === null)]
+      const come: Up = { ...r, late, says: late ? `Missed: ${this.o.clock(r.when)}` : r.says }
+      const others = this.up.filter((x) => x.of !== r.of || r.of === null)
+      // An alarm stands before all else, and of two that come at once it is the one to be heard.
+      this.up = r.alarm ? [come, ...others] : [...others.filter((x) => x.alarm), come, ...others.filter((x) => !x.alarm)]
+      if (r.alarm || !fresh?.alarm) fresh = come
     }
     this.save()
     if (fresh) {

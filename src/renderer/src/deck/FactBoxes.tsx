@@ -1,13 +1,13 @@
 import { useState } from 'react'
-import { ArrowSquareOut, Hash, HourglassMedium, MoonStars } from '@phosphor-icons/react'
-import { foldSearch, tagsOf, typedTags, typedWait, waitSaid, type Entry, type EntryPatch, type MayorlyState } from '@core/index'
+import { ArrowSquareOut, Hash, HourglassMedium, MapPin, MoonStars } from '@phosphor-icons/react'
+import { foldSearch, placeSaid, placesKnown, tagsOf, typedPlace, typedTags, typedWait, waitSaid, type Entry, type EntryPatch, type MayorlyState } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { linkName, linksIn } from '../../../shared/links'
 import { openLink } from '../lib/Linked'
 import { useLeave } from '../lib/useLeave'
 import { Pop } from './DueBox'
 
-// What stands on a task beside its days: its tags, what it waits for, and the addresses written on it. Each is a chip on
+// What stands on a task beside its days: its tags, what it waits for, the place it rings at, and the addresses written on it. Each is a chip on
 // the row and a box one types in, in the row's sheet or under the row at a key.
 
 /** The addresses in its notes and checklist; one in the title opens from there. */
@@ -77,6 +77,45 @@ export function WaitField({ s, e, set, autoFocus = false, done }: { s: MayorlySt
   )
 }
 
+/**
+ * Where it rings on the iPhone. A computer knows no place by itself: one is picked on the phone once, and from then on its
+ * name is enough here.
+ */
+export function PlaceField({ s, e, set }: { s: MayorlyState; e: Pick<Entry, 'place'>; set: (place: EntryPatch['place']) => void }) {
+  const [text, setText] = useState<string | null>(null)
+  const is = e.place ? placeSaid(e.place) : ''
+  const read = (t: string) => typedPlace(s, t)
+  const give = (p: EntryPatch['place']) => { set(p); setText(null) }
+  const commit = () => {
+    const p = text === null || text.trim() === is ? undefined : read(text)
+    if (p !== undefined) set(p)
+    setText(null)
+  }
+  useLeave(commit)
+  const q = foldSearch((text ?? '').replace(/^(?:arriving at|leaving) /i, ''))
+  const known = placesKnown(s).filter((p) => text === null || text === is || foldSearch(p.name).includes(q)).slice(0, 4)
+  const to = text === null ? undefined : read(text)
+  if (!e.place && !placesKnown(s, 1).length) return <span className="field-help">Pick one on your iPhone, on the task there. It is known here by its name from then on.</span>
+  return (
+    <div className="when-field">
+      <input value={text ?? is} placeholder="nowhere" aria-label="At a place" spellCheck={false} autoComplete="off"
+        onChange={(ev) => setText(ev.target.value)} onFocus={() => setText((t) => t ?? is)} onBlur={commit}
+        onKeyDown={(ev) => {
+          if (isEnter(ev)) { ev.preventDefault(); commit(); ev.currentTarget.blur() }
+          if (ev.key === 'Escape') setText(null)
+        }} />
+      {text !== null && text.trim() !== is && <span className={`when-read ${to === undefined ? 'is-no' : ''}`} role="status">{to === undefined ? 'No place of that name yet. New ones are picked on the iPhone.' : to === null ? 'Rings at no place' : `Rings on the iPhone, ${placeSaid(to)}`}</span>}
+      {text !== null && (
+        <span className="when-quick">
+          {known.map((p) => <button key={p.name} type="button" className="ellipsis" onMouseDown={(ev) => ev.preventDefault()} onClick={() => give({ ...p, on: 'arrive' })}>{placeSaid({ ...p, on: 'arrive' })}</button>)}
+          {e.place && <button type="button" onMouseDown={(ev) => ev.preventDefault()} onClick={() => give({ ...e.place!, on: e.place!.on === 'arrive' ? 'leave' : 'arrive' })}>{e.place.on === 'arrive' ? 'As I leave' : 'As I arrive'}</button>}
+          {e.place && <button type="button" onMouseDown={(ev) => ev.preventDefault()} onClick={() => give(null)}>Take it off</button>}
+        </span>
+      )}
+    </div>
+  )
+}
+
 export function TagsPop({ s, tags, set, close, what }: { s: MayorlyState; tags: string[]; set: (tags: string[]) => void; close: () => void; what: string }) {
   return <Pop says={`The tags of ${what}`} close={close}><TagsField s={s} tags={tags} set={set} autoFocus done={close} /></Pop>
 }
@@ -84,7 +123,7 @@ export function WaitPop({ s, e, set, close, what }: { s: MayorlyState; e: Pick<E
   return <Pop says={`What ${what} waits for`} close={close}><WaitField s={s} e={e} set={set} autoFocus done={close} /></Pop>
 }
 
-/** On the row: what it waits for, its tags, and its first address, which opens. */
+/** On the row: what it waits for, where it rings, its tags, and its first address, which opens. */
 export function FactChips({ s, e, wait, tag }: { s: MayorlyState; e: Entry; wait: () => void; tag?: (tag: string) => void }) {
   const links = linksOf(e)
   return (
@@ -94,6 +133,7 @@ export function FactChips({ s, e, wait, tag }: { s: MayorlyState; e: Entry; wait
           {e.wait.kind === 'someday' ? <MoonStars size={12} aria-hidden /> : <HourglassMedium size={12} aria-hidden />} {waitSaid(s, e.wait)}
         </button>
       )}
+      {e.place && <span className="row-fact" title="It rings there, on the iPhone"><MapPin size={12} weight="fill" aria-hidden /> {placeSaid(e.place)}</span>}
       {(e.tags ?? []).map((t) => (
         <button key={t} type="button" className="row-fact is-often is-tag" onClick={() => tag?.(t)} disabled={!tag} title={tag ? `Show only #${t}` : undefined}><Hash size={11} aria-hidden />{t}</button>
       ))}

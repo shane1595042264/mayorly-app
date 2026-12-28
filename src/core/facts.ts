@@ -1,6 +1,7 @@
 import { matchLedger } from './clerk'
 import { cut } from './format'
 import type { Entry, Id, Ledger, MayorlyState, Wait } from './model'
+import { cleanPlace } from './place'
 
 // What a task has on it beside its title: tags that go across ledgers, and what it waits for. Pure.
 
@@ -57,11 +58,12 @@ export function cleanWait(raw: unknown, now: number): Wait | null {
   if (w.kind === 'someday') return { kind: 'someday', at }
   return { kind: 'waiting', at, ...(typeof w.on === 'string' && w.on ? { on: w.on } : said ? { said, ...(typeof w.list === 'string' && w.list ? { list: w.list } : {}) } : {}) }
 }
-/** Tags and a wait as they should be, of a save that has them; nothing for one that has none, or a load would write each task anew. */
-export function factsOf(e: Pick<Entry, 'tags' | 'wait' | 'createdAt'>): Partial<Pick<Entry, 'tags' | 'wait'>> {
+/** Tags, a wait and a place as they should be, of a save that has them; nothing for one that has none, or a load would write each task anew. */
+export function factsOf(e: Pick<Entry, 'tags' | 'wait' | 'place' | 'createdAt'>): Partial<Pick<Entry, 'tags' | 'wait' | 'place'>> {
   return {
     ...(e.tags === undefined ? {} : { tags: cleanTags(e.tags) }),
     ...(e.wait === undefined ? {} : { wait: cleanWait(e.wait, Number.MAX_SAFE_INTEGER) ?? undefined }),
+    ...(e.place === undefined ? {} : { place: cleanPlace(e.place) }),
   }
 }
 /**

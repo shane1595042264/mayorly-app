@@ -174,6 +174,24 @@ describe('entries', () => {
     expect((await doc()).state.entries.find((e) => e.id === entry_id)!.wait ?? null).toBeNull()
   })
 
+  it('makes a reminder an alarm, and has a task ring at a place by a name it knows, never by where that is', async () => {
+    const entry_id = idOf('fix the sink')
+    const refused = async (args: Record<string, unknown>) => (await call('mayorly_update_entry', { entry_id, ...args })).text
+    expect(await refused({ alarm: true })).toContain('An alarm needs a time')
+    const r = await ok('mayorly_update_entry', { entry_id, remind_at: '2026-12-15T07:00', alarm: true })
+    expect(r.entry).toMatchObject({ remind_at: '2026-12-15T07:00', alarm: true, place: null })
+    expect(await refused({ place: 'Home' })).toContain('picked on the iPhone')
+    // On the phone one was picked.
+    const was = await doc()
+    const picked = reduce(was.state, { type: 'entry/update', id: idOf('send the invoice'), patch: { place: { name: 'Home', lat: 10.25, lng: -40.75, radius: 300, on: 'arrive' } } }, ctx()).state
+    await pool.query('UPDATE states SET state = $2, revision = $3 WHERE user_id = $1', [user, JSON.stringify(picked), was.revision + 1])
+    const there = await ok('mayorly_update_entry', { entry_id, place: 'leaving home' })
+    expect(there.entry.place).toBe('leaving Home')
+    expect((await doc()).state.entries.find((e) => e.id === entry_id)!.place).toEqual({ name: 'Home', lat: 10.25, lng: -40.75, radius: 300, on: 'leave' })
+    for (const said of [there, await ok('mayorly_list_entries', {}), await ok('mayorly_get_plan', {}), await ok('fetch', { id: entry_id })]) expect(JSON.stringify(said)).not.toMatch(/40\.75|10\.25|radius/)
+    expect((await ok('mayorly_update_entry', { entry_id, place: null, remind_at: null })).entry).toMatchObject({ place: null, alarm: false })
+  })
+
   it('adds to notes and a checklist without losing them, and says back notes it wrote over', async () => {
     const entry_id = idOf('fix the sink')
     await ok('mayorly_update_entry', { entry_id, notes: 'Needs a washer.', add_checklist: ['Buy a washer', 'Turn off the water'] })

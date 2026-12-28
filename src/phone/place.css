@@ -1,0 +1,21 @@
+/*
+  Where a task rings (ui/AtPlace.tsx): on its sheet, and the sheet a place is picked in. The rest is phone.css, which comes
+  after this file on the page: a rule that changes one of its own names it too.
+*/
+
+.task-sheet .cal-chips.place-chips { margin-top: 10px; }
+.cal-chip.place-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cal-chip.place-chip svg { flex: none; }
+.place-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.place-acts .btn { flex: 1 1 calc(130 * var(--px)); justify-content: center; height: auto; min-height: 48px; }
+/* Why nothing rings there, and the way to what would mend it. */
+.place-no { display: flex; align-items: center; gap: 12px; margin: 2px 0 10px; padding: 10px 10px 10px 16px; border-radius: var(--r-row); background: var(--surface); font-size: calc(15 * var(--px)); line-height: 1.35; }
+.place-no p { flex: 1; min-width: 0; margin: 0; }
+.place-no .btn { flex: none; background: var(--raised); }
+.place-sheet .search-field { margin-top: 6px; }
+.btn.place-keep { width: 100%; justify-content: center; min-height: 52px; height: auto; margin-top: 12px; }
+.place-sheet .menu button:disabled { color: var(--meta); }
+/* A place's name may be long: it gives way in the row before the task's own day does. */
+.mark.is-place { min-width: 0; max-width: 100%; }
+.mark.is-place > span:first-child { display: inline-block; max-width: min(100%, calc(210 * var(--px))); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mark.is-place > span:first-child svg { margin-right: 4px !important; vertical-align: -0.15em; }

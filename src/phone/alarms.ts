@@ -1,4 +1,4 @@
-import { awaySince, ownTimers, ringsOf, timersOf, unheld, type MayorlyState, type Ring } from '../core/index'
+import { awaySince, cut, dayAt, ownTimers, placeSaid, ringsOf, timersOf, unheld, type MayorlyState, type Ring } from '../core/index'
 import { EYE, eyeBreaks, eyeRun } from '../shared/eyes'
 import { ahead } from './endings'
 
@@ -22,7 +22,7 @@ export interface Alarm {
   foreground?: boolean
   /** The buttons it has, and what it is about (rings.ts). */
   actionTypeId?: string
-  extra?: { kind: Ring['kind']; of: string | null; when: number }
+  extra?: { kind: Ring['kind'] | 'place'; of: string | null; when: number }
 }
 
 export const IDS = Array.from({ length: 12 }, (_, i) => 1001 + i)
@@ -41,15 +41,75 @@ function roomFor(rings: Ring[]): Ring[] {
   return rings.filter((r) => !r.first || again.has(of(r))).slice(0, RING_IDS.length)
 }
 
-/** The reminders to come (core/reminders.ts), on every device alike: what a computer asleep would say late rings here on time. */
-export const ringAlarms = (s: MayorlyState, now: number): Alarm[] =>
-  roomFor(ringsOf(s, now, now + RINGS_AHEAD_MS)).map((r, i) => ({
+/**
+ * The reminders to come (core/reminders.ts), on every device alike: what a computer asleep would say late rings here on
+ * time. `loud`: iOS rings the tasks' alarms itself on this phone (`loudOf`), so none of them is here, or it would ring twice.
+ */
+export const ringAlarms = (s: MayorlyState, now: number, loud = false): Alarm[] =>
+  roomFor(ringsOf(s, now, now + RINGS_AHEAD_MS).filter((r) => !loud || !r.alarm)).map((r, i) => ({
     id: RING_IDS[i], title: r.title, body: r.says, schedule: { at: new Date(r.at), allowWhileIdle: true },
     // No chime of its own in the app yet: iOS plays its own.
     sound: 'ring.wav', interruptionLevel: 'timeSensitive', threadIdentifier: 'reminders',
     ...(r.of && (r.kind === 'remind' || r.kind === 'due' || r.kind === 'plan') ? { actionTypeId: 'task' } : {}),
     extra: { kind: r.kind, of: r.of, when: r.when },
   }))
+
+/** An alarm iOS rings by itself, through silent mode and a Focus, until it is answered (AlarmPlugin.swift). */
+export interface Loud {
+  /** Worked out of what it is, so the same one is the same wherever it is worked out: only another one is set anew. */
+  id: string
+  title: string
+  body: string
+  at: number
+  /** The task, and what the ring is about (rings.ts), for its two buttons. */
+  of: string
+  kind: 'remind' | 'due'
+  when: number
+}
+/** Nobody has more alarms than this ahead, and iOS has some limit that it does not name. */
+const LOUD_MOST = 20
+
+/** A UUID out of words, the same for the same ones: four hashes of 32 bits side by side, marked as one of its maker's own kind (version 8). */
+export function uuidOf(text: string): string {
+  const h = [1779033703, 3144134277, 1013904242, 2773480762]
+  const by = [597399067, 2869860233, 951274213, 2716044179]
+  for (let i = 0; i < text.length; i++) for (let k = 0; k < 4; k++) h[k] = h[(k + 1) % 4] ^ Math.imul(h[k] ^ text.charCodeAt(i), by[k])
+  for (let k = 0; k < 4; k++) {
+    h[k] = Math.imul(h[k] ^ (h[k] >>> 16), 2246822507)
+    h[k] = Math.imul(h[k] ^ (h[k] >>> 13), 3266489909) ^ h[(k + 1) % 4]
+  }
+  const x = h.map((n) => ((n ^ (n >>> 16)) >>> 0).toString(16).padStart(8, '0')).join('').toUpperCase()
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-8${x.slice(13, 16)}-${(8 + (parseInt(x[16], 16) & 3)).toString(16).toUpperCase()}${x.slice(17, 20)}-${x.slice(20)}`
+}
+
+/** The alarms to come, each once: it is not over until somebody answers, so it needs no second. */
+export const loudOf = (s: MayorlyState, now: number): Loud[] =>
+  ringsOf(s, now, now + RINGS_AHEAD_MS).flatMap((r) => (r.alarm && !r.first && r.of && (r.kind === 'remind' || r.kind === 'due') ? [{ id: uuidOf(`${r.id} ${r.title}`), title: r.title, body: r.says, at: r.at, of: r.of, kind: r.kind, when: r.when }] : [])).slice(0, LOUD_MOST)
+
+/** A task that rings as the phone gets somewhere, or leaves: iOS watches the circle by itself (PlacePlugin.swift). */
+export interface PlaceRing {
+  /** The task. */
+  of: string
+  title: string
+  body: string
+  lat: number
+  lng: number
+  radius: number
+  on: 'arrive' | 'leave'
+}
+/** iOS keeps so many notifications waiting for an app, those of a place among them, and so many places are kept at most. */
+export const WAITING_MOST = 64
+export const PLACES_MOST = 12
+
+/** The tasks that ring at a place, the newest first, in what room the timed ones leave: `timed` is how many those are. One that is put off to a later day is quiet until then. */
+export function placeRings(s: MayorlyState, now: number, timed: number): PlaceRing[] {
+  if (!s.settings.reminders.on) return []
+  const { tz } = s.settings.calendar
+  return s.entries.filter((e) => e.doneAt === null && e.place && !(e.notBefore && dayAt(e.notBefore, tz) > dayAt(now, tz))).sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, Math.max(0, Math.min(PLACES_MOST, WAITING_MOST - timed)))
+    .map(({ id, title, place: p }) => ({ of: id, title: cut(title, 160), body: placeSaid(p!).replace(/^./, (c) => c.toUpperCase()), lat: p!.lat, lng: p!.lng, radius: p!.radius, on: p!.on }))
+}
+
 /** Such a block is planned again this long after, while Mayorly is in front or as it comes there. */
 const RENEW_MS = 30 * 60_000
 

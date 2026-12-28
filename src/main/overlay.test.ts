@@ -116,6 +116,19 @@ describe.each(['win32', 'darwin'] as const)("the chore's card on %s", (platform)
     }
   })
 
+  it('is an alarm: over Immersive and with the HUD hidden too, where it is a window of its own', async () => {
+    const { o, card } = await overlay(platform)
+    o.toggleVisible()
+    o.setChore(0, true)
+    expect(!!card()).toBe(platform === 'darwin')
+    o.setDark(true)
+    expect(card()).toBeNull()
+    o.setDark(false)
+    // Answered, and a chore after it: that waits like any other.
+    o.setChore(0)
+    expect(card()).toBeNull()
+  })
+
   it('moves with a pet made bigger', async () => {
     const { o, card } = await overlay(platform)
     o.setChore(0)

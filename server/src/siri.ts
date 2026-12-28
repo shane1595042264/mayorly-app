@@ -7,7 +7,7 @@ import { Elsewhere, settingsBefore } from '../../src/shared/more'
 import { askSiri, siriTasks, talkOf, whereIs, type SiriCommand, type SiriTask } from '../../src/shared/siri'
 import { VOICE_START, type Choice, type More } from '../../src/shared/voice'
 import { shownOf, type Shown } from '../../src/phone/course'
-import { ringOf } from '../../src/phone/outside'
+import { ringOf, type Can } from '../../src/phone/outside'
 import { accountCopy, DEVICE_SETTINGS, emptyState, heardOf, isPhone, mergeSettings, migrate, reduce, unheld, type Action, type Ctx, type DeepPartial, type MayorlyState, type Settings } from './connector/core.js'
 import { asRun, capture, ctxAt, done, load, ToolError } from './connector/account.js'
 import { deskStays } from './connector/edit.js'
@@ -34,7 +34,7 @@ import { AccountFull, writeNext, type Written } from './write.js'
 const WRITER = 'ios-siri'
 
 /** The phone, as its page wrote it down (src/phone/siri.ts): the id its desk is claimed with, its name, its settings and what it keeps to itself. */
-interface Phone {
+interface Phone extends Can {
   id: string
   name: string
   settings: unknown
@@ -77,8 +77,8 @@ export interface Answered {
 }
 
 /** What the phone has to set by itself for the desk as it is: what will ring there, and what its lock screen shows. */
-const sets = (s: MayorlyState, now: number, { id: phone, force }: Phone): Pick<Answered, 'ring' | 'glance'> => ({
-  ring: ringOf(s, now, phone, typeof force === 'number'),
+const sets = (s: MayorlyState, now: number, { id: phone, force, ...can }: Phone): Pick<Answered, 'ring' | 'glance'> => ({
+  ring: ringOf(s, now, phone, typeof force === 'number', can),
   glance: shownOf(s, now, phone, null, typeof force === 'number' ? force : null)?.show ?? null,
 })
 
@@ -88,6 +88,9 @@ export interface Outside {
   more?: More
   tell?: (text: string) => Promise<string | null>
 }
+
+/** What its app can do by itself, as its page wrote it down. */
+export const canOf = (p: Can): Can => ({ ...(p.loud === true ? { loud: true } : {}), ...(p.places === true ? { places: true } : {}) })
 
 const isOwn = (key: string) => (DEVICE_SETTINGS as readonly string[]).includes(key)
 
@@ -219,7 +222,7 @@ const TALK = 64 * 1024
 /** What the phone sends, checked: `phone` and `talk` are JSON it keeps without reading. */
 function asked(body: unknown): Asked | null {
   const b = body as Record<string, unknown> | null
-  if (!b || typeof b !== 'object' || !text(b.id, 80) || !b.id || !text(b.text, 500) || !['switch', 'say', 'add'].includes(b.kind as string) || (b.taskId !== undefined && !text(b.taskId, 80)) || (b.of !== undefined && !text(b.of, 80)) || typeof b.phone !== 'string') return null
+  if (!b || typeof b !== 'object' || !text(b.id, 80) || !b.id || !text(b.text, 500) || !['switch', 'say', 'add', 'ring'].includes(b.kind as string) || (b.taskId !== undefined && !text(b.taskId, 80)) || (b.of !== undefined && !text(b.of, 80)) || typeof b.phone !== 'string') return null
   try {
     const phone = JSON.parse(b.phone) as Partial<Phone> | null
     if (!phone || !text(phone.id, 80) || !isPhone(phone.id) || !phone.settings || typeof phone.settings !== 'object') return null
@@ -233,7 +236,7 @@ function asked(body: unknown): Asked | null {
     return {
       waits: Number(b.waits) > ON_THE_WAY_MS ? Number(b.waits) : undefined,
       command: { id: b.id, kind: b.kind as SiriCommand['kind'], text: b.text, ...(b.taskId ? { taskId: b.taskId as string } : {}), ...(typeof b.picked === 'boolean' ? { picked: b.picked } : {}), ...(b.of !== undefined ? { of: b.of as string } : {}) },
-      phone: { id: phone.id, name: text(phone.name, 60) && phone.name ? phone.name : 'iPhone', settings: phone.settings, here: phone.here, orders: phone.orders, told: phone.told, tz: text(phone.tz, 64) ? phone.tz : undefined, prefer: phone.prefer, ...(Number.isFinite(phone.force) ? { force: phone.force } : {}) },
+      phone: { id: phone.id, name: text(phone.name, 60) && phone.name ? phone.name : 'iPhone', settings: phone.settings, here: phone.here, orders: phone.orders, told: phone.told, tz: text(phone.tz, 64) ? phone.tz : undefined, prefer: phone.prefer, ...(Number.isFinite(phone.force) ? { force: phone.force } : {}), ...canOf(phone) },
       talk,
     }
   } catch {
