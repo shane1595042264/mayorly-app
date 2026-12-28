@@ -16,6 +16,8 @@ import { lately } from '../../../shared/lately'
 import { webToggled } from '../../../shared/weboff'
 import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord, type SwitchWhy } from '../../../shared/switchlog'
 import { demoCopies } from './copiesdemo'
+import { demoTrouble } from './troubledemo'
+import { regionOf } from '../../../shared/region'
 import { demoAsks } from './askdemo'
 import { planBars, type UsageView } from '../../../shared/usage'
 import { demoTeam } from './teamdemo'
@@ -160,6 +162,8 @@ export function createWebBridge(): Bridge {
   const clerkSubs = new Set<(n: ClerkNotice) => void>()
   // One of the sample ledgers is shared in ?demo; its link opens nothing.
   const share = playedShares(() => (demo ? state.ledgers[0]?.id : undefined))
+  // What the app says of itself, and of what is wrong: ?demo&trouble=failing, ?demo&update=ready.
+  const trouble = demo ? demoTrouble(params) : null
   // A Google account signed in to in ?demo, as Settings shows one.
   let gcals: GoogleAccount[] = []
   const gcalSubs = new Set<(a: GoogleAccount[]) => void>()
@@ -542,7 +546,8 @@ export function createWebBridge(): Bridge {
     onFeedbackShot: () => () => {},
     linkPhone: async () => ({ code: 'K7QX4M2P', expiresAt: new Date(Date.now() + 600_000).toISOString() }),
     log: (level, message) => console[level](message),
-    getInfo: async () => ({ version: BUILD.version, platform: 'web', arch: '', dataDir: 'this browser', packaged: false, commit: BUILD.commit, builtAt: BUILD.builtAt, device: 'web' }),
+    getInfo: async () => ({ version: BUILD.version, platform: 'web', arch: '', dataDir: 'this browser', packaged: false, commit: BUILD.commit, builtAt: BUILD.builtAt, device: 'web', region: params.get('region') ?? regionOf(navigator.language) }),
+    ...(trouble ? { updates: trouble.updates, helpers: trouble.helpers } : {}),
     getBuild: async () => BUILD,
     // ?demo&notes or ?fresh&notes shows the card; a real preview shows it once per build like the app.
     whatsNew: async () => (scratch ? params.has('notes') : readSeen() !== BUILD.commit),
@@ -585,7 +590,7 @@ export function createWebBridge(): Bridge {
       return name
     },
     onAccount: () => () => {},
-    onSync: () => () => {},
+    onSync: (fn) => (trouble?.sync && fn(trouble.sync), () => {}),
     ai: {
       get: async () => {
         const base = demoClerk ? { ...NO_AI, keys: [DEMO_KEY], reads: { model: 'claude-haiku', by: 'your Claude plan', kind: 'plan' as const } } : NO_AI

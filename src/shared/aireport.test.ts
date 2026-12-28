@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { computersOf, reportOf, viewOfAll } from './aireport'
+import { DEFAULT_SETTINGS } from '../core/index'
+import { computersOf, reportOf, sentTitles, viewOfAll } from './aireport'
 import { planBars, usageUnknown, type PlanUsage } from './usage'
 
 const NOW = Date.UTC(2026, 11, 26, 20)
@@ -28,6 +29,15 @@ describe("the AI plans on the phone", () => {
     expect(JSON.stringify(r)).not.toContain('/Users/sam')
     const [c] = computersOf({ computers: [{ device: 'mac', name: 'Mac', at: NOW, report: JSON.parse(JSON.stringify(r)) }] })
     expect(c).toMatchObject({ jobs: r.jobs, sessions: r.sessions })
+  })
+
+  it('titles are a choice of their own, and a computer that sends them today goes on', () => {
+    const { titlesOnPhone, ...before } = DEFAULT_SETTINGS
+    expect(titlesOnPhone).toBe(false)
+    expect(sentTitles({ settings: before }, true)).toBe(true)
+    // Nobody signed in, the plans kept here, or a choice made since.
+    for (const [settings, signedIn] of [[before, false], [{ ...before, plansOnPhone: false }, true], [{ ...before, titlesOnPhone: false }, true], [DEFAULT_SETTINGS, true]] as const) expect(sentTitles({ settings }, signedIn)).toBe(false)
+    expect([sentTitles(null, true), sentTitles({}, true)]).toEqual([false, false])
   })
 
   it('of several computers the latest reading of a plan stands, whoever wrote last', () => {

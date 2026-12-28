@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { app } from 'electron'
 import { busyLine, busyWhy, callers, heardInRoom, type BusyReading } from '../shared/busy'
+import type { HelperId } from '../shared/helpers'
 import { AGENT_DIR } from './agents'
+import { helpers } from './helpers'
 import { log } from './log'
 import { pace as here, type Pace } from './pace'
 import SCRIPT from './busy-watch.ps1?raw'
@@ -61,11 +63,11 @@ function start(every: number, sound = false): ChildProcess | null {
 }
 
 /** The one voice has: it looks at the sound alone, and tells what fills the room at each look. */
-export const soundWatch = (seen: (plays: string[] | null) => void): BusyWatch => busyWatch((every) => start(every, true), 5 * EVERY_MS, undefined, (r) => seen(heardInRoom(r)))
+export const soundWatch = (seen: (plays: string[] | null) => void): BusyWatch => busyWatch((every) => start(every, true), 5 * EVERY_MS, undefined, (r) => seen(heardInRoom(r)), 'sound')
 
 /** Which apps have a microphone, told every so many ms, or null where the system does not say whose; the AI tab counts Skydive's time by it (usage.ts). Not behind a locked screen: Skydive needs what is on it. Gives how to stop it. */
 export function micWatch(every: number, seen: (mic: string[] | null) => void, pace: Pace = here, reader = (ms: number) => start(ms, true)): () => void {
-  const w = busyWatch(reader, every, undefined, (r) => seen(r.mic))
+  const w = busyWatch(reader, every, undefined, (r) => seen(r.mic), 'mic')
   let timer: ReturnType<typeof setInterval> | undefined
   return pace.whileHere(
     () => {
@@ -80,8 +82,8 @@ export function micWatch(every: number, seen: (mic: string[] | null) => void, pa
   )
 }
 
-/** `ours`: Mayorly's own voice has the microphone, so that a Mac which cannot say whose it is says nothing of a call. */
-export function busyWatch(spawnReader: (every: number) => ChildProcess | null = start, every = EVERY_MS, ours: () => boolean = () => false, seen: (r: BusyReading) => void = () => {}): BusyWatch {
+/** `id`: which of the readers there are it is (helpers.ts). `ours`: Mayorly's own voice has the microphone, so that a Mac which cannot say whose it is says nothing of a call. */
+export function busyWatch(spawnReader: (every: number) => ChildProcess | null = start, every = EVERY_MS, ours: () => boolean = () => false, seen: (r: BusyReading) => void = () => {}, id: HelperId = 'calls'): BusyWatch {
   const tag = every === EVERY_MS ? '[eyes]' : '[voice]'
   const fresh = () => !!last && Date.now() - last.at < every + STALE_MS
   let child: ChildProcess | null = null
@@ -93,6 +95,12 @@ export function busyWatch(spawnReader: (every: number) => ChildProcess | null = 
   let falls = 0
   let none = false
   let was: string | null | undefined
+  const at = helpers.known(id, () => {
+    falls = 0
+    none = false
+    if (wantedAt === null) at.rests()
+    else if (!child) run()
+  })
 
   const halt = () => {
     const c = child
@@ -104,8 +112,10 @@ export function busyWatch(spawnReader: (every: number) => ChildProcess | null = 
     try {
       c = spawnReader(pace)
     } catch (err) {
-      // A file that is there but cannot be run will not run better the next time.
-      log.warn(tag, `the reader cannot run: ${err instanceof Error ? err.message : String(err)}`)
+      // A file that is there but cannot be run will not run better a second later.
+      const why = err instanceof Error ? err.message : String(err)
+      log.warn(tag, `the reader cannot run: ${why}`)
+      at.over(why)
       c = null
     }
     if (!c) {
@@ -114,6 +124,11 @@ export function busyWatch(spawnReader: (every: number) => ChildProcess | null = 
       return
     }
     child = c
+    at.runs()
+    const gone = (how: string) => {
+      child = null
+      at[++falls > RESTARTS ? 'over' : 'falls'](how)
+    }
     let errors = ''
     createInterface({ input: c.stdout! }).on('line', (line) => {
       const reading = child === c ? busyLine(line) : null
@@ -131,13 +146,11 @@ export function busyWatch(spawnReader: (every: number) => ChildProcess | null = 
     c.stderr!.on('data', (d: Buffer) => (errors = (errors + d.toString()).slice(-400)))
     c.on('error', (err) => {
       log.warn(tag, `the reader did not start: ${err.message}`)
-      if (child === c) child = null
-      falls++
+      if (child === c) gone(err.message)
     })
     c.on('exit', (code, signal) => {
       if (child !== c) return
-      child = null
-      falls++
+      gone(`it stopped (${code ?? signal})`)
       log.warn(tag, `the reader stopped (${code ?? signal})${errors.trim() ? `: ${errors.trim().replace(/\s+/g, ' ')}` : ''}`)
     })
   }
@@ -168,6 +181,8 @@ export function busyWatch(spawnReader: (every: number) => ChildProcess | null = 
         wantedAt = null
         last = null
         was = undefined
+        // One that was given up is not well for being needed no longer: it says so until it has run again.
+        if (!none && falls <= RESTARTS) at.rests()
         falls = 0
         halt()
         return
@@ -184,6 +199,7 @@ export function busyWatch(spawnReader: (every: number) => ChildProcess | null = 
     stop() {
       wantedAt = null
       halt()
+      at.rests()
     },
   }
 }

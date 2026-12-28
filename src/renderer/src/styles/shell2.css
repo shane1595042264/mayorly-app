@@ -1,0 +1,28 @@
+/* What the app says of itself: the account's mark in the deck's head (deck/SyncMark.tsx), and in Settings the version
+   and the parts that stopped (deck/AboutRow.tsx). */
+.sync-mark { position: relative; flex: none; display: inline-flex; }
+/* It takes the room of the name, and of the words beside Help and Feedback a little sooner, never that of the way out. */
+.deck-head:has(.sync-mark) .deck-mark { display: none; }
+@container deck-head (max-width: 1080px) { .deck-head:has(.sync-mark) .deck-feedback .caps { display: none; } }
+.sync-mark .deck-feedback { padding: 0 9px; }
+.sync-mark .deck-feedback.is-wrong, .sync-mark .deck-feedback.is-wrong svg { color: var(--accent); }
+/* The head is a box of its own to its page, which is drawn after it and so over what hangs out of it. */
+.deck-head:has(.sync-says) { position: relative; z-index: 7; }
+.sync-mark .due-pop { top: calc(100% + 12px); right: -8px; width: min(380px, 78vw); padding: 16px 18px; }
+.sync-says { display: grid; gap: 10px; font-size: 15px; line-height: 1.45; }
+.sync-says h3 { margin: 0; font-size: 18px; font-weight: 600; }
+.sync-says p { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.sync-says .form-actions { margin-top: 4px; }
+
+.about-build { margin: 0; overflow-wrap: anywhere; }
+.about-newest { margin: 0; font-size: 16px; line-height: 1.4; }
+.about-newest.is-ready { color: var(--accent); }
+.about-newest.is-wrong { color: #ff9b8c; }
+.stopped-parts { list-style: none; margin: 0; padding: 0; display: grid; }
+.stopped-parts li { display: flex; align-items: center; justify-content: space-between; gap: 10px 18px; padding: 10px 0; border-top: 1px solid var(--line); }
+.stopped-parts li:first-child { padding-top: 0; border-top: 0; }
+.stopped-parts li > div { flex: 1 1 260px; min-width: 0; }
+.stopped-parts b { font-size: 16px; font-weight: 600; }
+.stopped-parts p { margin: 2px 0 0; font-size: 14px; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
+.stopped-parts .btn { flex: none; }
+.account-full { margin: 0; padding: 10px 14px; border-left: 2px solid var(--accent); background: var(--glass-3); font-size: 14px; line-height: 1.45; color: var(--ink-2); }

@@ -110,7 +110,7 @@ describe('the guard on the keyboard', () => {
       await wait(11_000)
     }
     expect(made.length).toBe(6)
-    expect(said.at(-1)).toContain('not started again')
+    expect(said.some((x) => x.includes('left alone for a while'))).toBe(true)
   })
   it('goes on starting one that falls once in a while', async () => {
     const { made, wait } = helper()

@@ -17,6 +17,7 @@ import ICON32 from '../../build/extension/icon32.png?asset'
 import ICON48 from '../../build/extension/icon48.png?asset'
 import ICON128 from '../../build/extension/icon128.png?asset'
 import { AGENT_PORT, ICONS, extensionFiles, pairRoute } from './extension'
+import { helpers } from './helpers'
 import { pace as here, type Pace } from './pace'
 
 export { AGENT_PORT, AI_MATCHES, BACKGROUND, CONTENT, MANIFEST, STREAM_MATCHES, pairRoute } from './extension'
@@ -416,20 +417,29 @@ function startWatcher(): () => void {
   /** Somebody can be there, so it is to run: behind a locked screen nobody types a prompt. */
   let wanted = false
   let restarts = 0
+  const at = helpers.known('apps', () => {
+    restarts = 0
+    if (wanted) run()
+    else at.rests()
+  })
   const run = () => {
     if (!wanted || child || restarts > 5) return
     const c = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', AGENT_WATCH, '-Parent', String(process.pid)], { windowsHide: true, stdio: 'ignore' })
     child = c
-    c.on('error', (err) => console.warn('[agents] the app watcher did not start:', err.message))
-    c.on('exit', (code) => {
+    at.runs()
+    const gone = (how: string) => {
       if (child !== c) return
       child = null
-      if (restarts++ >= 5) return
-      console.warn(`[agents] the app watcher stopped (${code}); starting it again`)
+      if (restarts++ >= 5) return at.over(how)
+      console.warn(`[agents] the app watcher stopped (${how}); starting it again`)
+      at.falls(how)
       setTimeout(run, 30_000)
-    })
+    }
+    // One that never started says so here, and has no exit.
+    c.on('error', (err) => gone(err.message))
+    c.on('exit', (code) => gone(String(code)))
   }
-  return here.whileHere(
+  const stop = here.whileHere(
     () => {
       wanted = true
       run()
@@ -438,10 +448,13 @@ function startWatcher(): () => void {
       wanted = false
       const c = child
       child = null
+      if (restarts <= 5) at.rests()
       c?.kill()
     },
     WATCH_GRACE_MS,
   )
+  // The rule was turned off: whatever became of it, nothing is missing.
+  return () => (stop(), at.rests())
 }
 
 function safeJson(text: string): Record<string, unknown> {

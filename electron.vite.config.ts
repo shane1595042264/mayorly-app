@@ -4,11 +4,11 @@ import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { buildInfo } from './build-info'
 
-/** Development only: the Vite dev server talks to the page over a websocket the shipped CSP does not allow. */
+/** Development only: the Vite dev server talks to the page over a websocket, and React's refresh begins in a script written into it. The shipped CSP allows neither. */
 const devCsp = (): Plugin => ({
   name: 'mayorly-dev-csp',
   apply: 'serve',
-  transformIndexHtml: (html) => html.replace("connect-src 'self'", "connect-src 'self' ws://localhost:* http://localhost:*"),
+  transformIndexHtml: (html) => html.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'").replace("connect-src 'self'", "connect-src 'self' ws://localhost:* http://localhost:*"),
 })
 
 const alias = { '@core': resolve('src/core') }

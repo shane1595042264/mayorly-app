@@ -68,6 +68,10 @@ const LIVE_BURST = 10
 const LIVE_SLOW_MS = 15_000
 /** The server issues 30-day sessions; renew when less than this is left. */
 const REFRESH_WITHIN_MS = 10 * 24 * 3_600_000
+/** Nothing got through for so long of trying: from then on it is said (SyncStatus.failingSince). */
+export const FAILING_MS = 3_600_000
+/** Between two tries that failed so much counts at most: a night with the lid closed is one failure and no nine hours of them. */
+const FAILING_GAP_MS = 10 * 60_000
 
 type Timer = ReturnType<typeof setTimeout>
 
@@ -82,6 +86,10 @@ export interface SyncStatus {
   limit?: number
   /** Since when the server has not taken what is here (`message` says why), across restarts. There only while it does not: what changes here meanwhile reaches no other device. */
   refusedSince?: number
+  /** Since when nothing has got through, either way. There once that has been an hour with this device online and trying, across restarts. */
+  failingSince?: number
+  /** What the account has comes from a newer Mayorly than this one: nothing more is taken or sent until this is updated. */
+  newer?: true
   /** When the server ended this device's session. There, with `message`, from then until somebody signs in again; never after a sign-out of one's own. */
   endedAt?: number
 }
@@ -99,8 +107,9 @@ export interface SyncMark {
   device: string
   /** What of the last document that is all in here can be edited and deleted: what is different here was done here. Null when there is none to go by. */
   base: SyncBase | null
-  /** SyncStatus.refusedSince and endedAt, kept for the next launch. */
+  /** SyncStatus.refusedSince, failingSince and endedAt, kept for the next launch. */
   refusedSince?: number | null
+  failingSince?: number | null
   endedAt?: number | null
 }
 
@@ -160,6 +169,8 @@ export interface SyncPlatform {
    * its connections. `page`: a browser's, which hears them too and is otherwise a phone, whose blocks run on without it.
    */
   live?: boolean | 'page'
+  /** Whether this device has a network at all, where it can tell: without one nobody needs to be told that nothing gets through. */
+  online?(): boolean
 }
 
 /** The seconds-since-epoch expiry inside a JWT, or null. */
@@ -190,6 +201,8 @@ export class SyncClient {
   private lost: { force: boolean } | null = null
   /** Pushes the server refused in a row, what it said, and when the next may go. */
   private refused = { times: 0, status: 0, until: 0 }
+  /** Tries that came to nothing since the last answer: when the first was, how long of it was tried online, and when the last was. */
+  private failing: { since: number; tried: number; last: number } | null = null
   /** What the server said it takes, in its last answer: null of an older one, or before any. */
   private takes: Takes | null = null
   /** The document's size as last pushed from here, or as the server has it. */
@@ -261,11 +274,12 @@ export class SyncClient {
     this.sent = []
     this.lost = null
     this.refused = { times: 0, status: 0, until: 0 }
+    this.failing = null
     this.blocked = false
     this.clearTimers()
     if (!token) {
       // The next sign-in may be another account: nothing of this one's mark carries over.
-      this.mark = { ...this.mark, revision: 0, syncedAt: null, hash: null, base: null, refusedSince: null }
+      this.mark = { ...this.mark, revision: 0, syncedAt: null, hash: null, base: null, refusedSince: null, failingSince: null }
       this.saveMark()
       this.set({ phase: 'off', at: null, revision: 0 })
       return
@@ -397,7 +411,7 @@ export class SyncClient {
 
   /** A status with what stands whatever the loop is at: how large the account is, and what somebody has to do something about. */
   private whole({ phase, at, revision, message }: SyncStatus): SyncStatus {
-    const { refusedSince, endedAt } = this.mark
+    const { refusedSince, failingSince, endedAt } = this.mark
     const ended = !this.token && endedAt ? { message: SIGNED_OUT, endedAt } : null
     return {
       phase, at, revision,
@@ -405,6 +419,9 @@ export class SyncClient {
       ...(this.token && this.bytes !== undefined ? { bytes: this.bytes } : {}),
       ...(this.token && this.takes?.bytes ? { limit: this.takes.bytes } : {}),
       ...(this.token && refusedSince ? { refusedSince } : {}),
+      // One kept from before this start counts from the first try that fails again.
+      ...(this.token && failingSince && this.failing && this.failing.tried >= FAILING_MS ? { failingSince } : {}),
+      ...(this.token && this.blocked ? { newer: true as const } : {}),
       ...ended,
     }
   }
@@ -761,8 +778,26 @@ export class SyncClient {
     }
   }
 
+  /** One more try that came to nothing. */
+  private missed() {
+    const now = Date.now()
+    // Known from before this start: a few more minutes of it, and it stands as it did.
+    this.failing ??= { since: this.mark.failingSince ?? now, tried: this.mark.failingSince ? FAILING_MS - FAILING_GAP_MS : 0, last: now }
+    const f = this.failing
+    if (this.platform.online?.() !== false) f.tried += Math.min(now - f.last, FAILING_GAP_MS)
+    f.last = now
+    if (f.tried < FAILING_MS || this.mark.failingSince) return
+    this.mark.failingSince = f.since
+    this.saveMark()
+  }
+
   private ok() {
     this.retries = 0
+    this.failing = null
+    if (this.mark.failingSince) {
+      this.mark.failingSince = null
+      this.saveMark()
+    }
     if (this.retryTimer) clearTimeout(this.retryTimer)
     this.retryTimer = null
     // In step with what the server has, though it will not take what is here.
@@ -781,6 +816,7 @@ export class SyncClient {
   private fail(err: unknown) {
     const message = err instanceof Error ? err.message : String(err)
     console.error('[sync]', message)
+    this.missed()
     this.set({ phase: 'error', at: this.status.at, revision: this.mark.revision, message })
     if (this.retryTimer) return
     const wait = RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)]
@@ -825,6 +861,7 @@ export class SyncClient {
         device: typeof raw.device === 'string' ? raw.device : fresh.device,
         base: raw.base ?? null,
         refusedSince: typeof raw.refusedSince === 'number' ? raw.refusedSince : null,
+        failingSince: typeof raw.failingSince === 'number' ? raw.failingSince : null,
         endedAt: typeof raw.endedAt === 'number' ? raw.endedAt : null,
       }, raw.base === undefined)
     } catch {

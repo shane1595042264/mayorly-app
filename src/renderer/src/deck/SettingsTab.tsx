@@ -3,13 +3,13 @@ import { ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckM
 import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, clockHere, dayTime, DEFAULT_HOTKEYS, hourCycle, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type ReminderSettings, type EyeSettings, type MayorlyState, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
+import { fullWords, momentSaid, syncTrouble } from '../../../shared/synctrouble'
 import type { KeyGuardStatus } from '../../../shared/keyguard'
 import type { AreaId } from '../../../shared/commands'
 import type { AiKeySync, AiProvider, AiPublic, AppInfo, BirthdayStatus, ClaudeHookStatus, SignedIn } from '../../../shared/bridge'
 import { DEFAULT_THRESHOLD, TRIALS } from '../../../shared/ai/tuning'
 import { AGENT_NAME } from '../../../shared/aiswitch'
 import { untilText, webAllOff, WEB_FOR, WEB_FOREVER, webNext, webOf, webSet, WEB_TRIGGERS, webUntil } from '../../../shared/weboff'
-import { builtOn } from '../../../shared/build'
 import { bridge } from '../bridge'
 import type { ExportKind } from '../../../shared/export'
 import { doneWords, takenBack, type ImportFile, type Plan } from '../../../shared/import'
@@ -37,6 +37,7 @@ import { ScopeLegend, ScopeMark, ScopeMarks } from './ScopeMark'
 import { againsWith, leadsWith, leadWord } from '../../../shared/ringer'
 import { Check, KeyMark, Marks, Row, Seg } from './SettingsParts'
 import { AnywhereRow } from './AnywhereRow'
+import { AboutRow, StoppedRow } from './AboutRow'
 import { ClockRow } from './ClockRow'
 import { CopiesRow } from './CopiesRow'
 import { GooglePlan } from './GooglePlan'
@@ -544,6 +545,10 @@ function AccountRow() {
     const m = Math.round((now - sync.at) / 60_000)
     line = m < 1 ? 'Synced just now' : `Synced ${m} min ago`
   }
+  // Said here as in the deck's head, with since when; and the size once it is worth knowing.
+  const wrong = syncTrouble(sync, (at) => momentSaid(at, now))
+  const full = wrong?.kind === 'refused' ? null : fullWords(sync)
+  const size = sync.bytes && sync.limit && sync.bytes * 2 > sync.limit ? `${mb(sync.bytes)} of ${mb(sync.limit)}` : ''
 
   return (
     <Row title="Account" desc="Keeps your ledgers, entries and record on the server, and the same on every machine you sign in on." setting="Google, sign in, sign out, sync, link a phone, code">
@@ -555,7 +560,8 @@ function AccountRow() {
             <span>{account.name ?? account.email}</span>
             {account.name && <span className="field-help">{account.email}</span>}
           </div>
-          <span className={`field-help ${sync.phase === 'error' ? 'field-error' : ''}`}>{line}{sync.bytes && sync.limit ? `${line ? ', ' : ''}${mb(sync.bytes)} of ${mb(sync.limit)}` : ''}</span>
+          <span className={`field-help ${sync.phase === 'error' ? 'field-error' : ''}`}>{wrong?.text ?? line}{size && !wrong && !full ? `${line ? ', ' : ''}${size}` : ''}</span>
+          {full && <p className="account-full">{sync.bytes && sync.limit ? `${mb(sync.bytes)} of ${mb(sync.limit)}. ` : ''}{full}</p>}
           <div className="form-actions">
             <button className="btn" onClick={() => void bridge.signOut()}>Sign out</button>
             <button className="btn ghost" title="Every signed-in machine, this one included. Assistants are disconnected and your calendar address stops working." onClick={() => void bridge.signOutEverywhere().catch((e) => setError(e instanceof Error ? e.message : String(e)))}>Sign out everywhere</button>
@@ -681,14 +687,8 @@ function DataRows({ s, kind, openNotes }: { s: MayorlyState; kind: 'electron' | 
           <Seg knob="crashReports" label="Send a report" value={s.settings.crashReports} options={[{ id: 'ask', label: 'Ask me' }, { id: 'always', label: 'Always' }, { id: 'never', label: 'Never' }]} onChange={(crashReports) => dispatch({ type: 'settings/update', patch: { crashReports } })} />
         </Row>
       )}
-      {info && (
-        <Row title="Version" desc="Which build this is, and what changed in it." setting="version, build, update, what changed, release notes">
-          <p className="field-help build-line">
-            <span className="mono num">Mayorly {info.version}{info.arch ? `  ${info.arch}` : ''}  build {info.commit}  built {builtOn(info)}</span>
-            <button type="button" className="btn ghost" onClick={openNotes}>What changed</button>
-          </p>
-        </Row>
-      )}
+      <StoppedRow />
+      {info && <AboutRow info={info} openNotes={openNotes} />}
     </>
   )
 }

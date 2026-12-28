@@ -2,7 +2,7 @@ import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'n
 import { readFile, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, net, Notification, powerMonitor, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, DEFAULT_HOTKEYS, FILES_MOST, filesNamed, isDeviceOnly, isFileId, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type FileRef, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings, ringsAgain, clockHere } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode, type SignedIn, type SyncStatus } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
@@ -77,10 +77,16 @@ import { Overlay } from './overlay'
 import { lostQuestion, restoredWords, Store } from './store'
 import { asBack } from '../shared/copies'
 import { copyKeeper } from './restore'
-import { speakLike, startWays, systemSays } from './ways'
+import { regionHere, speakLike, startWays, systemSays } from './ways'
+import { usHolidaysHere } from '../shared/region'
 import { createTray } from './tray'
 import { bootGuard, safeMode, type BootGuard } from './bootguard'
 import { BUILD_ID, DID_NOT_INSTALL, installUpdates } from './updates'
+import { updateWords } from '../shared/updateview'
+import { petOfSync } from '../shared/synctrouble'
+import { about } from './about'
+import { guardPages } from './guard'
+import { firstAsks } from './firstasks'
 import { installReplanner } from './calendar/replanner'
 import { Feeds } from './calendar/feeds'
 import { PlanOut } from './calendar/gcalsync'
@@ -98,6 +104,7 @@ import { withNames } from '../shared/ai/round'
 import { USAGE_PAGE, planBars, type UsageId } from '../shared/usage'
 import { makeAis } from './ais'
 import { aiReporter } from './aireport'
+import { sentTitles } from '../shared/aireport'
 import { allSessions } from './sessions'
 import { makeTeam } from './team'
 import { shots as screenShots } from './shot'
@@ -162,8 +169,7 @@ function boot() {
     // The HUD has one dark theme. Native popups (the deck's selects) follow this.
     nativeTheme.themeSource = 'dark'
   }
-  // No page of ours opens a microphone or a camera but voice's own, which has a session to itself (voice/ears.ts).
-  pages.defaultSession.setPermissionRequestHandler((_page, permission, done) => done(permission !== 'media'))
+  guardPages()
   const dataDir = app.getPath('userData')
   installLog(dataDir)
   // A build that died at its last two starts runs nothing but the updater now.
@@ -217,6 +223,11 @@ function boot() {
   speakLike(engine.state.settings)
   engine.on((s) => speakLike(s.settings))
   ipcMain.handle(IPC.systemSays, systemSays)
+  // The holidays Mayorly knows are those of the US: a list begun elsewhere has work on them. One there was before keeps what it says.
+  if (engine.fresh && !usHolidaysHere(regionHere())) {
+    const { calendar } = engine.state.settings
+    engine.dispatch({ type: 'settings/update', patch: { calendar: { ...calendar, work: { ...calendar.work, usHolidays: false } } } })
+  }
   const command = (cmd: Command) => {
     if (!overlay.win.isVisible()) overlay.toggleVisible()
     send(IPC.command, cmd)
@@ -586,8 +597,8 @@ function boot() {
     say: (text) => sayOut({ phase: 'done', text, stay: 9000, immersive: true }),
     listen: skydiveHere() ? (seen) => micWatch(SKYDIVE_MS, seen) : undefined,
   })
-  // The titles of the sessions and of the work go along only where there is a phone, or a browser, to show them: with
-  // neither signed in to the account the server gets the figures alone. Looked at again every ten minutes.
+  // The titles of the sessions and of the work go along only where that is turned on and there is a phone, or a browser,
+  // to show them: else the server gets the figures alone. Looked at again every ten minutes.
   let phones = { of: '', at: 0, any: false }
   const onPhone = (): boolean => {
     const of = session?.user.email ?? ''
@@ -606,7 +617,7 @@ function boot() {
     return phones.any
   }
   // The same, for the phone, which can run none of those programs.
-  const plansOnPhone = aiReporter({ api: config.apiUrl, device: deviceId, name: device.name, token: () => session?.token ?? null, on: () => engine.state.settings.plansOnPhone, view: () => usage.view(), team: () => (onPhone() ? team.view() : null) })
+  const plansOnPhone = aiReporter({ api: config.apiUrl, device: deviceId, name: device.name, token: () => session?.token ?? null, on: () => engine.state.settings.plansOnPhone, view: () => usage.view(), team: () => (engine.state.settings.titlesOnPhone && onPhone() ? team.view() : null) })
   // One of the AIs leads the others (team.ts), and the sessions they all have on this computer.
   const team = makeTeam({
     dataDir,
@@ -627,7 +638,7 @@ function boot() {
   // Nobody looks at them here while somebody may on a phone: they are read with the plans, now and then.
   let sessionsAt = 0
   const sessionsForPhone = () => {
-    if (!engine.state.settings.plansOnPhone || Date.now() - sessionsAt < 5 * 60_000) return
+    if (!engine.state.settings.plansOnPhone || !engine.state.settings.titlesOnPhone || Date.now() - sessionsAt < 5 * 60_000) return
     sessionsAt = Date.now()
     void team.look()
   }
@@ -935,20 +946,24 @@ function boot() {
   // What stands between this computer and the account is said once by the pet too, since nobody opens Settings to look.
   const syncTold = join(dataDir, 'sync-told.json')
   const tellSync = (st: SyncStatus) => {
-    const what = st.endedAt ? `ended:${st.endedAt}` : st.refusedSince && Date.now() - st.refusedSince > 86_400_000 ? `refused:${st.refusedSince}` : null
-    if (!what || !st.message) return
+    const tell = petOfSync(st, Date.now())
+    if (!tell) return
+    const what = tell.key
     try {
       if (existsSync(syncTold) && JSON.parse(readFileSync(syncTold, 'utf8')).told === what) return
       writeFileSync(syncTold, JSON.stringify({ told: what }))
     } catch { /* said once more */ }
     log.warn('[sync]', what.split(':')[0], st.message)
-    setTimeout(() => say({ phase: 'done', oops: true, stay: 9000, text: st.message! }), 3000)
+    setTimeout(() => say({ phase: 'done', oops: true, stay: 9000, text: tell.text }), 3000)
   }
+  // Asked before the sync takes the save (sentTitles, below).
+  const asWritten = store.opened?.raw
   const sync = new Sync(engine, config.apiUrl, dataDir, (st) => {
     send(IPC.sync, st)
     tellSync(st)
-  }, hostname().replace(/\.local$/, ''))
+  }, hostname().replace(/\.local$/, ''), () => net.isOnline())
   let session = accountsConfigured() ? sessions.load() : null
+  if (sentTitles(asWritten, !!session)) engine.dispatch({ type: 'settings/update', patch: { titlesOnPhone: true } })
   const setSession = (s: typeof session) => {
     session = s
     if (s) sessions.save(s)
@@ -1146,7 +1161,7 @@ function boot() {
     if (!res.ok && res.status !== 401) throw new Error(`The server answered ${res.status}`)
     setSession(null)
   })
-  ipcMain.handle(IPC.getInfo, () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, dataDir, packaged: app.isPackaged, commit: BUILD.commit, builtAt: BUILD.builtAt, device: device.id }))
+  ipcMain.handle(IPC.getInfo, () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, dataDir, packaged: app.isPackaged, commit: BUILD.commit, builtAt: BUILD.builtAt, device: device.id, region: regionHere() }))
   // What changed: once per build on this machine. notes.json beside the save remembers the
   // build last seen. A first run has nothing to compare with and is not an update.
   const notesFile = join(dataDir, 'notes.json')
@@ -1650,7 +1665,7 @@ function boot() {
     },
     update: () => {
       say({ phase: 'working', text: 'Looking for an update' })
-      void updates.check().then((text) => say({ phase: 'done', text }))
+      void updates.check().then(() => say({ phase: 'done', text: updateWords(updates.view()).replace(/\.$/, ''), oops: updates.view().went === 'failed', stay: 8000 }))
     },
     export: () => void exportState().then((file) => (file && filesFolder() ? say({ phase: 'done', stay: 12_000, text: `Exported to ${basename(file)}. Pictures and files are not in it: they are in the folder ${basename(fileStore.dir)}, beside the save` }) : saidExport(file))),
     'export-tasks': () => void exportAs('tasks').then(saidExport),
@@ -1692,6 +1707,8 @@ function boot() {
     if (typeof id === 'string' && id.length < 300 && (value === undefined || ['string', 'number', 'boolean'].includes(typeof value))) runCommand(id, value)
   })
 
+  /** What of the AI plans and sessions goes to the server for the phone, as it was looked at last. */
+  let handsOver = ''
   const applySettings = (s: Settings) => {
     // Pressed by hand, a shortcut that types when it is said puts the cursor where it leads (MAYOR-105), voice on or off. On a Mac alone.
     // The AIs that open with one are among them (MAYOR-125).
@@ -1704,6 +1721,13 @@ function boot() {
     overlay.setTextSize(s.text.pet)
     overlay.setWorn({ over: s.eyes.on })
     wearBars()
+    // Turned off, what the server has goes within the minute, and not only with the next reading of a plan.
+    const hands = `${s.plansOnPhone} ${s.titlesOnPhone}`
+    if (hands !== handsOver) {
+      handsOver = hands
+      sessionsForPhone()
+      plansOnPhone.changed()
+    }
     overlay.setEveryScreen(s.impact.everyScreen && Object.values(s.impact.styles).some((v) => v !== 'off'))
     if (hotkeysHeld) return
     // Whatever a key of one's own was for may be gone since, and with it the key.
@@ -2206,15 +2230,15 @@ function boot() {
   }
   // What falls over is written down as places in the code, and sent once somebody has said yes (crashes.ts). Asked like an
   // update is, where it is in nobody's way.
-  const askCrash = async (r: Parameters<typeof crashQuestion>[0]): Promise<CrashAnswer | null> => {
+  const askCrash = async (r: Parameters<typeof crashQuestion>[0]): Promise<CrashAnswer | null> => CRASH_ANSWERS[(await askQuietly(crashQuestion(r))) ?? -1] ?? null
+  const askQuietly = async (options: MessageBoxOptions): Promise<number | null> => {
     const { status, block } = engine.state.desk
     if (dialogOpen || quitting || engine.away || eyes.up() || overlay.mode !== 'field' || engine.state.settings.gaming || ownLeagueMatchNow() === true || (status === 'running' && block?.kind === 'focus')) return null
     dialogOpen = true
     try {
-      const options = crashQuestion(r)
       if (process.platform === 'darwin') app.focus({ steal: true })
       const { response } = await (process.platform === 'darwin' ? underMacDialog(() => dialog.showMessageBox(options)) : dialog.showMessageBox(overlay.win, options))
-      return CRASH_ANSWERS[response] ?? null
+      return response
     } finally {
       dialogOpen = false
     }
@@ -2234,6 +2258,16 @@ function boot() {
     if (engine.state.settings.crashReports === crashWord) return
     crashWord = engine.state.settings.crashReports
     void crashes.look()
+  })
+  about({ updates, install: updateNow, send })
+  firstAsks({
+    file: join(dataDir, 'asks.json'), fresh: engine.fresh, lastBeat: engine.before, opens: () => engine.state.settings.openAtLogin, ask: askQuietly,
+    under: async (fn) => {
+      dialogOpen = true
+      return underMacDialog(fn).finally(() => (dialogOpen = false))
+    },
+    setOpens: () => void engine.dispatch({ type: 'settings/update', patch: { openAtLogin: true } }),
+    say: (text, oops) => say({ phase: 'done', text, oops, stay: 9000 }),
   })
   onFieldMode = () => void offerUpdate()
   updates.onReady(() => void offerUpdate())

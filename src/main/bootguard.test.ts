@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NOT_LOOKED } from '../shared/updateview'
 import type { Updates } from './updates'
 
 vi.mock('electron', () => ({ app: { getVersion: () => '0.1.0', isPackaged: true }, BrowserWindow: class {}, dialog: {}, shell: {}, autoUpdater: { on: () => {} }, net: {} }))
@@ -136,6 +137,8 @@ describe('safe mode', () => {
       onFailed: null,
       failedBefore: null,
       check: () => check,
+      view: () => NOT_LOOKED,
+      onView: () => {},
     }
     const over = safeSteps({
       updates,

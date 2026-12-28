@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline'
 import { app, systemPreferences } from 'electron'
 import { takenFrom, type Taken } from '../shared/source'
 import { AGENT_DIR } from './agents'
+import { helpers } from './helpers'
 import { log } from './log'
 import SCRIPT from './grab.ps1?raw'
 
@@ -80,11 +81,14 @@ export function grabber(given: Partial<GrabberDeps> = {}): Grabber {
   let helper: { child: ChildProcess; next(): Promise<unknown> } | null = null
   let rest: ReturnType<typeof setTimeout> | null = null
   let going: Promise<Grabbed> | null = null
+  // Never given up: each press starts one where there is none.
+  const at = helpers.known('grab', () => at.rests())
 
   function open() {
     if (helper) return helper
     const child = o.start()
     if (!child) return null
+    at.runs()
     const said: unknown[] = []
     let waits: ((x: unknown) => void) | null = null
     let over = false
@@ -104,7 +108,10 @@ export function grabber(given: Partial<GrabberDeps> = {}): Grabber {
     const gone = () => {
       if (over) return
       over = true
-      if (helper?.child === child) helper = null
+      if (helper?.child === child) {
+        helper = null
+        at.falls('it stopped by itself')
+      }
       hear(undefined)
     }
     child.on('exit', gone).on('error', gone)
@@ -117,6 +124,7 @@ export function grabber(given: Partial<GrabberDeps> = {}): Grabber {
     rest = null
     const h = helper
     helper = null
+    if (h) at.rests()
     h?.child.stdin?.end()
     h?.child.kill()
   }

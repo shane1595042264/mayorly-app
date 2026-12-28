@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync, chmodSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, chmodSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -200,6 +200,21 @@ describe('the lead', () => {
     expect(t.got[0].id).toBe('gemini')
     expect(t.got[0].w.model).toBeUndefined()
     expect(t.got[0].w.effort).toBeUndefined()
+  })
+
+  it.runIf(process.platform !== 'win32')('gives nobody the home folder to look through, not by a link to it either', async () => {
+    const t = make({})
+    const l = await lead(t)
+    symlinkSync(home, join(project, 'all'))
+    for (const folder of [home, '~', join(project, 'all')]) expect(await l.tool('delegate', { title: 'Look', task: 'Look.', folder }), folder).toMatchObject({ bad: true, text: expect.stringContaining('Not started: that is too much') })
+    expect(t.got).toEqual([])
+    // Nor does one go on in there that was given it by a Mayorly from before.
+    writeFileSync(join(dir, 'team.json'), JSON.stringify({ jobs: [{ id: 'w1', title: 'Look', by: 'chatgpt', before: [], folder: home, changes: false, state: 'done', at: 1, endedAt: 2, does: '', result: 'Seen.', session: 'C' }] }))
+    const later = make({})
+    const again = await lead(later)
+    expect((await again.tool('check', { id: 'w1', wait_seconds: 0 })).text).toContain('Seen.')
+    expect(await again.tool('follow_up', { id: 'w1', message: 'And?' })).toMatchObject({ bad: true, text: expect.stringContaining('that is too much') })
+    expect(later.got).toEqual([])
   })
 
   it('goes on in the same conversation, and waits for one that still works', async () => {

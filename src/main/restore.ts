@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { accountCopy, migrate, type MayorlyState } from '../core/index'
 import { asBack, countOf, lookAt, whyOf, type Copy, type CopyList, type CopyLook, type CopyWhy } from '../shared/copies'
 import { log } from './log'
+import { textLater } from './pack'
 
 // The copies in backups/, and the account's of the last thirty days, by hand (Settings, Your data): the list, what is
 // in one beside what is here now, and one put back. It goes in as a file from Export does, in the place of what is
@@ -27,7 +28,7 @@ export interface CopyShell {
 
 export function copyKeeper(sh: CopyShell) {
   /** What a file was found to have, by its name and when it was written: they are read once. */
-  const counted = new Map<string, { at: number; tasks: number | null; open: number | null }>()
+  const counted = new Map<string, { at: number; bytes: number; tasks: number | null; open: number | null }>()
   /** The one last looked into: putting it back asks for it again a moment later. */
   let last: { id: string; state: MayorlyState } | null = null
 
@@ -36,20 +37,25 @@ export function copyKeeper(sh: CopyShell) {
     for (const name of sh.names()) {
       const path = join(sh.backups, name)
       try {
-        const { mtimeMs: at, size: bytes } = await stat(path)
-        let n = counted.get(name)
+        const { mtimeMs: at, size } = await stat(path)
+        // The same one, packed since: it says what it said, its size too, which is of what is in it.
+        const plain = name.replace(/\.gz$/, '')
+        let n = counted.get(plain)
         if (!n || n.at !== at) {
           // One after the other, with room between them: some are megabytes, and the pet is drawn meanwhile.
-          const text = await readFile(path, 'utf8')
+          const raw = await readFile(path)
           let is: ReturnType<typeof countOf> = null
+          let bytes = size
           try {
+            const text = await textLater(raw)
+            bytes = Buffer.byteLength(text)
             is = countOf((JSON.parse(text) as { state?: unknown } | null)?.state)
           } catch {
             // Half a file, or none of ours: it stands in the list and says so.
           }
-          counted.set(name, (n = { at, tasks: is?.tasks ?? null, open: is?.open ?? null }))
+          counted.set(plain, (n = { at, bytes, tasks: is?.tasks ?? null, open: is?.open ?? null }))
         }
-        out.push({ id: name, from: 'here', at, why: whyOf(name), bytes, tasks: n.tasks, open: n.open })
+        out.push({ id: name, from: 'here', at, why: whyOf(name), bytes: n.bytes, tasks: n.tasks, open: n.open })
       } catch {
         // It went while we looked: the oldest does as another is made.
       }
@@ -66,8 +72,10 @@ export function copyKeeper(sh: CopyShell) {
     if (last?.id === id) return last.state
     const revision = ACCOUNT.exec(id)?.[1]
     // A name comes from a page: only one that is in the list is a file of ours.
-    if (!revision && !sh.names().includes(id)) throw new Error('That copy is no longer there.')
-    const raw = revision ? ((await sh.ask(`/sync/history/${revision}`)) as { state?: unknown }).state : (JSON.parse(await readFile(join(sh.backups, id), 'utf8')) as { state?: unknown }).state
+    // It may have been packed since the list was made.
+    const name = sh.names().find((n) => n === id || n === `${id}.gz`)
+    if (!revision && !name) throw new Error('That copy is no longer there.')
+    const raw = revision ? ((await sh.ask(`/sync/history/${revision}`)) as { state?: unknown }).state : (JSON.parse(await textLater(await readFile(join(sh.backups, name!)))) as { state?: unknown }).state
     const state = migrate(raw)
     if (!state) throw new Error('This copy cannot be read: it is damaged, or from a newer Mayorly.')
     last = { id, state }

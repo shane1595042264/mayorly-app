@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline'
 import { app } from 'electron'
 import { CONTROL_OPTION_APPS } from '../shared/accelerator'
 import { ALONE_AFTER_MS, guardLine, triedOf } from '../shared/keyguard'
+import { helpers } from './helpers'
 import { log } from './log'
 import { pace as here, type Pace } from './pace'
 
@@ -49,6 +50,11 @@ export function keyGuard(events: KeyGuardEvents = {}, spawnHelper: () => ChildPr
   let child: ChildProcess | null = null
   let wanted = false
   let falls = 0
+  const at = helpers.known('keys', () => {
+    falls = 0
+    if (wanted) run()
+    else at.rests()
+  })
   let on: boolean | null = null
   let running: string[] | null = null
   let tries = 0
@@ -113,26 +119,32 @@ export function keyGuard(events: KeyGuardEvents = {}, spawnHelper: () => ChildPr
     try {
       c = spawnHelper()
     } catch (err) {
-      log.warn('[keys]', `the helper cannot run: ${err instanceof Error ? err.message : String(err)}`)
-      return
+      const why = err instanceof Error ? err.message : String(err)
+      log.warn('[keys]', `the helper cannot run: ${why}`)
+      return at.over(why)
     }
     if (!c) return
     child = c
+    at.runs()
     const began = Date.now()
     createInterface({ input: c.stdout! }).on('line', (l) => void (child === c && hear(l)))
     // It may be gone by the time it is asked.
     c.stdin?.on('error', () => {})
-    c.on('error', (err) => log.warn('[keys]', `the helper did not start: ${err.message}`))
-    c.on('exit', (code, signal) => {
+    const gone = (how: string) => {
       if (child !== c) return
       child = null
       told([])
       guarded(null)
       if (Date.now() - began > STEADY_MS) falls = 0
-      log.warn('[keys]', `the helper stopped (${code ?? signal})${falls < RESTARTS ? '; starting it again' : ' once too often: not started again'}`)
-      if (falls++ < RESTARTS) setTimeout(run, 10_000)
+      log.warn('[keys]', `the helper stopped (${how})${falls < RESTARTS ? '; starting it again' : ' once too often: left alone for a while'}`)
+      if (falls++ >= RESTARTS) return at.over(how)
+      at.falls(how)
+      setTimeout(run, 10_000)
       // Nobody says any more what runs, and a twin on a window manager's key would do two things at once: left as they are.
-    })
+    }
+    // One that never started says so here, and has no exit.
+    c.on('error', (err) => gone(err.message))
+    c.on('exit', (code, signal) => gone(String(code ?? signal)))
   }
   let over = false
   // Nobody presses anything behind a locked screen: no helper meanwhile, and whether the guard is up is not known.
@@ -147,6 +159,7 @@ export function keyGuard(events: KeyGuardEvents = {}, spawnHelper: () => ChildPr
       child = null
       told([])
       if (!over) guarded(null)
+      if (falls <= RESTARTS) at.rests()
       c?.kill()
     },
   )

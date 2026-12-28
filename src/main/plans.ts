@@ -1,13 +1,13 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { telling, watch, type Answered, type AnswerBit, type Asking, type Question } from '../shared/ai/answer'
 import { acpDenied, acpGoOn, acpLocked, acpMay, acpMode, acpModels, acpOver, acpPrompt, acpReading, acpRefused, agyLocked, agyModels, claudeArgs, claudeModels, claudeMessage, claudeReading, claudeRefused, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, GEMINI_AUTO, geminiModels, GET_PLAN, notReady, planUnknown, PLAN_BY, PLAN_IDS, PLAN_NAME, routesOf, SIGN_IN, VERIFY, type PlanId, type PlanStatus } from '../shared/ai/plans'
 import { ProviderError, type GenerateResult } from '../shared/ai/providers'
 import type { By } from '../shared/ask'
-import { acpWork, GEMINI_SEES, claudeWork, claudeWorkArgs, codexWork, codexWorkArgs, workMay, type Work, type WorkBit } from '../shared/team'
+import { acpWork, CODEX_HOLDS, GEMINI_SEES, claudeWork, claudeWorkArgs, codexWork, codexWorkArgs, workMay, type Work, type WorkBit } from '../shared/team'
 import { log } from './log'
 
 // An AI on a plan the person pays for already (MAYOR-101, 130, shared/ai/plans.ts): the makers' own programs on this
@@ -134,6 +134,27 @@ async function findAgy(): Promise<string | null> {
   // Google's Gemini app for the Mac brings it along, as the ChatGPT app does Codex; one of their own is newer.
   const app = WIN ? [] : ['/Applications', join(home, 'Applications')].map((d) => join(d, 'Gemini.app', 'Contents', 'Helpers', 'agy'))
   return first(usual) ?? first(await onPath('agy')) ?? first(app)
+}
+
+/** Whether this version can be held to a folder it only looks at (Work.held). Asked each time: both keep themselves up to date. */
+async function holds(id: 'claude' | 'chatgpt', file: string): Promise<boolean> {
+  if (id === 'claude') return (await run(file, ['--help'], 10_000)).includes('--restricted')
+  if (WIN) return false
+  const [, major, minor] = (await run(file, ['--version'], 5_000)).match(/(\d+)\.(\d+)\./) ?? []
+  return Number(major) > 0 || Number(minor) >= CODEX_HOLDS
+}
+
+/** A worktree has its history in the repository it was cut from, and says where in a file. Only a folder that is one counts: what that file says is the folder's own word. */
+export function historyOf(folder: string): string[] {
+  try {
+    const to = /^gitdir: (.+)$/m.exec(readFileSync(join(folder, '.git'), 'utf8'))?.[1].trim()
+    if (!to) return []
+    const dir = resolve(folder, to)
+    const common = realpathSync(existsSync(join(dir, 'commondir')) ? resolve(dir, readFileSync(join(dir, 'commondir'), 'utf8').trim()) : dir)
+    return /\.git$/.test(common) && existsSync(join(common, 'HEAD')) && existsSync(join(common, 'objects')) ? [common] : []
+  } catch {
+    return []
+  }
 }
 
 /** One at work may think for long, or build something; after this it hangs. */
@@ -581,9 +602,14 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
   // ---- work, in a folder of the person's ----
 
   /** Claude Code and Codex: a run of the program, the task on its stdin, and a line for each thing it does. */
-  async function workOf(id: 'claude' | 'chatgpt', w: Work, prompt: string, tell: (b: WorkBit) => void, signal: AbortSignal): Promise<{ result: string; session: string | null }> {
+  async function workOf(id: 'claude' | 'chatgpt', work: Work, prompt: string, tell: (b: WorkBit) => void, signal: AbortSignal): Promise<{ result: string; session: string | null }> {
     const read = id === 'claude' ? claudeWork : codexWork
-    const p = spawn(file[id]!, id === 'claude' ? claudeWorkArgs(w) : codexWorkArgs(w), { cwd: w.folder, env: planEnv(process.env), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    const w = work.changes ? work : { ...work, held: (await holds(id, file[id]!)) ? { also: historyOf(work.folder) } : null }
+    if (signal.aborted) throw signal.reason
+    const p = spawn(file[id]!, id === 'claude' ? claudeWorkArgs(w) : codexWorkArgs(w), {
+      // Held to the folder, git would give up at a settings file it may not read.
+      cwd: w.folder, env: { ...planEnv(process.env), ...(w.held ? { GIT_CONFIG_GLOBAL: WIN ? 'NUL' : '/dev/null' } : {}) }, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+    })
     const name = id === 'claude' ? 'Claude Code' : "The ChatGPT app's Codex"
     let err = ''
     let session: string | null = null
@@ -624,7 +650,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
     const no: string[] = []
     const is = serve(file.gemini!, { args: ['acp', '--sandbox'], v2: true, name: "Google's Antigravity CLI", refused: acpRefused, may: (method, p) => {
       if (method !== 'session/request_permission') return null
-      const a = workMay(p, w.changes)
+      const a = workMay(p, w.changes, w.changes ? null : w.folder)
       const it = acpDenied(p, a)
       if (it) no.push(it)
       return a

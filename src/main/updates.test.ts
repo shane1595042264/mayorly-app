@@ -14,8 +14,9 @@ const outer = Object.assign(new EventEmitter(), {
 const app = { isPackaged: true, getVersion: () => '0.1.0', quit: vi.fn() }
 const spawned: { args: string[]; kill: ReturnType<typeof vi.fn> }[] = []
 let signed = true
+const fetched = vi.fn(async (): Promise<{ ok: boolean; status: number }> => ({ ok: false, status: 404 }))
 
-vi.mock('electron', () => ({ app, autoUpdater: native, net: { fetch: vi.fn(async () => ({ ok: false, status: 404 })) } }))
+vi.mock('electron', () => ({ app, autoUpdater: native, net: { fetch: fetched } }))
 vi.mock('electron-updater', () => ({ autoUpdater: outer }))
 vi.mock('node:child_process', () => ({
   spawn: (_cmd: string, args: string[]) => {
@@ -25,7 +26,7 @@ vi.mock('node:child_process', () => ({
   },
   spawnSync: () => ({ stdout: '', stderr: signed ? 'Authority=Developer ID Application: Somebody' : '', status: 0 }),
 }))
-const { DID_NOT_INSTALL, INSTALL_MS, installUpdates, NEWEST, takeFailed } = await import('./updates')
+const { DID_NOT_INSTALL, INSTALL_MS, installUpdates, NEWEST, NO_ANSWER, takeFailed } = await import('./updates')
 const { STAGED_TRIES } = await import('./macupdate')
 
 const system = process.platform
@@ -101,6 +102,53 @@ describe('an update on a signed Mac', () => {
     }
     expect(outer.downloadUpdate).toHaveBeenCalledTimes(1)
     expect(heard).toEqual(['0.1.9'])
+  })
+})
+
+describe('what Settings says of it', () => {
+  it('follows a look: the newest, one that comes and is here, and why there was no answer', async () => {
+    on('win32')
+    const { updates } = begin()
+    const heard: (string | null)[] = []
+    updates.onView((v) => void heard.push(v.looking ? 'looking' : v.went))
+    expect(updates.view()).toMatchObject({ off: null, at: null, went: null })
+    expect(await updates.check()).toBe(NEWEST)
+    expect([updates.view(), heard]).toMatchObject([{ went: 'newest', at: Date.now(), looking: false }, ['looking', 'newest']])
+    outer.checkForUpdates.mockImplementationOnce(async () => {
+      outer.emit('error', new Error('net::ERR_INTERNET_DISCONNECTED'))
+      throw new Error('net::ERR_INTERNET_DISCONNECTED')
+    })
+    vi.setSystemTime(Date.now() + 60_000)
+    await updates.check()
+    expect(updates.view()).toMatchObject({ went: 'failed', why: 'this computer is offline', version: null, at: Date.now() })
+    outer.emit('update-available', info('0.1.9'))
+    expect(updates.view()).toMatchObject({ went: 'coming', version: '0.1.9', why: null })
+    outer.emit('update-downloaded', info('0.1.9'))
+    expect(updates.view()).toMatchObject({ went: 'ready', version: '0.1.9' })
+    // Whatever a later look comes to, this one is here.
+    outer.emit('error', new Error('net::ERR_INTERNET_DISCONNECTED'))
+    expect(updates.view()).toMatchObject({ went: 'ready', version: '0.1.9' })
+  })
+
+  it('does not go on saying that one is on its way once it could not be fetched', async () => {
+    on('win32')
+    const { updates } = begin()
+    outer.emit('update-available', info('0.1.9'))
+    outer.emit('error', new Error('ENOSPC: no space left on device, write'))
+    expect(updates.view()).toMatchObject({ went: 'failed', version: '0.1.9', why: 'the disk is full' })
+    expect(await updates.check()).toBe(NEWEST)
+  })
+
+  it('knows the copies that do not update themselves', () => {
+    app.isPackaged = false
+    expect(begin().updates.view().off).toBe('code')
+    app.isPackaged = true
+    process.env.PORTABLE_EXECUTABLE_DIR = dir
+    expect(begin().updates.view().off).toBe('portable')
+    delete process.env.PORTABLE_EXECUTABLE_DIR
+    on('win32')
+    rmSync(join(dir, 'app-update.yml'))
+    expect(begin().updates.view().off).toBe('feed')
   })
 })
 
@@ -228,6 +276,25 @@ describe('a staged update on a Mac without a Developer ID', () => {
     expect(updates.failedBefore).toBe('0.1.9')
     expect(existsSync(root())).toBe(false)
     expect(await updates.check()).not.toBe(NEWEST)
+  })
+
+  it('says why it could not look, and not that this is the newest', async () => {
+    const { updates } = begin()
+    expect(await updates.check()).toBe(NO_ANSWER)
+    expect(updates.view()).toMatchObject({ went: 'failed', why: 'the newest release is still being put together', looking: false })
+  })
+
+  it('says that one could not be fetched, where it took the look for all there was to it', async () => {
+    const feed = `version: 0.1.9\ncommit: abc1234\nreleaseDate: ${new Date().toISOString()}\nfiles:\n  - url: Mayorly-0.1.9-${process.arch}.zip\n    sha512: x\n    size: 1\n`
+    fetched.mockImplementationOnce(async () => ({ ok: true, status: 200, text: async () => feed }) as never)
+    let answer = () => {}
+    fetched.mockImplementationOnce(() => new Promise((yes) => { answer = () => yes({ ok: false, status: 503 }) }))
+    const { updates } = begin()
+    expect(await updates.check()).toBe('Version 0.1.9 is on its way')
+    answer()
+    await vi.waitFor(() => expect(updates.view()).toMatchObject({ went: 'failed', version: '0.1.9', why: 'GitHub answered 503' }))
+    // And the next look finds it anew.
+    expect(await updates.check()).toBe(NO_ANSWER)
   })
 
   it('takes the waiting script back when the app does not go', async () => {

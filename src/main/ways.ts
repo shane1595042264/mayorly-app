@@ -23,6 +23,9 @@ function askMac(): SystemSays {
 let says: SystemSays = {}
 export const systemSays = (): SystemSays => says
 
+/** The country this computer is set to, two letters. */
+export const regionHere = (): string | null => app.getLocaleCountryCode() || null
+
 /** Called as Mayorly starts, before anything is put into words. `changed`: what the pages are to hear of. */
 export function startWays(changed: (says: SystemSays) => void): void {
   const take = (next: SystemSays) => {

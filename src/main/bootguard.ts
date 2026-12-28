@@ -1,5 +1,6 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { app, BrowserWindow, dialog, shell, type MessageBoxOptions } from 'electron'
+import { DOWNLOAD_PAGE } from '../shared/updateview'
 import { log } from './log'
 import { installUpdates, NEWEST, NO_ANSWER, NO_UPDATES, type Updates } from './updates'
 
@@ -109,8 +110,6 @@ export function bootGuard(file: string, build: string): BootGuard {
   }
 }
 
-/** Where anybody can fetch the newest one by hand. */
-export const DOWNLOAD_PAGE = 'https://github.com/shane1595042264/mayorly-app/releases/latest'
 export const SAFE_TITLE = 'Mayorly did not start twice'
 export const SAFE_BUTTONS = ['Download', 'Open data folder', 'Try again', 'Quit']
 const LOOKING = 'Looking for a newer version. If there is one, it goes in by itself and Mayorly opens again.'
