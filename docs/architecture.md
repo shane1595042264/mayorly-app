@@ -105,6 +105,8 @@ An account's document may be 32 MB (`STATE_LIMIT` in `server/src/document.ts`), 
 
 The first write of a day keeps the document as the day before left it, in the same transaction: `state_history`, packed, thirty for each account, gone with it. `npm run history` in `server/` puts one back as the next revision (`docs/operations.md`).
 
+A session has an id in its token, and a row in `sessions` once it was heard of (`server/src/sessions.ts`), so a person's devices can be listed and one of them signed out. Only a row that says so ends a session; a missing one, as after a backup is put back, ends nothing.
+
 When the server ends a session, the reason stays in `SyncStatus.endedAt` after the shell has let go of the token, over a restart as well, until somebody signs in again.
 
 ## How the rest of Mayorly plugs in

@@ -1,7 +1,8 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createMiddleware } from 'hono/factory'
 import { createRemoteJWKSet, jwtVerify, SignJWT, type JWTPayload } from 'jose'
 import { pool } from './db.js'
+import { deviceOf, seen, type SessionRow } from './sessions.js'
 
 // The same shape as shanejli.com: the client brings a Google ID token, the server
 // verifies it against Google's live key set, finds or creates the user, and hands
@@ -133,9 +134,12 @@ export async function signInWithApple(identityToken: string, rawNonce: string, g
   return { ok: true, user, token: await issueToken(user.id, row.token_version) }
 }
 
-/** A session token: the user, and the version of their sessions, which a sign-out everywhere bumps. */
-export async function issueToken(userId: string, version: number): Promise<string> {
-  return new SignJWT({ userId, v: version })
+/**
+ * A session token: the user, the version of their sessions, which a sign-out everywhere bumps, and which session it is
+ * (sessions.ts): a new one, or the one it goes on.
+ */
+export async function issueToken(userId: string, version: number, session: string = randomUUID()): Promise<string> {
+  return new SignJWT({ userId, v: version, s: session })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuer(ISSUER)
     .setIssuedAt()
@@ -146,6 +150,7 @@ export async function issueToken(userId: string, version: number): Promise<strin
 /** Every token the user holds stops working; the caller gets none back. */
 export async function revokeAll(userId: string): Promise<void> {
   await pool.query('UPDATE users SET token_version = token_version + 1, updated_at = now() WHERE id = $1', [userId])
+  await pool.query('DELETE FROM sessions WHERE user_id = $1', [userId])
 }
 
 export async function userById(id: string): Promise<User | null> {
@@ -155,47 +160,56 @@ export async function userById(id: string): Promise<User | null> {
   return r ? { id: r.id, email: r.email, name: r.name, avatarUrl: r.avatar_url } : null
 }
 
-export type AuthVars = { userId: string; tokenVersion: number }
+/** `session` is null for a token from before sessions had ids. */
+export type AuthVars = { userId: string; tokenVersion: number; session: string | null }
 
-export const requireAuth = createMiddleware<{ Variables: AuthVars }>(async (c, next) => {
-  const header = c.req.header('Authorization')
-  if (!header?.startsWith('Bearer ')) return c.json({ error: 'Authentication required' }, 401)
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
+/** Whose session a bearer header is, or null when it is nobody's, or nobody's any more. Throws when the database cannot say. */
+async function heldBy(header: string | undefined): Promise<(AuthVars & { row: SessionRow }) | null> {
+  if (!header?.startsWith('Bearer ')) return null
   let payload: JWTPayload
   try {
     ;({ payload } = await jwtVerify(header.slice(7).trim(), JWT_SECRET, { algorithms: ['HS256'], issuer: ISSUER, clockTolerance: '60s' }))
   } catch {
-    return c.json({ error: 'Authentication required' }, 401)
+    return null
   }
-  const userId = payload.userId as string | undefined
-  if (!userId) return c.json({ error: 'Authentication required' }, 401)
+  if (typeof payload.userId !== 'string' || !payload.userId) return null
+  const session = typeof payload.s === 'string' && UUID.test(payload.s) ? payload.s : null
+  const { rows } = await pool.query<SessionRow & { token_version: number; ended_at: Date | null }>(
+    `SELECT u.token_version, s.name, s.system, s.seen_at, s.ended_at FROM users u LEFT JOIN sessions s ON s.id = $2::uuid AND s.user_id = u.id WHERE u.id = $1`,
+    [payload.userId, session],
+  )
+  const row = rows[0]
+  // A deleted account's token is still a valid signature; the row is what counts, and so is
+  // the version: a sign-out everywhere moves it past every token issued before.
+  if (!row || (typeof payload.v === 'number' ? payload.v : 0) !== row.token_version || row.ended_at) return null
+  return { userId: payload.userId, tokenVersion: row.token_version, session, row }
+}
+
+export const requireAuth = createMiddleware<{ Variables: AuthVars }>(async (c, next) => {
   // A 401 makes the app forget the sign-in, so it has to mean the session is really over. A
   // database that cannot answer says nothing about the token: that is a 503, and the app retries.
-  let row: { token_version: number } | undefined
+  let held: Awaited<ReturnType<typeof heldBy>>
   try {
-    const { rows } = await pool.query<{ token_version: number }>('SELECT token_version FROM users WHERE id = $1', [userId])
-    row = rows[0]
+    held = await heldBy(c.req.header('Authorization'))
   } catch (err) {
     console.error('[auth] could not check the session:', err)
     return c.json({ error: 'Try again shortly' }, 503)
   }
-  // A deleted account's token is still a valid signature; the row is what counts, and so is
-  // the version: a sign-out everywhere moves it past every token issued before.
-  if (!row || (typeof payload.v === 'number' ? payload.v : 0) !== row.token_version) return c.json({ error: 'Authentication required' }, 401)
-  c.set('userId', userId)
-  c.set('tokenVersion', row.token_version)
+  if (!held) return c.json({ error: 'Authentication required' }, 401)
+  if (held.session) await seen(held.session, held.userId, deviceOf(c.req.header('X-Mayorly-Device')), held.row)
+  c.set('userId', held.userId)
+  c.set('tokenVersion', held.tokenVersion)
+  c.set('session', held.session)
   await next()
 })
 
 /** The signed-in user behind a bearer header, or null: for routes anyone may call, such as feedback. */
 export async function userFromHeader(header: string | undefined): Promise<User | null> {
-  if (!header?.startsWith('Bearer ')) return null
   try {
-    const { payload } = await jwtVerify(header.slice(7).trim(), JWT_SECRET, { algorithms: ['HS256'], issuer: ISSUER, clockTolerance: '60s' })
-    if (typeof payload.userId !== 'string') return null
-    // As requireAuth: a session ended by a sign-out everywhere is nobody's.
-    const { rows } = await pool.query<{ token_version: number }>('SELECT token_version FROM users WHERE id = $1', [payload.userId])
-    if (rows[0]?.token_version !== (typeof payload.v === 'number' ? payload.v : 0)) return null
-    return await userById(payload.userId)
+    const held = await heldBy(header)
+    return held && (await userById(held.userId))
   } catch {
     return null
   }

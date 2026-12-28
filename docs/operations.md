@@ -110,6 +110,8 @@ A document of 27 MB takes the server about 160 MB of memory for a third of a sec
 
 **An account is wrong on every device.** Its copies, above. A single task needs none of it: History on the Flow tab has everything cleared and the trash, and brings either back.
 
+**Somebody lost a device.** `GET /auth/sessions` lists who is signed in to an account and `DELETE /auth/sessions/:id` signs one out, both as that person. Until the apps show the list: Settings, Account, Sign out everywhere on a computer.
+
 **A key was seen by somebody.** Change it at whoever gave it out, then in Railway, `mayorly-api`, Variables. A new `JWT_SECRET` signs everybody out. The AI keys people sync are sealed under `ESCROW_SECRET`, or under `JWT_SECRET` where there is no such variable: then set `ESCROW_SECRET` to the old `JWT_SECRET` at the same time, or no device can open the synced ones any more. The keys on each computer stay there either way.
 
 **A deploy stopped with a plan.** Somebody changed a setting on Railway's dashboard, or `server/.railway/railway.ts` was edited. `docs/release.md`, The server.

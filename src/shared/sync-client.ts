@@ -151,6 +151,8 @@ export interface SyncPlatform {
   saveMark(mark: SyncMark): void | Promise<void>
   /** A fresh server-side name for this device, such as `ios-1a2b3c4d`. */
   newDevice(): string
+  /** What the person calls this device, for the list of who is signed in. Without it the list has only its system. */
+  name?: string
   /** What else a push is signed with, beside its own id: a command of Siri's done on this phone (src/phone/siri.ts). */
   signs?(): Record<string, string>
   /** Hear of other devices' writes as they happen, over a request held open. For a computer: a phone is put to sleep with its connections. */
@@ -189,8 +191,12 @@ export class SyncClient {
   private takes: Takes | null = null
   /** The document's size as last pushed from here, or as the server has it. */
   private bytes: number | undefined
+  /** The server has ended the session that is still set. */
+  private over = false
   /** A packed push did not arrive as it was sent: this session goes on without. */
   private plain = false
+  /** What this device says it is, with each request. */
+  private readonly called: string
   /** How often this claim's desk was sent back. */
   private sentBack = { claim: '', times: 0 }
   private snapshotAt = 0
@@ -225,6 +231,9 @@ export class SyncClient {
   ) {
     this.mark = this.loadMark()
     this.status = this.whole(this.status)
+    // `darwin;Kitchen%20Mac`: a header holds no other letters. Half an emoji cannot be written so.
+    const name = [...(platform.name ?? '')].slice(0, 80).filter((x) => !/^[\ud800-\udfff]$/.test(x)).join('')
+    this.called = `${this.mark.device.split('-')[0].replace(/\W/g, '')}${name ? `;${encodeURIComponent(name)}` : ''}`
     engine.on((state) => this.changed(state))
   }
 
@@ -234,6 +243,10 @@ export class SyncClient {
 
   /** A sign-in or sign-out. Why a session ended is still said after the shell has let go of it (`expired`). */
   setSession(token: string | null) {
+    // Somebody signed out here: the session ends on the server too, so a copy of its token is worth nothing. Nobody
+    // waits for it, and with no network it runs out by itself.
+    if (!token && this.token && !this.over) void fetch(`${this.apiUrl}/auth/signout`, { method: 'POST', headers: this.headers() }).catch(() => {})
+    this.over = false
     this.token = token
     this.takes = null
     this.bytes = undefined
@@ -490,7 +503,7 @@ export class SyncClient {
   }
 
   private headers() {
-    return { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' }
+    return { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json', 'X-Mayorly-Device': this.called }
   }
 
   /** A pull or a push: its status and answer, or null when the session it was for has ended. */
@@ -780,6 +793,7 @@ export class SyncClient {
    */
   expired() {
     if (!this.token) return
+    this.over = true
     this.mark.endedAt = Date.now()
     this.saveMark()
     this.set({ phase: 'error', at: this.status.at, revision: this.mark.revision, message: SIGNED_OUT })

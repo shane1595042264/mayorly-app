@@ -147,6 +147,17 @@ export const SCHEMA = `
       created_at timestamptz NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS oauth_tokens_grant ON oauth_tokens (grant_id);
+    -- Who is signed in (sessions.ts). A row that says a session ended ends it; a missing one says nothing.
+    CREATE TABLE IF NOT EXISTS sessions (
+      id uuid PRIMARY KEY,
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name text,
+      system text,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      seen_at timestamptz NOT NULL DEFAULT now(),
+      ended_at timestamptz
+    );
+    CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
     -- One row, written to see that the database takes a write (health.ts).
     CREATE TABLE IF NOT EXISTS heartbeat (
       id integer PRIMARY KEY,

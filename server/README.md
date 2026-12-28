@@ -6,6 +6,10 @@ The sync server. It knows no rules of the product. It verifies a Google sign-in,
 |---|---|
 | `POST /auth/google` | `{ credential }` (a Google ID token) → `{ token, user }` |
 | `GET /auth/me` | the signed-in user |
+| `POST /auth/refresh` | a fresh 30 days for the same session → `{ token }` |
+| `GET /auth/sessions` | the devices signed in and the assistants connected → `{ devices, assistants }`; a device says what it is in `X-Mayorly-Device` |
+| `DELETE /auth/sessions/:id` | signs one device out, or lets one assistant go |
+| `POST /auth/signout`, `POST /auth/signout-all` | ends this session; ends all of them, the assistants' too |
 | `GET /sync/state?have=N` | `{ revision, state, updatedAt, device, bytes, takes }`, or `unchanged: true` without the state when `N` is current; packed for whoever accepts gzip |
 | `PUT /sync/state` | `{ baseRevision, state, device }`, as it is or with `Content-Encoding: gzip` → `{ revision, bytes, takes }` or `409 { revision, state }`; `413` past `takes.bytes`, 32 MB unpacked |
 | `GET /cal/feed` | `{ token }`, null when the account has no feed address |

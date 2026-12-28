@@ -6,6 +6,7 @@ import { watchFaults } from './faults.js'
 import { startFeedback } from './feedback.js'
 import { commitOf } from './health.js'
 import { letGo } from './live.js'
+import { dropOldSessions } from './sessions.js'
 
 let server: ServerType | null = null
 
@@ -38,6 +39,8 @@ server = serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
 void startFeedback()
 
 const DAY_MS = 86_400_000
-const sweep = () => void dropOldCrashes().catch((err) => console.error('[crash] could not drop the old ones:', err instanceof Error ? err.message : err))
+const sweep = () => {
+  for (const [what, drop] of [['crash', dropOldCrashes], ['auth', dropOldSessions]] as const) drop().catch((err) => console.error(`[${what}] could not drop the old ones:`, err instanceof Error ? err.message : err))
+}
 sweep()
 setInterval(sweep, DAY_MS).unref()

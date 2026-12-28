@@ -1415,6 +1415,8 @@ describe('a session the server ended', () => {
     expect(w.said.at(-1)).toEqual(ended)
     await vi.advanceTimersByTimeAsync(3_600_000)
     expect(told).toHaveBeenCalledOnce()
+    // The server knows that this one is over.
+    expect(w.urls.filter((u) => u.includes('signout'))).toEqual([])
     w.quit()
     const next = w.open()
     expect(next.current()).toEqual(ended)
@@ -1450,13 +1452,36 @@ describe('a session the server ended', () => {
     expect(c.current().endedAt).toBe(at)
   })
 
-  it('is none when a person signs out', async () => {
+  it('is none when a person signs out, which the server is told', async () => {
     const w = wire()
     const c = await w.launch()
+    expect(w.urls.filter((u) => u.includes('signout'))).toEqual([])
     c.setSession(null)
+    c.setSession(null)
+    expect(w.urls.filter((u) => u.includes('signout'))).toEqual(['POST /auth/signout'])
     expect(c.current()).toEqual({ phase: 'off', at: null, revision: 0 })
     w.quit()
     expect(w.open().current()).toEqual({ phase: 'off', at: null, revision: 0 })
+  })
+})
+
+describe('what a device says it is', () => {
+  const said = (device: string, name?: string) => {
+    let header: string | null = null
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      header = new Headers(init?.headers).get('x-mayorly-device')
+      return new Response(JSON.stringify({ revision: 0, state: null }))
+    }))
+    const c = new SyncClient(engine('mac', firstRunState(T0, () => crypto.randomUUID())), 'http://api.test', { ...platform, newDevice: () => device, name }, () => {})
+    clients.push(c)
+    c.setSession('token')
+    return vi.waitFor(() => (expect(header).not.toBeNull(), header))
+  }
+  it('is its system, and its name where it has one, in letters a header can hold', async () => {
+    expect(await said('darwin-1a2b3c4d')).toBe('darwin')
+    expect(await said('win32-1a2b3c4d', 'Küche; 花')).toBe('win32;K%C3%BCche%3B%20%E8%8A%B1')
+    expect(await said('ios-1', 'a\ud83e')).toBe('ios;a')
+    expect(await said('odd\nname-1', '')).toBe('oddname')
   })
 })
 

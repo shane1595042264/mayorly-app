@@ -238,6 +238,13 @@ async function revokeGrant(grantId: string) {
   await pool.query('DELETE FROM oauth_tokens WHERE grant_id = $1', [grantId])
 }
 
+/** One of a person's assistants loses its access, asked for in Settings. False when there is no such one of theirs. */
+export async function endGrant(userId: string, grantId: string): Promise<boolean> {
+  const { rows } = await pool.query('SELECT 1 FROM oauth_grants WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL', [grantId, userId])
+  if (rows.length) await revokeGrant(grantId)
+  return rows.length > 0
+}
+
 type TokenError = { error: string; error_description: string }
 const tokenError = (c: Context, error: string, description: string, status: 400 | 401 = 400) => {
   c.header('Cache-Control', 'no-store')

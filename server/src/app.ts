@@ -9,7 +9,7 @@ import { mountFeedback } from './feedback.js'
 import { mountAi } from './ai.js'
 import { mountAis } from './ais.js'
 import { mountAdmin } from './admin.js'
-import { mountOAuth } from './connector/oauth.js'
+import { endGrant, mountOAuth } from './connector/oauth.js'
 import { mountMcp } from './connector/mcp.js'
 import { mountSiri } from './siri.js'
 import { hold, tell } from './live.js'
@@ -18,6 +18,7 @@ import { keepDay } from './history.js'
 import { mountHealth } from './health.js'
 import { mountCrash } from './crash.js'
 import { addressOf, limited, type Counts } from './limits.js'
+import { endSession, signedIn } from './sessions.js'
 import { stored } from './stored.js'
 import { withoutTwins } from '../../src/core/accounting'
 import type { Segment } from '../../src/core/model'
@@ -79,7 +80,24 @@ app.get('/auth/me', requireAuth, async (c) => {
 
 /** A fresh 30 days for a session that is still good: the app asks before its token runs out. */
 app.post('/auth/refresh', requireAuth, async (c) => {
-  return c.json({ token: await issueToken(c.get('userId'), c.get('tokenVersion')) })
+  return c.json({ token: await issueToken(c.get('userId'), c.get('tokenVersion'), c.get('session') ?? undefined) })
+})
+
+/** This session alone, as somebody signs out on a device. */
+app.post('/auth/signout', requireAuth, async (c) => {
+  const session = c.get('session')
+  if (session) await endSession(c.get('userId'), session)
+  return c.json({ ok: true })
+})
+
+/** The devices signed in to the account and the assistants connected to it. */
+app.get('/auth/sessions', requireAuth, async (c) => c.json(await signedIn(c.get('userId'), c.get('session'))))
+
+/** One of them, by its id: that device is signed out, or that assistant has to be let in again. */
+app.delete('/auth/sessions/:id', requireAuth, async (c) => {
+  const [userId, id] = [c.get('userId'), c.req.param('id')]
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) || !((await endSession(userId, id)) || (await endGrant(userId, id)))) return c.json({ error: 'There is no such one' }, 404)
+  return c.json({ ok: true })
 })
 
 /** Every session of the account, this one included. */
