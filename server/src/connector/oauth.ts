@@ -1,12 +1,13 @@
-import { createHash, hkdfSync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { getCookie, setCookie } from 'hono/cookie'
-import { jwtVerify, SignJWT } from 'jose'
+import { SignJWT } from 'jose'
 import { OAuthError, OAuthErrorCode, type AuthInfo } from '@modelcontextprotocol/server'
 import { pool } from '../db.js'
 import { addressOf } from '../limits.js'
-import { googleAccount, JWT_SECRET, type GoogleAccount } from '../auth.js'
+import { googleAccount, type GoogleAccount } from '../auth.js'
+import { keysFor, readSigned } from '../secrets.js'
 import { esc, page } from '../site.js'
 
 // The connector's sign-in: an OAuth 2.1 authorization server in front of the MCP endpoint
@@ -23,8 +24,11 @@ import { esc, page } from '../site.js'
 export const PUBLIC_URL = (process.env.PUBLIC_URL ?? 'https://mayorly-api-production.up.railway.app').replace(/\/+$/, '')
 export const MCP_URL = `${PUBLIC_URL}/mcp`
 export const RESOURCE_METADATA_URL = `${PUBLIC_URL}/.well-known/oauth-protected-resource/mcp`
-/** The one scope: read and change this account's Mayorly. */
+/** What an agent may do, chosen by the person on the consent page: read and change this account's Mayorly, or read it. */
 export const SCOPE = 'mayorly'
+export const READ_SCOPE = 'mayorly.read'
+/** Whether a scope as a grant holds it goes past reading. */
+export const mayChange = (scope: readonly string[] | undefined) => !!scope?.includes(SCOPE)
 
 const ACCESS_TTL_S = 60 * 60
 const REFRESH_TTL_MS = 90 * 86_400_000
@@ -41,7 +45,7 @@ const secret = (prefix: string) => `${prefix}_${b64url(randomBytes(32))}`
 const sameText = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
 /** Signs the sign-in in progress, carried through Google and the page: a key of its own, never a session's. */
-const FLOW_KEY = new Uint8Array(hkdfSync('sha256', JWT_SECRET, 'mayorly', 'connector oauth flow v1', 32))
+const FLOW_KEYS = keysFor('FLOW_SECRET', 'connector oauth flow v1')
 
 // ---- Google, through the connector's own web client ----
 
@@ -94,6 +98,13 @@ async function clientById(id: string): Promise<Client | null> {
   const { rows } = await pool.query<Client>('SELECT id, secret_hash, name, redirect_uris, auth_method FROM oauth_clients WHERE id = $1', [id])
   return rows[0] ?? null
 }
+
+/**
+ * Assistants register themselves, and anybody may: one that nobody let in and nobody was asked about for ninety days is
+ * taken away. One that ever was let in stays, also once it was disconnected, since it may come back under the same name.
+ */
+export const dropUnusedClients = async (): Promise<void> => void (await pool.query(
+  `DELETE FROM oauth_clients c WHERE GREATEST(c.created_at, c.seen_at) < now() - interval '90 days' AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id)`))
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -148,14 +159,13 @@ function limited(c: Context, table: string, max: number): boolean {
 interface Flow { c: string; r: string; ch: string; s: string; st: string | null; n: string; b: string }
 
 async function signFlow(f: Flow): Promise<string> {
-  return new SignJWT({ ...f }).setProtectedHeader({ alg: 'HS256' }).setIssuer(PUBLIC_URL).setAudience('connector-flow').setExpirationTime('15m').sign(FLOW_KEY)
+  return new SignJWT({ ...f }).setProtectedHeader({ alg: 'HS256' }).setIssuer(PUBLIC_URL).setAudience('connector-flow').setExpirationTime('15m').sign(FLOW_KEYS[0])
 }
 
 async function readFlow(c: Context, token: unknown): Promise<Flow | null> {
   if (typeof token !== 'string' || token.length > 4000) return null
   try {
-    const { payload } = await jwtVerify(token, FLOW_KEY, { issuer: PUBLIC_URL, audience: 'connector-flow', algorithms: ['HS256'] })
-    const f = payload as unknown as Flow
+    const f = (await readSigned(token, FLOW_KEYS, { issuer: PUBLIC_URL, audience: 'connector-flow' })) as unknown as Flow
     // The browser that started the sign-in is the one that finishes it.
     const cookie = getCookie(c, FLOW_COOKIE)
     if (!cookie || sha(cookie) !== f.b) return null
@@ -190,8 +200,11 @@ async function issueCode(f: Flow, userId: string): Promise<string> {
   return backTo(f.r, { code, state: f.st })
 }
 
-function consentPage(client: Client, f: Flow, flowToken: string): string {
+/** `other`: this page with the other choice made, or null where the agent asked for no more than to read. */
+function consentPage(client: Client, f: Flow, flowToken: string, other: string | null): string {
   const host = new URL(f.r).host
+  const changes = mayChange([f.s])
+  const choice = (label: string, on: boolean) => (on ? `<span aria-current="true">${label}</span>` : `<a href="${esc(other!)}">${label}</a>`)
   const googleButton = google.configured()
     ? `<p><a class="button" href="${esc(google.authUrl(flowToken, f.n))}">Continue with Google</a></p>`
     : `<p class="lede">Google sign-in is not set up on this server yet. Use a code from the app below.</p>`
@@ -201,16 +214,21 @@ function consentPage(client: Client, f: Flow, flowToken: string): string {
 .card { border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent); border-radius: 12px; padding: 16px 18px; margin: 20px 0; }
 input[type=text] { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--muted); width: 12em; text-transform: uppercase; letter-spacing: 0.1em; }
 .small { color: var(--muted); font-size: 15px; }
+.choice { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.choice > * { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--muted); text-decoration: none; color: inherit; }
+.choice > [aria-current] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
 </style>
 <h1>Connect ${esc(client.name)} to Mayorly</h1>
 <p class="lede"><strong>${esc(client.name)}</strong> asks to use your Mayorly account. It will answer at <strong>${esc(host)}</strong>.</p>
 <div class="card">
+${other ? `<nav class="choice" aria-label="What it may do">${choice('Read and change', changes)}${choice('Read only', !changes)}</nav>` : ''}
 <p>It will be able to:</p>
 <ul>
-<li>see everything in your Mayorly: ledgers, entries and notes, desk, couch list, coins, calendar and settings;</li>
-<li>add, change and delete entries, ledgers, calendar events and the rest, and run the desk;</li>
-<li>change your settings, and add or remove AI API keys (it never sees a whole key back).</li>
+<li>see everything in your Mayorly: ledgers, entries and notes, desk, couch list, coins, calendar and settings${changes ? ';' : '.'}</li>
+${changes ? `<li>add, change and delete entries, ledgers, calendar events and the rest, and run the desk;</li>
+<li>change your settings, and add or remove AI API keys (it never sees a whole key back).</li>` : ''}
 </ul>
+${changes ? '' : '<p>It can add, change and start nothing. To let it do more later, disconnect it and connect it again.</p>'}
 <p class="small">Continue only if you started this from ${esc(client.name)} yourself. You can disconnect it there at any time, or end every session with Sign out everywhere in Mayorly's Settings.</p>
 </div>
 ${googleButton}
@@ -323,7 +341,7 @@ export function authorizationServerMetadata() {
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: [...AUTH_METHODS],
     revocation_endpoint_auth_methods_supported: [...AUTH_METHODS],
-    scopes_supported: [SCOPE, 'offline_access'],
+    scopes_supported: [SCOPE, READ_SCOPE, 'offline_access'],
     authorization_response_iss_parameter_supported: true,
     service_documentation: `${PUBLIC_URL}/connector`,
     op_policy_uri: `${PUBLIC_URL}/privacy`,
@@ -421,13 +439,20 @@ export function mountOAuth(app: Hono<any>) {
     if (q.response_type !== 'code') return fail('unsupported_response_type', 'Only response_type=code is offered.')
     if (!q.code_challenge || q.code_challenge_method !== 'S256' || !/^[A-Za-z0-9_-]{43,128}$/.test(q.code_challenge)) return fail('invalid_request', 'PKCE with code_challenge_method=S256 is required.')
     if (!ourResource(q.resource)) return fail('invalid_target', `This server's resource is ${MCP_URL}.`)
+    // Once a day is often enough to know that it is still used.
+    await pool.query(`UPDATE oauth_clients SET seen_at = now() WHERE id = $1 AND (seen_at IS NULL OR seen_at < now() - interval '1 day')`, [client.id])
     const nonce = b64url(randomBytes(16))
     const browser = b64url(randomBytes(24))
-    const flow: Flow = { c: client.id, r: redirectUri, ch: q.code_challenge, s: SCOPE, st: q.state ?? null, n: nonce, b: sha(browser) }
+    // One that asks for no more than to read gets no more. Any other may do both, unless the person says otherwise.
+    const asked = (q.scope ?? '').split(' ')
+    const mayAsk = asked.includes(SCOPE) || !asked.includes(READ_SCOPE)
+    const scope = mayAsk && q.access !== 'read' ? SCOPE : READ_SCOPE
+    const flow: Flow = { c: client.id, r: redirectUri, ch: q.code_challenge, s: scope, st: q.state ?? null, n: nonce, b: sha(browser) }
     const token = await signFlow(flow)
     setCookie(c, FLOW_COOKIE, browser, { path: '/oauth', httpOnly: true, secure: PUBLIC_URL.startsWith('https:'), sameSite: 'Lax', maxAge: 15 * 60 })
     c.header('Cache-Control', 'no-store')
-    return c.html(consentPage(client, flow, token))
+    const other = mayAsk ? `/oauth/authorize?${new URLSearchParams({ ...q, access: scope === SCOPE ? 'read' : 'change' })}` : null
+    return c.html(consentPage(client, flow, token, other))
   })
 
   app.get('/oauth/google/callback', async (c) => {

@@ -1,12 +1,11 @@
 import { PGlite } from '@electric-sql/pglite'
-import { SCHEMA } from '../schema.js'
+import { applySteps } from '../schema.js'
 
 // Postgres in the test process (PGlite, the real server compiled to WebAssembly) behind the few
 // calls of pg's Pool the server makes, so the tests run the server's own SQL. One session, so a
 // transaction has it to itself from BEGIN to COMMIT or ROLLBACK, and everything else waits meanwhile.
 
 const db = new PGlite()
-await db.exec(SCHEMA)
 
 async function query(sql: string, params?: unknown[]) {
   if (!params || params.length === 0) {
@@ -15,6 +14,9 @@ async function query(sql: string, params?: unknown[]) {
   }
   return db.query(sql, params)
 }
+
+// As the server does on boot.
+await applySteps({ query: query as never })
 
 let last: Promise<unknown> = Promise.resolve()
 /** The session's turn: what to call when done with it. */

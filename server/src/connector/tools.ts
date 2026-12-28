@@ -5,7 +5,7 @@ import { LEDGER_THEMES } from './core.js'
 import { TIMES_MAX } from '../../../src/core/calevents'
 import { type Written } from './account.js'
 import {
-  addEvent, chore, choresView, controlDesk, createEntry, createLedger, deleteEntry, deleteEvent, deleteLedger, deleteSuperset, emptyTrash, historyView, houseRule, market, marketView, moveToCouch, outsideCalendar, recipe, recordView,
+  addEvent, AT_ONCE, chore, choresView, controlDesk, createEntries, createEntry, createLedger, deleteEntry, deleteEvent, deleteLedger, deleteSuperset, emptyTrash, historyView, houseRule, market, marketView, moveToCouch, outsideCalendar, recipe, recordView,
   removeCouchItem, restoreEntry, rulesView, saveSuperset, setWorkDay, startMode, supersetsView, updateCouchItem, updateEntry, updateEvent, updateLedger,
 } from './edit.js'
 import { addKey, listKeys, removeKey } from './keys.js'
@@ -56,6 +56,12 @@ const drawer = {
   watch_stream: z.boolean().nullable().optional().describe('Watch a stream for these rules; null goes by the words of the rules.'),
   next_step: z.string().max(160).optional().describe('Where the person left off, or what comes next on it, in a line. Mayorly shows it as the desk comes back to this. "" takes it away.'),
 }
+/** What of that one that is only now being made can have. */
+const drawerNew = { notes: drawer.notes, checklist: drawer.checklist, switch_rules: drawer.switch_rules, watch_stream: drawer.watch_stream }
+const entryFields = {
+  title: z.string().trim().min(1).max(300).describe('What to do, with no ledger prefix.'),
+  ledger: z.string().min(1).max(100).optional().describe('A ledger code, name or id.'),
+}
 const plan = {
   estimate_min: mins(1).nullable().optional().describe('Minutes it should take; null for no estimate.'),
   due: z.string().max(40).nullable().optional().describe('Finish by: YYYY-MM-DDTHH:MM in the person\'s time zone, or a day alone for the end of it; null for none.'),
@@ -74,6 +80,9 @@ const plan = {
   waiting_for: z.string().max(200).nullable().optional().describe('It cannot go on until then: "the bank\'s reply", the exact title of another entry (which brings it back once that is cleared), or "someday". It is out of the flow and the plan meanwhile; null brings it back.'),
   position: z.union([z.enum(['first', 'last']), z.number().int().min(1)]).optional().describe('Its place in the flow: first, last, or a number from 1.'),
 }
+/** The same for a script (api.ts): an entry as it is made, and what of one can be changed. */
+export const newEntryShape = z.strictObject({ ...entryFields, ...plan, ...drawerNew, next_step: drawer.next_step })
+export const entryEditShape = z.strictObject({ title: entryFields.title.optional(), ledger: entryFields.ledger, ...plan, ...drawer })
 const ledgerFields = {
   code: z.string().min(2).max(4).optional().describe('2 to 4 letters or digits, such as WRK.'),
   icon: z.string().max(40).optional().describe('A Phosphor icon name, such as briefcase, house, music-notes. An unknown name answers with the list.'),
@@ -96,9 +105,16 @@ export function registerEditTools(server: McpServer, { user, read, write, guarde
   server.registerTool('mayorly_create_entry', {
     title: 'New entry with details',
     description: 'Files a new entry with its details at once: ledger, estimate, due time, notes, checklist. For one quick line mayorly_capture does. Without a ledger it goes to the tray. With start true the desk switches to it.',
-    inputSchema: z.strictObject({ title: z.string().trim().min(1).max(300).describe('What to do, with no ledger prefix.'), ledger: z.string().min(1).max(100).optional().describe('A ledger code, name or id.'), start: z.boolean().default(false).describe('Start working on it now.'), ...plan, notes: drawer.notes, checklist: drawer.checklist, switch_rules: drawer.switch_rules, watch_stream: drawer.watch_stream }),
+    inputSchema: z.strictObject({ ...entryFields, start: z.boolean().default(false).describe('Start working on it now.'), ...plan, ...drawerNew }),
     annotations: ADD,
   }, async ({ start, ...p }) => guarded('mayorly_create_entry', () => write((raw, now) => createEntry(raw, p, start, now))))
+
+  server.registerTool('mayorly_create_entries', {
+    title: 'Several new entries at once',
+    description: `Files up to ${AT_ONCE} new entries in one go, each with its own ledger, days, notes and checklist: a list from a document, a mail or a plan. Says of each what became of it: made, with its id; there already, when an open entry has the same title, ledger and day; or why not, and then the others are filed all the same. Asked again with the same list it adds nothing twice. For one entry use mayorly_create_entry.`,
+    inputSchema: z.strictObject({ entries: z.array(z.strictObject({ ...entryFields, ...plan, ...drawerNew })).min(1).max(AT_ONCE).describe('The entries, in the order they go into the flow.') }),
+    annotations: EDIT,
+  }, async ({ entries }) => guarded('mayorly_create_entries', () => write((raw, now) => createEntries(raw, entries, now))))
 
   server.registerTool('mayorly_delete_entry', {
     title: 'Delete an entry',

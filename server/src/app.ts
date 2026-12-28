@@ -1,6 +1,8 @@
-import { createHash, randomBytes, randomInt } from 'node:crypto'
+import { createHash, randomInt } from 'node:crypto'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { createMiddleware } from 'hono/factory'
+import { dropFeed, feedOf, makeFeed, planAt } from './addresses.js'
 import { pool } from './db.js'
 import { b64, openEscrow, openWith, sealEscrow, VAULT_CHECK } from './escrow.js'
 import { buildFeed } from './feed.js'
@@ -9,7 +11,7 @@ import { mountFeedback } from './feedback.js'
 import { mountAi } from './ai.js'
 import { mountAis } from './ais.js'
 import { mountAdmin } from './admin.js'
-import { endGrant, mountOAuth } from './connector/oauth.js'
+import { endGrant, mountOAuth, PUBLIC_URL } from './connector/oauth.js'
 import { mountMcp } from './connector/mcp.js'
 import { mountSiri } from './siri.js'
 import { hold, tell } from './live.js'
@@ -20,10 +22,11 @@ import { mountCrash } from './crash.js'
 import { mountWebApp } from './webapp.js'
 import { mountPush } from './push.js'
 import { mountDoor } from './door.js'
+import { mountApi } from './api.js'
 import { mountShare } from './share.js'
 import { mountPocket } from './pocket.js'
 import { mountFiles } from './files.js'
-import { addressOf, limited, type Counts } from './limits.js'
+import { addressOf, limited, secondsLeft, type Counts } from './limits.js'
 import { endSession, signedIn } from './sessions.js'
 import { stored } from './stored.js'
 import { withoutTwins } from '../../src/core/accounting'
@@ -47,7 +50,7 @@ const attempts: Counts = new Map()
 const FEED_MAX = 120
 const feedReads: Counts = new Map()
 
-mountSite(app)
+mountSite(app, PUBLIC_URL)
 mountFeedback(app)
 mountAi(app)
 mountAis(app)
@@ -60,6 +63,7 @@ mountCrash(app)
 mountWebApp(app)
 mountPush(app)
 mountDoor(app)
+mountApi(app)
 mountShare(app)
 mountPocket(app)
 mountFiles(app)
@@ -208,7 +212,22 @@ app.get('/sync/wait', requireAuth, async (c) => {
 
 const tooLarge = { error: 'too-large', takes: TAKES }
 
-app.put('/sync/state', requireAuth, bodyLimit({ maxSize: STATE_LIMIT, onError: (c) => c.json(tooLarge, 413) }), (c) => inTurn(async () => {
+/**
+ * Writes of one account in a minute, by all of its devices together. One device alone writes every twenty seconds at
+ * most, and a second after a switch, so this is a loop somewhere: two devices that answer each other, or a script. Said
+ * before anything of it is read, with when to come back. What was not taken stays on the device and goes then.
+ */
+const PUSHES_MAX = 60
+const PUSHES_MS = 60_000
+const pushes: Counts = new Map()
+const notTooOften = createMiddleware<{ Variables: AuthVars }>(async (c, next) => {
+  const userId = c.get('userId')
+  if (!limited(userId, pushes, PUSHES_MAX, PUSHES_MS)) return next()
+  c.header('Retry-After', String(secondsLeft(userId, pushes, PUSHES_MS)))
+  return c.json({ error: 'Too many writes at once. Try again in a moment.', takes: TAKES }, 429)
+})
+
+app.put('/sync/state', requireAuth, notTooOften, bodyLimit({ maxSize: STATE_LIMIT, onError: (c) => c.json(tooLarge, 413) }), (c) => inTurn(async () => {
   const sent = await bodyText(c)
   if ('error' in sent) return c.json(sent.status === 413 ? tooLarge : { error: sent.error }, sent.status)
   const body = jsonOf(sent.text) as { baseRevision?: unknown; state?: unknown; device?: unknown } | null
@@ -387,41 +406,20 @@ app.post('/vault/items', requireAuth, bodyLimit({ maxSize: 512 * 1024 }), async 
 
 // The plan as a calendar feed. The address carries a secret token in place of a sign-in,
 // the way Google's own secret iCal address does: whoever has it can read the plan until it is
-// rotated. One token per account, made on request, never derived from anything.
+// rotated. One token per account, made on request, never derived from anything (addresses.ts).
 
 const FEED_TOKEN_RE = /^[A-Za-z0-9_-]{32}$/
-const newFeedToken = () => randomBytes(24).toString('base64url')
 
-app.get('/cal/feed', requireAuth, async (c) => {
-  const { rows } = await pool.query<{ token: string }>('SELECT token FROM feed_tokens WHERE user_id = $1', [c.get('userId')])
-  return c.json({ token: rows[0]?.token ?? null })
-})
+app.get('/cal/feed', requireAuth, async (c) => c.json({ token: await feedOf(c.get('userId')) }))
 
 /** The account's feed token, made now if there is none. */
-app.post('/cal/feed', requireAuth, async (c) => {
-  const userId = c.get('userId')
-  const { rows } = await pool.query<{ token: string }>(
-    `INSERT INTO feed_tokens (user_id, token) VALUES ($1, $2)
-     ON CONFLICT (user_id) DO UPDATE SET token = feed_tokens.token
-     RETURNING token`,
-    [userId, newFeedToken()],
-  )
-  return c.json({ token: rows[0].token })
-})
+app.post('/cal/feed', requireAuth, async (c) => c.json({ token: await makeFeed(c.get('userId'), false) }))
 
 /** A fresh token; the old address stops working at once. */
-app.post('/cal/feed/rotate', requireAuth, async (c) => {
-  const { rows } = await pool.query<{ token: string }>(
-    `INSERT INTO feed_tokens (user_id, token, created_at) VALUES ($1, $2, now())
-     ON CONFLICT (user_id) DO UPDATE SET token = EXCLUDED.token, created_at = now()
-     RETURNING token`,
-    [c.get('userId'), newFeedToken()],
-  )
-  return c.json({ token: rows[0].token })
-})
+app.post('/cal/feed/rotate', requireAuth, async (c) => c.json({ token: await makeFeed(c.get('userId'), true) }))
 
 app.delete('/cal/feed', requireAuth, async (c) => {
-  await pool.query('DELETE FROM feed_tokens WHERE user_id = $1', [c.get('userId')])
+  await dropFeed(c.get('userId'))
   return c.json({ ok: true })
 })
 
@@ -431,9 +429,7 @@ app.get('/cal/:file', async (c) => {
   const file = c.req.param('file')
   const token = file.endsWith('.ics') ? file.slice(0, -4) : ''
   if (!FEED_TOKEN_RE.test(token)) return c.text('Not found', 404)
-  const { rows } = await pool.query<{ state: unknown }>(
-    'SELECT s.state FROM feed_tokens f JOIN states s ON s.user_id = f.user_id WHERE f.token = $1', [token])
-  const row = rows[0]
+  const row = await planAt(token)
   if (!row) return c.text('Not found', 404)
   const body = buildFeed(row.state, new Date())
   c.header('Content-Type', 'text/calendar; charset=utf-8')

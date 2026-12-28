@@ -163,6 +163,39 @@ describe('entries', () => {
     expect(m.entries.find((e) => e.title === 'Send the December invoice')!.notes).toBe('To Pat.')
   })
 
+  it('makes many in one write, says of each what became of it, and makes none twice', async () => {
+    const before = await doc()
+    const entries = [
+      { title: 'Water the ferns', ledger: 'home', due: '2026-12-15', tags: ['garden'], checklist: [{ text: 'Fill the can' }] },
+      { title: 'fix the SINK', ledger: 'HOM' },
+      { title: 'Fix the sink', ledger: 'HOM', due: '2026-12-15' },
+      { title: 'Book the dentist', ledger: 'Teeth' },
+      { title: 'Buy soap', ledger: 'home', due: 'soon' },
+      { title: 'water the ferns', ledger: 'HOM', due: '2026-12-15T09:00' },
+      { title: 'Water the ferns', ledger: 'WRK', due: '2026-12-15' },
+    ]
+    const r = await ok('mayorly_create_entries', { entries })
+    expect(r).toMatchObject({ made: 3, already_there: 2, refused: 2, summary: 'Filed 3 of 7. 2 were there already. 2 could not be filed: each says why.' })
+    expect(r.entries.map((e: any) => e.made)).toEqual([true, false, true, false, false, false, true])
+    expect(r.entries[1].already).toBe(idOf('fix the sink'))
+    expect(r.entries[5].already).toBe(r.entries[0].id)
+    expect(r.entries[3].why).toContain('Teeth')
+    expect(r.entries[4]).toMatchObject({ title: 'Buy soap', why: expect.stringContaining('not a time') })
+    const after = await doc()
+    // One revision, the desk where it was, and nothing left of those that were refused.
+    expect([after.revision, after.state.entries.length]).toEqual([before.revision + 1, before.state.entries.length + 3])
+    expect(after.state.desk).toEqual(before.state.desk)
+    expect(after.state.entries.slice(-3).map((e) => [e.title, e.ledgerId])).toEqual([['Water the ferns', 'L-home'], ['Fix the sink', 'L-home'], ['Water the ferns', 'L-work']])
+    expect(after.state.entries.find((e) => e.id === r.entries[0].id)).toMatchObject({ tags: ['garden'], subtasks: [{ text: 'Fill the can' }] })
+    // Sent again after an answer that was lost, it adds nothing.
+    expect(await ok('mayorly_create_entries', { entries })).toMatchObject({ made: 0, already_there: 5, refused: 2 })
+    expect((await doc()).revision).toBe(after.revision)
+    // One that was cleared is over: the same thing can be to do again.
+    await ok('mayorly_clear_entry', { entry_id: r.entries[0].id })
+    expect(await ok('mayorly_create_entries', { entries: [entries[0]] })).toMatchObject({ made: 1 })
+    expect((await call('mayorly_create_entries', { entries: Array.from({ length: 101 }, (_, i) => ({ title: `line ${i}` })) })).error).toBe(true)
+  })
+
   it('tags a task, has it wait for another one, and gives a ledger its hours a week', async () => {
     const entry_id = idOf('fix the sink')
     const r = await ok('mayorly_update_entry', { entry_id, add_tags: ['Phone'], waiting_for: 'send the invoice', next_step: 'The left tap' })

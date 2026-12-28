@@ -17,10 +17,10 @@ describe('a database that is not there yet', () => {
     const from = Date.now()
     const tries: number[] = []
     let up = false
-    vi.spyOn(pool, 'query').mockImplementation((async () => {
+    vi.spyOn(pool, 'connect').mockImplementation((async () => {
       tries.push(Math.round((Date.now() - from) / 1000))
       if (!up) throw new Error('refused')
-      return { rows: [] }
+      return { query: async () => ({ rows: [] }), release: () => {} }
     }) as never)
     let ready = false
     void migrateWithRetry().then(() => (ready = true))

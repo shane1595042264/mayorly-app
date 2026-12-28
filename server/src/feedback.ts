@@ -1,9 +1,9 @@
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cut } from '../../src/core/format'
 import type { FeedbackHistory, FeedbackItem, FeedbackState } from '../../src/shared/feedback'
 import { standingOf } from './admin.js'
-import { requireAuth, userById, userFromHeader, type AuthVars } from './auth.js'
+import { requireAuth, userById, userFromHeader, type AuthVars, type User } from './auth.js'
 import { pool } from './db.js'
 import { jsonOf } from './document.js'
 import { addressOf, limited, type Counts } from './limits.js'
@@ -26,6 +26,10 @@ const BASE = `https://${SITE}/rest/api/3`
 
 /** A screenshot as a data URL is about 1.4 MB for a big Retina window; room for that and the text. */
 const LIMIT = 12 * 1024 * 1024
+/** The same from somebody nobody knows: a picture of a megabyte, which is a third longer as a data URL, and the text. */
+const OPEN_PICTURE = 1024 * 1024
+const OPEN_LIMIT = Math.ceil(OPEN_PICTURE * 4 / 3) + 64 * 1024
+const OPEN_TOO_BIG = 'Signed out, a picture can be 1 MB at most. Sign in, or send it without the picture.'
 const TEXT_MAX = 8000
 const HOUR_MS = 60 * 60_000
 const DAY_MS = 24 * HOUR_MS
@@ -347,9 +351,18 @@ export function mountFeedback(app: Hono<{ Variables: AuthVars }>) {
     return c.json(history)
   })
 
-  app.post('/feedback', bodyLimit({ maxSize: LIMIT, onError: (c) => c.json({ error: 'That is too big to send. Try it without the picture.' }, 413) }), async (c) => {
-    if (!SITE || !EMAIL || !TOKEN) return c.json({ error: 'Feedback is not set up on this server' }, 503)
+  /** Who sends it is known before anything of it is read, since it decides how much is. */
+  const from = new WeakMap<Context, User | null>()
+  const upTo = (maxSize: number, error: string) => bodyLimit({ maxSize, onError: (c) => c.json({ error }, 413) })
+  const known = upTo(LIMIT, 'That is too big to send. Try it without the picture.')
+  const open = upTo(OPEN_LIMIT, OPEN_TOO_BIG)
+  app.post('/feedback', async (c, next) => {
     const user = await userFromHeader(c.req.header('Authorization'))
+    from.set(c, user)
+    return (user ? known : open)(c, next)
+  }, async (c) => {
+    if (!SITE || !EMAIL || !TOKEN) return c.json({ error: 'Feedback is not set up on this server' }, 503)
+    const user = from.get(c) ?? null
     // Before the picture is even read.
     const why = tooMuchHere(addressOf(c), user?.id ?? null)
     if (why) return c.json({ error: why }, 429)
@@ -358,13 +371,14 @@ export function mountFeedback(app: Hono<{ Variables: AuthVars }>) {
     if (!text) return c.json({ error: 'Say something first' }, 400)
     const platform = line(body?.platform, 40)
     const version = line(body?.version, 80)
-    const shot = str(body?.screenshot, LIMIT)
+    const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(str(body?.screenshot, LIMIT))
+    const picture = m && Buffer.from(m[2], 'base64')
+    if (!user && picture && picture.length > OPEN_PICTURE) return c.json({ error: OPEN_TOO_BIG }, 413)
     const key = await fileIt(text, platform, version, user)
     if (!key) return c.json({ error: 'Could not file it just now. Try again shortly.' }, 502)
-    const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(shot)
-    if (m) {
+    if (picture) {
       const form = new FormData()
-      form.append('file', new Blob([Buffer.from(m[2], 'base64')], { type: `image/${m[1]}` }), `screenshot.${m[1] === 'jpeg' ? 'jpg' : 'png'}`)
+      form.append('file', new Blob([picture], { type: `image/${m[1]}` }), `screenshot.${m[1] === 'jpeg' ? 'jpg' : 'png'}`)
       const att = await fetch(`${BASE}/issue/${key}/attachments`, { method: 'POST', headers: { Authorization: auth(), 'X-Atlassian-Token': 'no-check' }, body: form }).catch(() => null)
       if (!att?.ok) console.error('[feedback] the screenshot did not attach to', key, att?.status)
     }

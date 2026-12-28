@@ -68,7 +68,16 @@ function readPolicy(): string {
   return '# Mayorly privacy policy\n\nThe policy could not be read. Open an issue in the Mayorly repository on GitHub.'
 }
 
-export function mountSite(app: Hono<any>) {
+/** Where somebody who found a hole can say so (RFC 9116), in the words of SECURITY.md. It is good for most of a year from the last deploy on, so one that nobody looks after says so by itself. */
+export const securityTxt = (at: string, from: number): string => [
+  `Contact: ${REPO}/security/advisories/new`,
+  `Expires: ${new Date(from + 330 * 86_400_000).toISOString().replace(/\.\d+Z$/, 'Z')}`,
+  `Policy: ${REPO}/blob/main/SECURITY.md`,
+  'Preferred-Languages: en',
+  `Canonical: ${at}/.well-known/security.txt`,
+].join('\n') + '\n'
+
+export function mountSite(app: Hono<any>, at: string) {
   const policy = page('Mayorly privacy policy', markdownToHtml(readPolicy()) + `<footer><a href="/">Mayorly</a></footer>`)
   const home = page(
     'Mayorly',
@@ -87,4 +96,6 @@ export function mountSite(app: Hono<any>) {
   )
   app.get('/', (c) => c.html(home))
   app.get('/privacy', (c) => c.html(policy))
+  const security = securityTxt(at, Date.now())
+  app.get('/.well-known/security.txt', (c) => c.text(security))
 }

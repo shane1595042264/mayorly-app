@@ -4,7 +4,8 @@ vi.mock('../db.js', () => import('../test/db.js'))
 
 const { pool } = await import('../db.js')
 const { BASE, REDIRECT, authorize, codeFor, googleSignsIn, makeUser, pkce, register, req, signedIn, token } = await import('../test/flow.js')
-const { redirectAllowed, redirectMatches } = await import('./oauth.js')
+const { dropUnusedClients, redirectAllowed, redirectMatches, verifyAccessToken } = await import('./oauth.js')
+const { signedIn: listSignedIn } = await import('../sessions.js')
 
 /** The MCP endpoint's answer to a token: 200 for a good one, 401 with a challenge otherwise. */
 async function mcpWith(access: string) {
@@ -109,6 +110,66 @@ describe('authorize', () => {
     // The callback from another browser (no cookie) is refused.
     const res = await req(`/oauth/google/callback?code=x&state=${encodeURIComponent(r.flow)}`)
     expect(res.status).toBe(400)
+  })
+})
+
+describe('what an agent may do', () => {
+  const chosen = (html: string) => /aria-current="true">([^<]+)</.exec(html)?.[1]
+  const other = (html: string) => (/<nav class="choice".*?href="([^"]+)"/s.exec(html)?.[1] ?? '').replaceAll('&amp;', '&')
+
+  it('is chosen on the page: Read and change to begin with, and Read only one press away', async () => {
+    const c = (await register()).body
+    const { challenge } = pkce()
+    const first = await authorize(c.client_id, challenge)
+    expect(chosen(first.html)).toBe('Read and change')
+    expect(first.html).toContain('add, change and delete entries')
+    const res = await req(other(first.html))
+    const html = await res.text()
+    expect([res.status, chosen(html)]).toEqual([200, 'Read only'])
+    expect(html).toContain('see everything in your Mayorly')
+    expect(html).not.toContain('add, change and delete entries')
+    expect(html).not.toContain('\u2014')
+    // And back, with the agent's own request as it was.
+    const back = new URL(other(html), BASE)
+    expect(back.searchParams.get('code_challenge')).toBe(challenge)
+    expect(chosen(await (await req(`${back.pathname}${back.search}`)).text())).toBe('Read and change')
+  })
+
+  it('is what its tokens say, renewed ones too, and what the list of assistants says', async () => {
+    const user = await makeUser()
+    const read = await signedIn(user, { access: 'read' })
+    const all = await signedIn(user)
+    const scopes = async (access: string) => (await verifyAccessToken(access)).scopes
+    expect([await scopes(read.access), await scopes(all.access)]).toEqual([['mayorly.read'], ['mayorly']])
+    const again = await token({ grant_type: 'refresh_token', refresh_token: read.refresh, client_id: read.clientId })
+    expect(again.body.scope).toBe('mayorly.read')
+    expect((await listSignedIn(user, null)).assistants.map((a) => a.readOnly).sort()).toEqual([false, true])
+  })
+
+  it('is never more than the agent asked for', async () => {
+    const c = (await register()).body
+    for (const access of ['change', 'read']) {
+      const r = await authorize(c.client_id, pkce().challenge, { scope: 'mayorly.read offline_access', access })
+      expect(other(r.html)).toBe('')
+      expect(r.html).not.toContain('add, change and delete entries')
+    }
+    // One that asks for all there is means the usual.
+    expect(chosen((await authorize(c.client_id, pkce().challenge, { scope: 'mayorly mayorly.read' })).html)).toBe('Read and change')
+    expect(chosen((await authorize(c.client_id, pkce().challenge, { scope: '' })).html)).toBe('Read and change')
+  })
+})
+
+describe('agents nobody uses', () => {
+  it('are taken away after ninety days, unless somebody let them in or was asked about them since', async () => {
+    const make = async () => (await register()).body.client_id as string
+    const [never, asked, letIn, fresh] = [await make(), await make(), (await signedIn(await makeUser())).clientId, await make()]
+    await pool.query(`UPDATE oauth_clients SET created_at = now() - interval '91 days', seen_at = NULL WHERE id = ANY($1)`, [[never, asked, letIn]])
+    await authorize(asked, pkce().challenge)
+    // Disconnected since: it was let in once, and may come back.
+    await pool.query('UPDATE oauth_grants SET revoked_at = now() WHERE client_id = $1', [letIn])
+    await dropUnusedClients()
+    const { rows } = await pool.query<{ id: string }>('SELECT id FROM oauth_clients WHERE id = ANY($1)', [[never, asked, letIn, fresh]])
+    expect(rows.map((r) => r.id).sort()).toEqual([asked, letIn, fresh].sort())
   })
 })
 

@@ -1,5 +1,16 @@
-// The schema, created and brought up to date on boot (db.ts migrate); every statement is safe to run again.
-// Its own module so the tests can build it in an in-process Postgres.
+import type { Db } from './document.js'
+
+// The schema, in steps that each run once (applySteps, on boot by db.ts). Its own module so the tests can build it in an
+// in-process Postgres.
+//
+// A change is a new step at the end of STEPS, never an edit of one that has run anywhere: a database that has it would
+// not hear of it again. Each only adds, so that the server before it runs on what it leaves (docs/operations.md, Going
+// back to an earlier server), and may be as slow as it needs, since no request is taken meanwhile.
+
+/**
+ * Step 1: the tables as they were when steps came, each statement made to be safe on a database that has them. So the
+ * live one, which was brought up to date by running all of this at every start, took it with nothing changed.
+ */
 export const SCHEMA = `
     CREATE TABLE IF NOT EXISTS users (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -237,3 +248,96 @@ export const SCHEMA = `
       PRIMARY KEY (user_id, id)
     );
 `
+
+export interface Step { id: number; what: string; sql: string }
+
+export const STEPS: readonly Step[] = [
+  { id: 1, what: 'the tables as they were before there were steps', sql: SCHEMA },
+  {
+    id: 2,
+    what: 'the calendar address by its hash',
+    sql: `
+    -- Looked up by its hash, and sealed for whoever is signed in to see it again (addresses.ts). What was kept as it is
+    -- gets both as the server starts, and goes a day later: until then the server before this one still finds it.
+    ALTER TABLE feed_tokens ALTER COLUMN token DROP NOT NULL;
+    ALTER TABLE feed_tokens ADD COLUMN IF NOT EXISTS hash text UNIQUE;
+    ALTER TABLE feed_tokens ADD COLUMN IF NOT EXISTS sealed text;
+    ALTER TABLE feed_tokens ADD COLUMN IF NOT EXISTS sealed_at timestamptz;`,
+  },
+  {
+    id: 3,
+    what: 'tokens for the API and the addresses that hear of changes',
+    sql: `
+    -- The person's own tokens for the API (api.ts), by their hash: seen once, as they are made. A token may name one
+    -- address that hears what changes on the list (hooks.ts), its secret sealed, since the server signs with it.
+    CREATE TABLE IF NOT EXISTS api_tokens (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name text NOT NULL,
+      hash text NOT NULL UNIQUE,
+      can_change boolean NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      used_at timestamptz,
+      hook_url text,
+      hook_secret text,
+      hook_heard_at timestamptz,
+      hook_failing_since timestamptz,
+      hook_error text,
+      hook_next_at timestamptz,
+      hook_ended_at timestamptz
+    );
+    CREATE INDEX IF NOT EXISTS api_tokens_user ON api_tokens (user_id);
+    -- What such an address has still to hear, in the order it happened, written with the change itself.
+    CREATE TABLE IF NOT EXISTS hook_events (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      n bigserial,
+      token_id uuid NOT NULL REFERENCES api_tokens(id) ON DELETE CASCADE,
+      body text NOT NULL,
+      tries integer NOT NULL DEFAULT 0,
+      made_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS hook_events_token ON hook_events (token_id, n);`,
+  },
+  {
+    id: 4,
+    what: 'when somebody last asked for an assistant to be let in',
+    sql: `
+    -- A client an assistant registered and nobody used for ninety days is taken away (connector/oauth.ts).
+    ALTER TABLE oauth_clients ADD COLUMN IF NOT EXISTS seen_at timestamptz;`,
+  },
+]
+
+/** One number for all servers of this database: whoever has the lock runs the steps, and any other waits for it. */
+const LOCK = 7_302_114
+
+/** What a step may wait for a table that a server still at work holds, before it gives way and is tried again. */
+const LOCK_WAIT = '10s'
+
+/**
+ * Runs the steps this database has not had, each in a transaction of its own under the lock, and gives their numbers.
+ * One that fails leaves nothing of itself behind, and those before it stay. A database that is further than this server
+ * knows is an older server's, put back: it runs on what there is.
+ */
+export async function applySteps(db: Db, steps: readonly Step[] = STEPS): Promise<number[]> {
+  const ran: number[] = []
+  for (const step of steps) {
+    await db.query('BEGIN')
+    try {
+      await db.query(`SET LOCAL lock_timeout = '${LOCK_WAIT}'`)
+      await db.query("SET LOCAL statement_timeout = '10min'")
+      await db.query(`SELECT pg_advisory_xact_lock(${LOCK})`)
+      await db.query('CREATE TABLE IF NOT EXISTS schema_steps (id integer PRIMARY KEY, what text NOT NULL, at timestamptz NOT NULL DEFAULT now())')
+      const { rows } = await db.query('SELECT 1 FROM schema_steps WHERE id = $1', [step.id])
+      if (!rows.length) {
+        await db.query(step.sql)
+        await db.query('INSERT INTO schema_steps (id, what) VALUES ($1, $2)', [step.id, step.what])
+        ran.push(step.id)
+      }
+      await db.query('COMMIT')
+    } catch (err) {
+      await db.query('ROLLBACK').catch(() => {})
+      throw err
+    }
+  }
+  return ran
+}

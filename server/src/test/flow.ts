@@ -44,9 +44,9 @@ export function googleSignsIn(userId: string) {
   }
 }
 
-export async function codeFor(userId: string, clientId: string, challenge: string) {
+export async function codeFor(userId: string, clientId: string, challenge: string, extra: Record<string, string> = {}) {
   googleSignsIn(userId)
-  const a = await authorize(clientId, challenge)
+  const a = await authorize(clientId, challenge, extra)
   const res = await req(`/oauth/google/callback?code=g-code&state=${encodeURIComponent(a.flow)}`, { headers: { cookie: a.cookie } })
   const to = new URL(res.headers.get('location') ?? '')
   return { res, to, code: to.searchParams.get('code') ?? '' }
@@ -58,10 +58,10 @@ export async function token(fields: Record<string, string>, headers: Record<stri
 }
 
 /** A person signed in through the whole flow: their client and tokens. */
-export async function signedIn(userId: string) {
+export async function signedIn(userId: string, extra: Record<string, string> = {}) {
   const client = (await register()).body
   const { verifier, challenge } = pkce()
-  const { code } = await codeFor(userId, client.client_id, challenge)
+  const { code } = await codeFor(userId, client.client_id, challenge, extra)
   const t = await token({ grant_type: 'authorization_code', code, code_verifier: verifier, client_id: client.client_id, redirect_uri: REDIRECT, resource: `${BASE}/mcp` })
   return { clientId: client.client_id as string, access: t.body.access_token as string, refresh: t.body.refresh_token as string }
 }

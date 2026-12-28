@@ -44,7 +44,7 @@ export async function seen(id: string, userId: string, named: Named, row: Sessio
 
 export interface SignedIn { id: string; name: string | null; system: string | null; since: Date; seen: Date; here: boolean }
 /** An assistant that may read and change the account (connector/oauth.ts). */
-export interface Connected { id: string; name: string; since: Date; seen: Date }
+export interface Connected { id: string; name: string; since: Date; seen: Date; readOnly: boolean }
 
 /** The devices signed in and the assistants connected, whoever was there last first. `here` is the one that asks. */
 export async function signedIn(userId: string, here: string | null): Promise<{ devices: SignedIn[]; assistants: Connected[] }> {
@@ -54,7 +54,7 @@ export async function signedIn(userId: string, here: string | null): Promise<{ d
     [userId],
   )
   const { rows: assistants } = await pool.query<Connected>(
-    `SELECT g.id, c.name, g.created_at AS since, COALESCE(g.used_at, g.created_at) AS seen
+    `SELECT g.id, c.name, g.created_at AS since, COALESCE(g.used_at, g.created_at) AS seen, NOT 'mayorly' = ANY(string_to_array(g.scope, ' ')) AS "readOnly"
      FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id JOIN users u ON u.id = g.user_id
      WHERE g.user_id = $1 AND g.revoked_at IS NULL AND g.token_version = u.token_version
        AND EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.grant_id = g.id AND t.used_at IS NULL AND t.expires_at > now())

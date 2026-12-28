@@ -1,5 +1,5 @@
 // mayorly-api's settings on Railway: build with the Dockerfile at the root of what `npm run deploy`
-// uploads, a deploy is live once /health answers, and a crash restarts it up to three times. These
+// uploads, a deploy is live once /health answers, and whatever ends the server starts it again. These
 // were in server/railway.toml (Config as Code), which Railway stops reading on 2027-01-01.
 //
 // Railway reads this file only when it is applied, never during a deploy. scripts/deploy.mjs plans
@@ -24,8 +24,13 @@ export default defineRailway((_ctx, project) =>
         build: { builder: 'DOCKERFILE', dockerfilePath: 'Dockerfile' },
         deploy: {
           healthcheckPath: '/health',
-          restartPolicyType: 'ON_FAILURE',
-          restartPolicyMaxRetries: 3,
+          // However often: a server that keeps failing /health is restarted, and it fails while the database is away, so
+          // three restarts were used up in some minutes and then nothing brought it back. It needs a paid plan; on
+          // the free one ON_FAILURE with restartPolicyMaxRetries 10 is the most there is.
+          restartPolicyType: 'ALWAYS',
+          // What a server asked to stop has for it, else none: it needs 10 at most (src/stop.ts).
+          drainingSeconds: 15,
+          // No overlapSeconds: with two at once a change reaches only the devices held by one of them (src/live.ts).
         },
       }),
     ],

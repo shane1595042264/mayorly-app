@@ -215,8 +215,27 @@ describe('too much of it', () => {
   })
 
   it('is a picture past what is taken, and says so', async () => {
-    const res = await post('203.0.113.9', {}, 'x'.repeat(13 * 1024 * 1024))
+    const res = await post('203.0.113.9', await token('big.picture@example.com'), 'x'.repeat(13 * 1024 * 1024))
     expect([res.status, await res.json()]).toEqual([413, { error: 'That is too big to send. Try it without the picture.' }])
+  })
+
+  it('is a picture of more than a megabyte from somebody who is not signed in', async () => {
+    const attached: string[] = []
+    const jira = fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.endsWith('/attachments') ? (attached.push(url), new Response('[]')) : jira(url, init))))
+    const picture = (bytes: number) => `data:image/png;base64,${Buffer.alloc(bytes).toString('base64')}`
+    const send = (bytes: number, headers: Record<string, string> = {}) =>
+      app.request(`${BASE}/feedback`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-real-ip': '203.0.113.40', ...headers }, body: JSON.stringify({ text: 'the ferns are grey', screenshot: picture(bytes) }) })
+    const MB = 1024 * 1024
+    expect((await send(MB)).status).toBe(200)
+    expect([filed.length, attached.length]).toEqual([1, 1])
+    for (const bytes of [MB + 1, 5 * MB]) {
+      const res = await send(bytes)
+      expect([res.status, ((await res.json()) as { error: string }).error]).toEqual([413, 'Signed out, a picture can be 1 MB at most. Sign in, or send it without the picture.'])
+    }
+    expect([filed.length, attached.length]).toEqual([1, 1])
+    expect((await send(5 * MB, await token('has.an.account@example.com'))).status).toBe(200)
+    expect([filed.length, attached.length]).toEqual([2, 2])
   })
 
   it('is asked before anything is read of it, and one that says it is private stays so', async () => {

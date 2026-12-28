@@ -19,6 +19,12 @@ export function limited(address: string, table: Counts, max: number, windowMs = 
   return a.n > max
 }
 
+/** In how many seconds these ten minutes, or whatever the window is, are over for an address: what Retry-After says. */
+export function secondsLeft(address: string, table: Counts, windowMs = WINDOW_MS): number {
+  const a = table.get(address)
+  return a ? Math.max(1, Math.ceil((a.at + windowMs - Date.now()) / 1000)) : 1
+}
+
 /** The hops inside Railway and other addresses no request from outside is from (100.64.0.0/10 and the private ones). */
 const INSIDE = /^(?:10\.|127\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1$|f[cd]|fe80:)/i
 

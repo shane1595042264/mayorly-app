@@ -1,7 +1,7 @@
-import { createCipheriv, createECDH, createHmac, hkdfSync, randomBytes } from 'node:crypto'
+import { createCipheriv, createECDH, createHmac, randomBytes } from 'node:crypto'
 import { importJWK, SignJWT } from 'jose'
-import { JWT_SECRET } from './auth.js'
 import { PUBLIC_URL } from './connector/oauth.js'
+import { keysFor } from './secrets.js'
 
 // A word to a browser that has no page of Mayorly's open: Web Push (RFC 8030), its content sealed for that browser
 // alone (RFC 8291, aes128gcm), so the maker of the browser, whose service carries it, sees that there is one and how
@@ -11,28 +11,29 @@ const b64 = (b: Buffer) => b.toString('base64url')
 const un64 = (s: string) => Buffer.from(s, 'base64url')
 
 /**
- * The key pair the server signs with, made of its secret: nothing to set up, to keep or to lose. With another secret it
- * is another pair, and a browser that subscribed under the one before subscribes again as Mayorly is next opened there.
+ * A key pair the server signs with, made of its secret: nothing to set up, to keep or to lose. A browser subscribes for
+ * one pair and hears no other, so while there is an old secret its pair is still tried (`send`); with none, a browser
+ * that subscribed under the one before subscribes again as Mayorly is next opened there.
  */
-const pair = (() => {
+function pairOf(which: number) {
   const ecdh = createECDH('prime256v1')
   // One in 2^32 of all numbers is none of the curve's: then the next.
   for (let i = 0; ; i++) {
     try {
-      ecdh.setPrivateKey(Buffer.from(hkdfSync('sha256', JWT_SECRET, 'mayorly', `web push key v1 ${i}`, 32)))
-      return ecdh
+      ecdh.setPrivateKey(keysFor('PUSH_SECRET', `web push key v1 ${i}`)[which])
+      break
     } catch {
       if (i > 20) throw new Error('no key for Web Push')
     }
   }
-})()
+  const pub = ecdh.getPublicKey()
+  const d = b64(Buffer.concat([Buffer.alloc(32), ecdh.getPrivateKey()]).subarray(-32))
+  return { key: b64(pub), signer: importJWK({ kty: 'EC', crv: 'P-256', d, x: b64(pub.subarray(1, 33)), y: b64(pub.subarray(33, 65)) }, 'ES256') }
+}
+/** Today's first. */
+const PAIRS = keysFor('PUSH_SECRET', 'web push key v1 0').map((_, i) => pairOf(i))
 /** What a browser is given as it subscribes. */
-export const PUSH_KEY = b64(pair.getPublicKey())
-
-const signer = (() => {
-  const pub = pair.getPublicKey()
-  return importJWK({ kty: 'EC', crv: 'P-256', d: b64(Buffer.concat([Buffer.alloc(32), pair.getPrivateKey()]).subarray(-32)), x: b64(pub.subarray(1, 33)), y: b64(pub.subarray(33, 65)) }, 'ES256')
-})()
+export const PUSH_KEY = PAIRS[0].key
 
 /** Where a browser's own service takes pushes. A subscription names an address this server then calls, so it is one of these or none. */
 const SERVICES = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com', '.push.apple.com', '.notify.windows.com', '.push.services.mozilla.com']
@@ -77,16 +78,19 @@ export interface Subscription { endpoint: string; keys: Keys }
 
 /** Sends it. False when that browser is no longer subscribed, so it is to be forgotten. Throws when the service could not be reached or was busy. */
 export async function send(to: Subscription, text: string, { ttl, topic }: { ttl: number; topic?: string }): Promise<boolean> {
-  const token = await new SignJWT({}).setProtectedHeader({ alg: 'ES256', typ: 'JWT' }).setAudience(new URL(to.endpoint).origin).setSubject(PUBLIC_URL).setExpirationTime('12h').sign(await signer)
-  const res = await fetch(to.endpoint, {
-    method: 'POST',
-    headers: { TTL: String(ttl), Urgency: 'high', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Authorization: `vapid t=${token}, k=${PUSH_KEY}`, ...(topic ? { Topic: topic } : {}) },
-    body: new Uint8Array(seal(text, to.keys)),
-    redirect: 'manual',
-    signal: AbortSignal.timeout(10_000),
-  })
-  // Gone, or subscribed under a key this server no longer has.
-  if ([400, 401, 403, 404, 410].includes(res.status)) return false
-  if (!res.ok) throw new Error(`the push service answered ${res.status}`)
-  return true
+  for (const pair of PAIRS) {
+    const token = await new SignJWT({}).setProtectedHeader({ alg: 'ES256', typ: 'JWT' }).setAudience(new URL(to.endpoint).origin).setSubject(PUBLIC_URL).setExpirationTime('12h').sign(await pair.signer)
+    const res = await fetch(to.endpoint, {
+      method: 'POST',
+      headers: { TTL: String(ttl), Urgency: 'high', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Authorization: `vapid t=${token}, k=${pair.key}`, ...(topic ? { Topic: topic } : {}) },
+      body: new Uint8Array(seal(text, to.keys)),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (res.ok) return true
+    if (res.status === 404 || res.status === 410) return false
+    if (![400, 401, 403].includes(res.status)) throw new Error(`the push service answered ${res.status}`)
+  }
+  // Subscribed under a key this server no longer has.
+  return false
 }

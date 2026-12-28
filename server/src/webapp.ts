@@ -1,4 +1,4 @@
-import { createHash, hkdfSync, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, posix, sep } from 'node:path'
 import { promisify } from 'node:util'
@@ -6,10 +6,11 @@ import { brotliCompress, constants, gzip } from 'node:zlib'
 import type { Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
-import { jwtVerify, SignJWT } from 'jose'
-import { issueToken, JWT_SECRET, userById } from './auth.js'
+import { SignJWT } from 'jose'
+import { issueToken, userById } from './auth.js'
 import { google, onGoogle, PUBLIC_URL } from './connector/oauth.js'
 import { addressOf, limited, type Counts } from './limits.js'
+import { keysFor, readSigned } from './secrets.js'
 import { page } from './site.js'
 
 // Mayorly in a browser: the phone's page (src/phone, built with MAYORLY_WEB=1 by scripts/deploy.mjs into web/) at
@@ -22,21 +23,21 @@ import { page } from './site.js'
 // session is ever in an address.
 
 /** Signs a sign-in in progress and the code it ends in: a key of its own, never a session's nor the connector's. */
-const KEY = new Uint8Array(hkdfSync('sha256', JWT_SECRET, 'mayorly', 'web app sign-in v1', 32))
+const KEYS = keysFor('FLOW_SECRET', 'web app sign-in v1')
 const COOKIE = 'mayorly_web'
 const FLOW_S = 15 * 60
 const CLAIM_S = 60
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 
 const sign = (what: 'web-signin' | 'web-claim', body: Record<string, string>, seconds: number) =>
-  new SignJWT(body).setProtectedHeader({ alg: 'HS256' }).setIssuer(PUBLIC_URL).setAudience(what).setExpirationTime(`${seconds}s`).sign(KEY)
+  new SignJWT(body).setProtectedHeader({ alg: 'HS256' }).setIssuer(PUBLIC_URL).setAudience(what).setExpirationTime(`${seconds}s`).sign(KEYS[0])
 
 /** What was signed for this, null when it is no such thing, has run out, or came from another browser. */
 async function read(c: Context, what: 'web-signin' | 'web-claim', token: unknown): Promise<Record<string, string> | null | 'other'> {
   if (typeof token !== 'string' || token.length > 2000) return null
   let body: Record<string, string>
   try {
-    body = (await jwtVerify(token, KEY, { issuer: PUBLIC_URL, audience: what, algorithms: ['HS256'] })).payload as Record<string, string>
+    body = (await readSigned(token, KEYS, { issuer: PUBLIC_URL, audience: what })) as Record<string, string>
   } catch {
     return null
   }
