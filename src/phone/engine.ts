@@ -21,8 +21,14 @@ type EventListener = (events: HudEvent[]) => void
 
 const DEVICE = 'device.json'
 const SAVE_DEBOUNCE_MS = 400
+/** How soon a write that failed is tried again, for as long as it does: as on a computer (src/main/store.ts). */
+const RETRY_MS = 10_000
 /** Actions after which the plan is worth working out again, as the desktop's replanner does. */
 const REPLANS = /^(entry\/|calendar\/|settings\/update|ledger\/delete|sync\/|recipe\/run|desk\/(?!tick))/
+
+/** `full`: there is no room left for it. */
+export type Unsaved = 'full' | 'refused'
+const whyNot = (err: unknown): Unsaved => (/space|full|quota|ENOSPC/i.test(err instanceof Error ? `${err.name} ${err.message}` : String(err)) ? 'full' : 'refused')
 
 export class PhoneEngine implements SyncEngine {
   private listeners = new Set<Listener>()
@@ -41,6 +47,11 @@ export class PhoneEngine implements SyncEngine {
   restored: Save['copy'] | null = null
   /** The day of the last copy this run made or found. */
   private copied = ''
+  /** Why the save does not reach the disk, once it failed twice running, for as long as it does (ui/Unsaved.tsx). One miss that the next try makes good is nobody's business. */
+  unsaved: Unsaved | null = null
+  private failed = { times: 0, said: '' }
+  private retry: ReturnType<typeof setTimeout> | null = null
+  private savedListeners = new Set<(unsaved: Unsaved | null) => void>()
 
   private constructor(
     public state: MayorlyState,
@@ -86,6 +97,35 @@ export class PhoneEngine implements SyncEngine {
     if (this.copied === day) return
     this.copied = day
     await dailyCopy(state, this.mark).catch((err) => console.error('[engine] could not make the copy of the day:', err))
+  }
+
+  /** Told once the save stopped reaching the disk, and why, and with null once it does again. */
+  onSaved(fn: (unsaved: Unsaved | null) => void): () => void {
+    this.savedListeners.add(fn)
+    return () => this.savedListeners.delete(fn)
+  }
+
+  private missed(err: unknown) {
+    const f = this.failed
+    const why = whyNot(err)
+    const said = err instanceof Error ? err.message : String(err)
+    // Once for each reason: every ten seconds would fill the log.
+    if (!f.times || said !== f.said) console.error('[engine] could not save:', err)
+    f.times++
+    f.said = said
+    if (!this.stopped) this.retry ??= setTimeout(() => this.saveNow(), RETRY_MS)
+    if (f.times < 2 || this.unsaved === why) return
+    this.unsaved = why
+    for (const fn of this.savedListeners) fn(why)
+  }
+
+  private made() {
+    if (!this.failed.times) return
+    console.warn(`[engine] saved again, after ${this.failed.times} tries that failed`)
+    this.failed = { times: 0, said: '' }
+    if (!this.unsaved) return
+    this.unsaved = null
+    for (const fn of this.savedListeners) fn(null)
   }
 
   /** The save this run started from, once: as it was before the first tick or anything else here. */
@@ -140,13 +180,15 @@ export class PhoneEngine implements SyncEngine {
 
   /** Write the state now: going to the background, where the app may be ended without notice. */
   saveNow() {
-    void this.keep().catch((err) => console.error('[engine] could not save:', err))
+    // What went wrong is written down and tried again (`missed`).
+    void this.keep().catch(() => {})
   }
 
   /** The last write of this run: another tab goes on with the save (web.ts). */
   async stop(): Promise<void> {
-    await this.keep().catch((err) => console.error('[engine] could not save:', err))
+    await this.keep().catch(() => {})
     this.stopped = true
+    if (this.retry) clearTimeout(this.retry)
   }
   private stopped = false
 
@@ -154,10 +196,18 @@ export class PhoneEngine implements SyncEngine {
   keep(mark?: unknown): Promise<void> {
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.saveTimer = null
+    if (this.retry) clearTimeout(this.retry)
+    this.retry = null
     if (this.scratch || this.stopped) return Promise.resolve()
     // One after another: each goes by way of the same temporary file.
     return (this.writing = this.writing.catch(() => {}).then(async () => {
-      await writeJson(STATE, this.state)
+      try {
+        await writeJson(STATE, this.state)
+      } catch (err) {
+        this.missed(err)
+        throw err
+      }
+      this.made()
       if (mark !== undefined) {
         await writeJson(MARK, mark)
         this.mark = mark

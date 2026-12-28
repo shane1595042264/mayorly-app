@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowsLeftRight, CaretRight, ChatCircleText, GearSix, ListBullets, Check, NotePencil, Pause, Play, SkipForward, Stop } from '@phosphor-icons/react'
 import {
-  balance, blockView, hourCycle, switchSession, clock, dayStats, onDeskId, openFlow, span, startOfDay, switchTarget, taskTomatoes, thereNow, timersOf, tomatoLabel,
+  balance, blockView, hourCycle, switchSession, clock, dayStats, onDeskId, openFlow, span, startOfDay, switchTarget, taskTomatoes, thereNow, timersOf, tomatoLabel, type MayorlyState,
 } from '@core/index'
 import { AnimatePresence, motion } from 'motion/react'
 import { useAccount } from '../account'
@@ -36,27 +36,16 @@ const at = (t: number) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', 
 
 export function Timer({ openPicker, openSettings, openAis }: { openPicker: () => void; openSettings: () => void; openAis: () => void }) {
   const s = useMayorly()
-  // A quarter-second tick, so a new block's clock turns over a second after it starts, not two.
-  const now = useNow(250)
+  // What stands round the clock is worked out as the account or the minute changes. The clock itself has four looks a
+  // second and is drawn alone (`Dial`), or each of them would count the day, the coins and the whole flow anew.
+  const now = useMinute(s)
   const { account, sync } = useAccount()
   const d = s.desk
   const me = deviceId()
   const v = blockView(s, now)
   // Running on another device: this phone holds it and shows that device's clock, carried on from the hold.
   const elsewhere = d.device && d.device.id !== me && d.heldAt !== null ? d.device.name : null
-  const there = v && elsewhere ? thereNow(s, now) : null
-  const elapsed = there?.elapsedMs ?? v?.elapsedMs ?? 0
-  const dur = v?.block.durationMs ?? null
-  const remaining = dur === null ? null : Math.max(0, dur - elapsed)
-  const progress = dur ? Math.min(1, elapsed / dur) : 0
   const idle = !v || d.status === 'idle'
-  // A new block draws a new bar, which starts at its own width: never the last block's, draining.
-  const blockKey = v ? `${v.block.kind}-${v.block.round}-${v.block.slotIndex}-${v.block.entryId}-${v.block.leisureId}-${v.block.durationMs}` : 'idle'
-  // A new block starts its bar empty at once, rather than draining the old width over a second.
-  const lastProgress = useRef(0)
-  const drop = progress < lastProgress.current - 0.02
-  lastProgress.current = progress
-  const running = d.status === 'running' || !!elsewhere
 
   const deskId = onDeskId(s)
   const flow = openFlow(s)
@@ -82,14 +71,6 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
   const today = dayStats(s, startOfDay(now), now)
   const eye = useEyeRing()
 
-  const shown = idle ? clock(s.settings.focusMin * 60_000) : remaining === null ? clock(elapsed, false) : clock(remaining)
-  let sub = `${s.settings.focusMin} min focus, ${s.settings.shortRestMin} min rest`
-  // Past the end of its block there is nothing to count: it is over there, and what is next waits or has not been heard of yet.
-  if (elsewhere) sub = `${there?.over ? 'Ended on' : 'Running on'} ${elsewhere}`
-  else if (!idle && d.status === 'running' && remaining !== null) sub = `Ends at ${at(now + remaining)}`
-  else if (!idle && remaining === null) sub = 'Counting up'
-  else if (!idle && dur) sub = `${clock(elapsed, false)} of ${Math.round(dur / 60_000)} min`
-
   const primary = () => {
     if (elsewhere) act({ type: 'desk/tick' })
     else if (idle) {
@@ -102,7 +83,6 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
   const PrimaryIcon = !elsewhere && !idle && d.status === 'running' ? Pause : idle && !nextUp ? ListBullets : Play
 
   // One-shot animations, keyed by what the desk just did.
-  const launch = useFeelKey(['start', 'resume'])
   const hop = useFeelKey(['tomato', 'harvest'])
   const cleared = useFeelKey(['clear', 'harvest'])
   const resting = !idle && v?.block.kind === 'rest'
@@ -113,15 +93,6 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
   const after = next ? s.entries.find((e) => e.id === next.entryId) ?? s.leisure.find((x) => x.id === next.leisureId) ?? null : null
   const afterLedger = next && !after ? s.ledgers.find((l) => l.id === next.ledgerId) ?? null : null
   const upNext = planned.filter((e, i, all) => e.id !== entry?.id && e.id !== backId && e.id !== next?.entryId && all.findIndex((x) => x.id === e.id) === i).slice(0, 3)
-  // A stand down that brings a parked session back says so for a moment, in place of the phase.
-  const [said, setSaid] = useState<string | null>(null)
-  useEffect(() => onFeel((f) => {
-    if (f !== 'restore') return
-    setSaid('Back to your parked session, paused')
-    setTimeout(() => setSaid(null), 2600)
-  }), [])
-  // The word lasts only while the desk is still the paused session that came back.
-  const shownPhase = said && d.status === 'paused' ? said : phaseOf(s)
   // Clear acts on what the card shows. Until the card shows the next task, a second tap does nothing.
   const clearedAt = useRef(0)
   const clear = () => {
@@ -151,26 +122,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
         <span className="coins num"><Coin scale={1} /><Pop value={balance(s)} /><span className="sr-only">{balance(s) === 1 ? ' coin' : ' coins'}</span></span>
       </header>
 
-      <section className="dial" aria-live="off">
-        {/* The phase line changes in place: the new words drop in, never a blank line. */}
-        <motion.p key={shownPhase} className="phase" initial={{ opacity: 0.2, y: -5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
-          {shownPhase}
-        </motion.p>
-        <motion.h1
-          key={launch}
-          className={`clock ${!running || idle ? 'dim' : ''}`}
-          aria-label={idle ? `${shown}, the focus length` : `${shown} ${remaining === null ? 'elapsed' : 'left'}`}
-          initial={launch ? { scale: 0.9, opacity: 0.4 } : false}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: 'spring', stiffness: 380, damping: 18 }}
-        >
-          <RollingText text={shown} />
-        </motion.h1>
-        <div className={`track ${v?.block.kind === 'rest' ? 'rest' : ''} ${!running ? 'still' : ''}`} role="progressbar" aria-label="This block" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} aria-valuetext={idle ? 'Not started' : remaining === null ? `${span(elapsed)} so far` : `${span(remaining)} left`}>
-          <motion.i key={`${launch}-${blockKey}`} initial={launch ? { scaleX: 0 } : false} animate={{ scaleX: 1 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }} style={{ width: `${idle ? 0 : progress * 100}%`, transformOrigin: 'left', transition: drop ? 'none' : undefined }} />
-        </div>
-        <p className="sub num">{sub}</p>
-      </section>
+      <Dial s={s} elsewhere={elsewhere} />
 
       <motion.button type="button" className={`task ${about ? 'has-more' : ''}`} onClick={openPicker} whileTap={{ scale: 0.98 }} transition={spring}>
         <span className="sr-only">{idle && !nextUp ? 'Pick a task. ' : 'Pick another task. '}</span>
@@ -241,11 +193,11 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
       </div>
 
       <SilentNote sitting={d.status === 'running' && !elsewhere ? d.sittingId : null} />
-      <Chore s={s} now={now} />
+      <ChoreNow s={s} />
 
       <AnimatePresence initial={false}>
         {back && !elsewhere && (
-          <motion.button key="switch" type="button" className="switch" onClick={() => act({ type: 'desk/switch' })} initial={{ opacity: 0, height: 0, marginTop: 0 }} animate={{ opacity: 1, height: 48, marginTop: 10 }} exit={{ opacity: 0, height: 0, marginTop: 0 }} whileTap={{ scale: 0.98 }} transition={spring}>
+          <motion.button key="switch" type="button" className="switch" onClick={() => act({ type: 'desk/switch' })} initial={{ opacity: 0, height: 0, marginTop: 0 }} animate={{ opacity: 1, height: 'auto', marginTop: 10 }} exit={{ opacity: 0, height: 0, marginTop: 0 }} whileTap={{ scale: 0.98 }} transition={spring}>
             <ArrowsLeftRight size={18} aria-hidden />
             Switch to <b>{back}</b>
           </motion.button>
@@ -287,5 +239,82 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
       </button>
       <DayWays one />
     </>
+  )
+}
+
+/** The minute it is, brought up to this moment whenever the account changes: what goes by it is never behind an act. */
+function useMinute(s: MayorlyState): number {
+  const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60_000))
+  useEffect(() => {
+    const id = setInterval(() => setMinute(Math.floor(Date.now() / 60_000)), 1000)
+    return () => clearInterval(id)
+  }, [])
+  return useMemo(() => Date.now(), [s, minute]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** A chore that is done goes from the screen after a few seconds, so it has a clock of its own. */
+function ChoreNow({ s }: { s: MayorlyState }) {
+  return <Chore s={s} now={useNow(500)} />
+}
+
+/** The clock, its bar and its two lines: all of the Desk that moves by the second. `elsewhere`: the device the desk runs on, when that is another one. */
+function Dial({ s, elsewhere }: { s: MayorlyState; elsewhere: string | null }) {
+  // A quarter-second tick, so a new block's clock turns over a second after it starts, not two.
+  const now = useNow(250)
+  const d = s.desk
+  const v = blockView(s, now)
+  const there = v && elsewhere ? thereNow(s, now) : null
+  const elapsed = there?.elapsedMs ?? v?.elapsedMs ?? 0
+  const dur = v?.block.durationMs ?? null
+  const remaining = dur === null ? null : Math.max(0, dur - elapsed)
+  const progress = dur ? Math.min(1, elapsed / dur) : 0
+  const idle = !v || d.status === 'idle'
+  // A new block draws a new bar, which starts at its own width: never the last block's, draining.
+  const blockKey = v ? `${v.block.kind}-${v.block.round}-${v.block.slotIndex}-${v.block.entryId}-${v.block.leisureId}-${v.block.durationMs}` : 'idle'
+  // A new block starts its bar empty at once, rather than draining the old width over a second.
+  const lastProgress = useRef(0)
+  const drop = progress < lastProgress.current - 0.02
+  lastProgress.current = progress
+  const running = d.status === 'running' || !!elsewhere
+  const launch = useFeelKey(['start', 'resume'])
+  // A stand down that brings a parked session back says so for a moment, in place of the phase.
+  const [said, setSaid] = useState<string | null>(null)
+  useEffect(() => onFeel((f) => {
+    if (f !== 'restore') return
+    setSaid('Back to your parked session, paused')
+    setTimeout(() => setSaid(null), 2600)
+  }), [])
+  // The word lasts only while the desk is still the paused session that came back.
+  const shownPhase = said && d.status === 'paused' ? said : phaseOf(s)
+
+  const shown = idle ? clock(s.settings.focusMin * 60_000) : remaining === null ? clock(elapsed, false) : clock(remaining)
+  let sub = `${s.settings.focusMin} min focus, ${s.settings.shortRestMin} min rest`
+  // Past the end of its block there is nothing to count: it is over there, and what is next waits or has not been heard of yet.
+  if (elsewhere) sub = `${there?.over ? 'Ended on' : 'Running on'} ${elsewhere}`
+  else if (!idle && d.status === 'running' && remaining !== null) sub = `Ends at ${at(now + remaining)}`
+  else if (!idle && remaining === null) sub = 'Counting up'
+  else if (!idle && dur) sub = `${clock(elapsed, false)} of ${Math.round(dur / 60_000)} min`
+
+  return (
+    <section className="dial" aria-live="off">
+      {/* The phase line changes in place: the new words drop in, never a blank line. */}
+      <motion.p key={shownPhase} className="phase" initial={{ opacity: 0.2, y: -5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
+        {shownPhase}
+      </motion.p>
+      <motion.h1
+        key={launch}
+        className={`clock ${!running || idle ? 'dim' : ''}`}
+        aria-label={idle ? `${shown}, the focus length` : `${shown} ${remaining === null ? 'elapsed' : 'left'}`}
+        initial={launch ? { scale: 0.9, opacity: 0.4 } : false}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 18 }}
+      >
+        <RollingText text={shown} />
+      </motion.h1>
+      <div className={`track ${v?.block.kind === 'rest' ? 'rest' : ''} ${!running ? 'still' : ''}`} role="progressbar" aria-label="This block" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} aria-valuetext={idle ? 'Not started' : remaining === null ? `${span(elapsed)} so far` : `${span(remaining)} left`}>
+        <motion.i key={`${launch}-${blockKey}`} initial={launch ? { scaleX: 0 } : false} animate={{ scaleX: 1 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }} style={{ width: `${idle ? 0 : progress * 100}%`, transformOrigin: 'left', transition: drop ? 'none' : undefined }} />
+      </div>
+      <p className="sub num">{sub}</p>
+    </section>
   )
 }

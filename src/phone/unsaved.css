@@ -1,0 +1,5 @@
+/* The save does not reach the disk (ui/Unsaved.tsx): over the places' bar, where every one of them has it, in a row of its own. */
+.unsaved { display: flex; align-items: flex-start; gap: 10px; margin: 0 var(--gutter); padding: 12px 14px; background: var(--surface); border-radius: var(--r-row); }
+.unsaved > svg { flex: none; margin-top: 1px; color: var(--danger); }
+.unsaved > p { min-width: 0; font-size: calc(14 * var(--px)); line-height: 1.35; color: var(--muted); }
+.unsaved b { font-weight: 600; color: var(--text); }

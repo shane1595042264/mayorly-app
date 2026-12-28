@@ -11,20 +11,22 @@ import { isEnter } from '../../shared/ime'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { act, current, useMayorly, useNow } from '../store'
-import { textScale } from '../textsize'
+import { textScale, useTextSize } from '../textsize'
 import { announce, tap } from '../feel'
 import { showToast } from '../toast'
+import { visitPage } from '../pages'
 import { openTask, putOff } from '../taskacts'
 import { isPutOff } from '../tasks'
 import { sfx } from '../../renderer/src/lib/sfx'
 import { Seg, nudge, pulse, reduced, SettingRow, Sheet, Stepper, Toggle, useArm, useLast, useWhileUp } from './parts'
 import {
   addDays, allDayOn, atMinutes, birthdaysFor, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hasWork, hhmm, hourLabel, hoursOn,
-  itemsOn, layoutDay, lengthLabel, longDate, MIN, minuteOn, minutesOf, monthDay, monthTitle, nearDay, newEventTimes, openingMinute, rangeLabel, runningOn, shortDate,
-  startEntry, timeLabel, toFields, troubles, wallMinutes, weekdayLetter, weekdayName, wallTimeLabel, weekdayNames, firstWeekday, weekDays, weekStart, whenLabel, zoneAt, zoneName,
-  type CalItem, type Placed, type Trouble,
+  itemsOn, layoutDay, lengthLabel, longDate, midDate, MIN, minuteOn, minutesOf, monthDay, monthTitle, nearDay, newEventTimes, openingMinute, rangeLabel, runningOn, shortDate,
+  startEntry, timeLabel, toFields, troubles, wallMinutes, weekdayLetter, weekdayName, wallTimeLabel, weekdayNames, firstWeekday, weekDays, weekStart, whenLabel, workedDay, workedMs, workedOn, zoneAt, zoneName,
+  type CalItem, type Placed, type Trouble, type Worked,
 } from '../calendar'
 import '../series.css'
+import '../worked.css'
 
 // The calendar, one day at a time under a strip of its week: the plan's blocks in their ledgers'
 // colours, your events, the outside calendars' busy time, and the day's birthdays and all-day
@@ -89,6 +91,8 @@ const PAGE: Variants = {
 export function Calendar({ home = 0 }: { home?: number }) {
   const s = useMayorly()
   const now = useNow(30_000)
+  // The iPhone's own size may change behind it, and the hours are as tall as the words in them.
+  useTextSize()
   const tz = s.settings.calendar.tz
   const today = startOfDayIn(now, tz)
   const [picked, setPicked] = useState(() => (kept && kept.today === today ? kept.day : today))
@@ -126,6 +130,10 @@ export function Calendar({ home = 0 }: { home?: number }) {
 
   const items = useMemo(() => itemsOn(s, day, next, now), [s, day, next, now])
   const placed = useMemo(() => layoutDay(items, day, next, tz), [items, day, next, tz])
+  // What was really worked, on the days gone by and today up to now, beside what was planned.
+  const worked = useMemo(() => (day > now ? [] : layoutDay(workedDay(s, day, next, now), day, next, tz, 3)), [s.segments, day, next, tz, now]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A day gone by opens where its time went as well.
+  const things = [...placed, ...worked]
   const sunday = weekStart(day, tz, firstWeekday())
   const week = useMemo(() => weekDays(sunday, tz), [sunday, tz])
   const births = useMemo(() => birthdayIndex(s.birthdays), [s.birthdays])
@@ -144,7 +152,7 @@ export function Calendar({ home = 0 }: { home?: number }) {
   }
   useLayoutEffect(() => {
     const view = inView()
-    scrollToMinute(openingMinute(placed, hoursOn(s, day, tz).yours, day === today ? wallMinutes(Date.now(), tz) : null, view ? view[1] - view[0] : 0), false)
+    scrollToMinute(openingMinute(things, hoursOn(s, day, tz).yours, day === today ? wallMinutes(Date.now(), tz) : null, view ? view[1] - view[0] : 0), false)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** The minutes of the day the hours show now, under the day's head; null before they are drawn. */
@@ -191,11 +199,11 @@ export function Calendar({ home = 0 }: { home?: number }) {
     if (want) return bring(want.start, want.end)
     const view = inView()
     const nowMin = day === today ? wallMinutes(Date.now(), tz) : null
-    if (!view || (placed.length === 0 && nowMin === null)) return
+    if (!view || (things.length === 0 && nowMin === null)) return
     // What ran on from the night before counts only on a day with nothing of its own.
-    const own = placed.filter((p) => !p.carried)
-    const seen = (own.length ? own : placed).some((p) => p.bottom > view[0] && p.top < view[1]) || (nowMin !== null && nowMin >= view[0] && nowMin <= view[1])
-    if (!seen) scrollToMinute(openingMinute(placed, hoursOn(s, day, tz).yours, nowMin, view[1] - view[0]), true)
+    const own = things.filter((p) => !p.carried)
+    const seen = (own.length ? own : things).some((p) => p.bottom > view[0] && p.top < view[1]) || (nowMin !== null && nowMin >= view[0] && nowMin <= view[1])
+    if (!seen) scrollToMinute(openingMinute(things, hoursOn(s, day, tz).yours, nowMin, view[1] - view[0]), true)
   }, [day]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Today, from the button or the Calendar tab tapped while on it: today's page, at now.
@@ -261,9 +269,10 @@ export function Calendar({ home = 0 }: { home?: number }) {
         <div className="cal-pager">
           <AnimatePresence initial={false} custom={turn} mode="popLayout">
             <motion.div key={day} data-day={day} className="cal-page" custom={turn} variants={PAGE} initial="enter" animate="center" exit="leave" {...swipes(stepDay)}>
-              <DayHead s={s} day={day} next={next} today={today} tz={tz} births={births} empty={items.length === 0} trouble={trouble}
+              <DayHead s={s} day={day} next={next} today={today} tz={tz} births={births} empty={items.length === 0 && worked.length === 0} worked={worked} trouble={trouble}
                 onAllDay={(id) => show({ kind: 'allday', id })} onTroubles={() => setTroublesOpen(true)} onPlan={() => setPlanOpen(true)} />
-              <Timeline s={s} day={day} today={today} now={now} tz={tz} placed={placed}
+              <Timeline s={s} day={day} today={today} now={now} tz={tz} placed={placed} worked={worked}
+                onWorked={(w) => { if (!swiping()) openWorked(s, w) }}
                 onOpen={(it) => { if (!swiping()) show({ kind: it.kind, id: it.id }) }}
                 onEmpty={(minute) => { if (!swiping()) { tap(); sfx.chip(0); openNew(minute) } }} />
             </motion.div>
@@ -317,11 +326,12 @@ function StripDay({ s, d, day, today, now, tz, births, onPick }: { s: MayorlySta
 // ------------------------------------------------------------------ the day's head
 
 /** Stays at the top while the hours scroll: the day, its birthdays, all-day events and work, and what needs a look. */
-function DayHead({ s, day, next, today, tz, births, empty, trouble, onAllDay, onTroubles, onPlan }: {
-  s: MayorlyState; day: number; next: number; today: number; tz: string; births: BirthdayIndex; empty: boolean
+function DayHead({ s, day, next, today, tz, births, empty, worked, trouble, onAllDay, onTroubles, onPlan }: {
+  s: MayorlyState; day: number; next: number; today: number; tz: string; births: BirthdayIndex; empty: boolean; worked: Placed<Worked>[]
   trouble: Troubles; onAllDay: (id: string) => void; onTroubles: () => void; onPlan: () => void
 }) {
   const near = nearDay(day, today, tz)
+  const done = workedMs(worked.map((w) => w.item), day, next)
   const names = birthdaysFor(births, day, tz)
   const [allNames, setAllNames] = useState(false)
   const shownNames = allNames || names.length <= BIRTHDAYS_SHOWN ? names : names.slice(0, BIRTHDAYS_SHOWN - 1)
@@ -348,7 +358,8 @@ function DayHead({ s, day, next, today, tz, births, empty, trouble, onAllDay, on
     <div className="cal-dayhead">
       <div className="cal-dayline">
         <h2 className="cal-dayname">{near ?? weekdayName(day, tz)}</h2>
-        <span className="cal-daydate">{near ? longDate(day, tz) : monthDay(day, tz)}</span>
+        <span className="cal-daydate">{!near ? monthDay(day, tz) : done >= MIN ? midDate(day, tz) : longDate(day, tz)}</span>
+        {done >= MIN && <span className="cal-done num">{span(done)} worked</span>}
       </div>
       {chips && (
         <div className="cal-chips">
@@ -392,8 +403,8 @@ function DayHead({ s, day, next, today, tz, births, empty, trouble, onAllDay, on
 
 // ------------------------------------------------------------------ the timeline
 
-function Timeline({ s, day, today, now, tz, placed, onOpen, onEmpty }: {
-  s: MayorlyState; day: number; today: number; now: number; tz: string; placed: Placed<CalItem>[]; onOpen: (it: CalItem) => void; onEmpty: (minute: number) => void
+function Timeline({ s, day, today, now, tz, placed, worked, onOpen, onWorked, onEmpty }: {
+  s: MayorlyState; day: number; today: number; now: number; tz: string; placed: Placed<CalItem>[]; worked: Placed<Worked>[]; onWorked: (w: Worked) => void; onOpen: (it: CalItem) => void; onEmpty: (minute: number) => void
 }) {
   const nowMin = day === today ? wallMinutes(now, tz) : null
   const next = addDays(day, 1, tz)
@@ -401,13 +412,13 @@ function Timeline({ s, day, today, now, tz, placed, onOpen, onEmpty }: {
   const band = (w: HoursWindow): CSSProperties => ({ top: w.start * minutePx(), height: Math.max(0, w.end - w.start) * minutePx() })
   // An empty hour tapped is a new event there; the hours' own labels are not.
   const empty = (e: React.MouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('.cal-item')) return
+    if ((e.target as HTMLElement).closest('.cal-item, .cal-worked')) return
     const r = e.currentTarget.getBoundingClientRect()
     if (e.clientX - r.left < 44 * textScale()) return
     onEmpty((e.clientY - r.top) / minutePx())
   }
   return (
-    <div className="cal-timeline" onClick={empty} style={{ height: 24 * hourPx() }}>
+    <div className={`cal-timeline ${worked.length ? 'has-worked' : ''}`} onClick={empty} style={{ height: 24 * hourPx() }}>
       {HOURS.map((h) => (
         // Not read out: each thing on the hours says its own times, and the first would come after 24 of these.
         <div key={h} className="cal-hour" style={{ top: h * hourPx() }} aria-hidden>
@@ -417,9 +428,33 @@ function Timeline({ s, day, today, now, tz, placed, onOpen, onEmpty }: {
       {HOURS.map((h) => <div key={`h${h}`} className="cal-half" style={{ top: (h + 0.5) * hourPx() }} />)}
       {wk.yours.map((w, i) => <div key={`y${i}`} className="cal-band yours" style={band(w)} />)}
       {wk.work.map((w, i) => <div key={`w${i}`} className="cal-band work" style={band(w)}><span>Work</span></div>)}
+      {worked.map((p) => <WorkedItem key={p.item.id} p={p} s={s} tz={tz} under={placed} onOpen={() => onWorked(p.item)} />)}
       {placed.map((p) => <Item key={p.item.id} p={p} s={s} tz={tz} day={day} next={next} onOpen={onOpen} />)}
       {nowMin !== null && <div className="cal-now" style={{ top: nowMin * minutePx() }} aria-hidden><span className="num">{timeLabel(now, tz)}</span></div>}
     </div>
+  )
+}
+
+/** Its task's sheet, or its ledger's page where the time was on no task. */
+function openWorked(s: MayorlyState, w: Worked) {
+  const { opens } = workedOn(s, w)
+  if (!opens) return
+  tap()
+  if (opens === 'task') openTask(w.entryId!)
+  else visitPage({ kind: 'ledger', id: w.ledgerId })
+}
+
+/** A stretch that was worked: its name shows where it has room for it and nothing planned stands over its beginning. */
+function WorkedItem({ p, s, tz, under, onOpen }: { p: Placed<Worked>; s: MayorlyState; tz: string; under: Placed<CalItem>[]; onOpen: () => void }) {
+  const { title, opens } = workedOn(s, p.item)
+  const height = Math.max(2, (p.bottom - p.top) * minutePx() - 1)
+  const line = 16 * textScale()
+  const named = height >= line && !under.some((u) => u.top * minutePx() < p.top * minutePx() + line && u.bottom > p.top)
+  return (
+    <button type="button" className="cal-worked" disabled={!opens} onClick={onOpen} aria-label={`Worked on ${title}, ${rangeLabel(p.item.start, p.item.end, tz)}`}
+      style={{ top: p.top * minutePx(), height, '--c': colorOf(ledgerOf(s, p.item.ledgerId)) } as CSSProperties}>
+      <span aria-hidden>{named ? title : ''}</span><i aria-hidden />
+    </button>
   )
 }
 
@@ -468,8 +503,8 @@ function Item({ p, s, tz, day, next, onOpen }: { p: Placed<CalItem>; s: MayorlyS
   const style = {
     top: p.top * minutePx() + 1,
     height,
-    left: `calc(var(--gut) + (100% - var(--gut)) * ${p.col / p.cols} + 2px)`,
-    width: `calc((100% - var(--gut)) / ${p.cols} - 4px)`,
+    left: `calc(var(--gut) + (100% - var(--gut) - var(--side, 0px)) * ${p.col / p.cols} + 2px)`,
+    width: `calc((100% - var(--gut) - var(--side, 0px)) / ${p.cols} - 4px)`,
     ...(color ? { '--c': color } : {}),
   } as CSSProperties
   // A run opens the part under the finger; from the keyboard, its first.

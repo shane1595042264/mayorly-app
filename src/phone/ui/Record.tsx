@@ -4,9 +4,10 @@ import { span as timeOf } from '@core/index'
 import { firstWeekday } from '../calendar'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { tap } from '../feel'
-import { dayInitial, recordOf, SPANS, stretchOf, stretchSaid, type Span } from '../record'
+import { aimedOf, dayInitial, recordOf, SPANS, stretchOf, stretchSaid, type Span } from '../record'
 import { useMayorly, useNow } from '../store'
 import { LedgerDot, Seg } from './parts'
+import '../aims.css'
 
 // The record: what the desk had in it today, this week, this month, or any before it. Time, tomatoes and what was
 // cleared, day by day and by ledger. It is there to be looked at: no goal, nothing counted in a row.
@@ -20,7 +21,8 @@ export function Record({ back, openPast }: { back: () => void; openPast: () => v
   const r = recordOf(s, stretch, now)
   const title = stretchSaid(span, stretch, ago)
   const most = Math.max(...r.days.map((d) => d.focusMs), 1)
-  const top = Math.max(...r.byLedger.map((b) => b.focusMs), 1)
+  const rows = aimedOf(s, span, r)
+  const top = Math.max(...rows.map((b) => Math.max(b.focusMs, b.aimMs)), 1)
   const step = (by: number) => { tap(); setAgo((n) => Math.max(0, n + by)) }
   const dayName = (day: number) => new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'short', day: 'numeric' }).format(day)
   const worked = r.days.filter((d) => d.focusMs >= 60_000)
@@ -59,16 +61,16 @@ export function Record({ back, openPast }: { back: () => void; openPast: () => v
         </>
       )}
       <h2 className="section-title">By ledger</h2>
-      {r.byLedger.length === 0 ? <p className="empty">Nothing recorded {ago ? 'then' : span === 'day' ? 'yet today' : `yet this ${span}`}.</p> : (
+      {rows.length === 0 ? <p className="empty">Nothing recorded {ago ? 'then' : span === 'day' ? 'yet today' : `yet this ${span}`}.</p> : (
         <ul className="list rec-ledgers">
-          {r.byLedger.map((b) => {
+          {rows.map((b) => {
             const l = s.ledgers.find((x) => x.id === b.ledgerId)
             return (
               <li key={b.ledgerId ?? 'none'} className="row" style={{ '--rest': l ? THEME_COLORS[l.theme ?? 'amber'] : 'var(--meta)' } as CSSProperties}>
                 <span className="row-main">
-                  <span className="rec-name"><LedgerDot ledger={l} />{l?.name ?? 'On no ledger'}<b className="num">{b.focusMs >= 60_000 ? timeOf(b.focusMs) : ''}</b></span>
-                  <span className="rec-bar" aria-hidden><i style={{ width: `${(b.focusMs / top) * 100}%` }} /></span>
-                  <span className="row-sub">{[...(b.cleared ? [`${b.cleared} cleared`] : []), ...(b.focusMs >= 60_000 ? [`${Math.round((b.focusMs / r.focusMs) * 100)}% of the time`] : [])].join(', ') || 'Under a minute'}</span>
+                  <span className="rec-name"><LedgerDot ledger={l} />{l?.name ?? 'On no ledger'}<b className="num">{b.focusMs >= 60_000 || b.aimMs ? timeOf(b.focusMs) : ''}{!!b.aimMs && <span> of {timeOf(b.aimMs)}</span>}</b></span>
+                  <span className={`rec-bar ${b.aimMs ? 'has-aim' : ''}`} aria-hidden><i style={{ width: `${(b.focusMs / top) * 100}%` }} />{!!b.aimMs && <b style={{ '--at': b.aimMs / top } as CSSProperties} />}</span>
+                  <span className="row-sub">{[...(b.cleared ? [`${b.cleared} cleared`] : []), ...(b.focusMs >= 60_000 ? [`${Math.round((b.focusMs / r.focusMs) * 100)}% of the time`] : [])].join(', ') || (b.focusMs ? 'Under a minute' : ago ? 'Nothing that week' : 'Nothing yet this week')}</span>
                 </span>
               </li>
             )

@@ -93,6 +93,48 @@ describe('the phone\'s save', () => {
     expect([lines(), disk.files[MARK]]).toEqual([['the report'], { revision: 3 }])
   })
 
+  it('that does not reach the disk is tried again until it does, and both are said', async () => {
+    const engine = await PhoneEngine.boot()
+    const said: (string | null)[] = []
+    engine.onSaved((x) => said.push(x))
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    disk.broken = STATE
+    engine.act({ type: 'entry/capture', text: 'the report' })
+    await vi.advanceTimersByTimeAsync(500)
+    // Once is nobody's business: the next try may do it.
+    expect([said, engine.unsaved]).toEqual([[], null])
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect([said, engine.unsaved]).toEqual([['full'], 'full'])
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(said).toHaveLength(1)
+    // The log has it once, not every ten seconds.
+    expect(logged).toHaveBeenCalledTimes(1)
+    disk.broken = ''
+    engine.act({ type: 'entry/capture', text: 'the letter' })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect([said, engine.unsaved, lines()]).toEqual([['full', null], null, ['the report', 'the letter']])
+    disk.wrote = []
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(disk.wrote).toEqual([])
+    vi.restoreAllMocks()
+  })
+
+  it('a miss that the next try makes good is said by nobody', async () => {
+    const engine = await PhoneEngine.boot()
+    const said: (string | null)[] = []
+    engine.onSaved((x) => said.push(x))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    disk.broken = STATE
+    engine.act({ type: 'entry/capture', text: 'the report' })
+    await vi.advanceTimersByTimeAsync(500)
+    disk.broken = ''
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect([said, lines()]).toEqual([[], ['the report']])
+    vi.restoreAllMocks()
+  })
+
   it('that is lost takes its mark with it: the server\'s copy is asked for whole', async () => {
     const asked: string[] = []
     vi.stubGlobal('fetch', async (url: string) => {

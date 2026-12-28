@@ -3,7 +3,7 @@ import {
   type BirthdayIndex, type CalBlock, type Entry, type ExternalEvent, type MayorlyState,
 } from '@core/index'
 import { eventsIn, type EventOn } from '@core/calevents'
-import { addDays, dateOf, DAY, DAY_MIN, format } from '../shared/daylayout'
+import { addDays, dateOf, DAY, DAY_MIN, format, type Worked } from '../shared/daylayout'
 
 // The phone's calendar, the part with no screen: what a day holds, and how the page names days. One
 // day at a time, in the calendar's own zone (settings.calendar.tz) as the desktop's week grid is, so a
@@ -13,8 +13,8 @@ import { addDays, dateOf, DAY, DAY_MIN, format } from '../shared/daylayout'
 
 export {
   addDays, atMinutes, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, firstWeekday, fromFields, hasWork, hourLabel, hoursOn, instantsAt, layoutDay, lengthLabel, MIN, minuteOn,
-  newEventTimes, openingMinute, rangeLabel, runningOn, shortDate, SLOT_MIN, shownTwice, startEntry, timeLabel, toFields, troubles, wallMinutes, wallTimeLabel, weekDays, weekdayNames, weekdayShort, weekStart, whenLabel,
-  zoneAt, type Placed, type Trouble,
+  newEventTimes, openingMinute, rangeLabel, runningOn, shortDate, SLOT_MIN, shownTwice, startEntry, timeLabel, toFields, troubles, wallMinutes, wallTimeLabel, weekDays, weekdayNames, weekdayShort, weekStart, whenLabel, workedDay, workedMs,
+  zoneAt, type Placed, type Trouble, type Worked,
 } from '../shared/daylayout'
 
 // ------------------------------------------------------------------ how the page says them
@@ -22,6 +22,11 @@ export {
 /** Saturday, December 19. */
 export function longDate(day: number, tz: string): string {
   return format(tz, { weekday: 'long', month: 'long', day: 'numeric' }).format(day + DAY / 2)
+}
+
+/** Sat, Dec 19: where something stands beside it. */
+export function midDate(day: number, tz: string): string {
+  return format(tz, { weekday: 'short', month: 'short', day: 'numeric' }).format(day + DAY / 2)
 }
 
 /** The weekday's first letter for the week strip: S M T W T F S, in the person's language. */
@@ -117,6 +122,14 @@ function blockItem(parts: CalBlock[], entry: Entry): CalItem {
   const last = parts[parts.length - 1]
   const block: CalBlock = parts.length === 1 ? first : { ...first, end: last.end, late: parts.some((p) => p.late), assumed: parts.some((p) => p.assumed) }
   return { kind: 'block', id: first.id, start: first.start, end: last.end, block, entry, parts }
+}
+
+/** What a stretch that was worked is called, and what a tap on it opens: the task, cleared or in the trash all the same, else the ledger the time went to, else nothing. */
+export function workedOn(s: MayorlyState, w: Worked): { title: string; opens: 'task' | 'ledger' | null } {
+  const task = w.entryId ? s.entries.find((e) => e.id === w.entryId) ?? s.trash.find((e) => e.id === w.entryId) : undefined
+  if (task) return { title: task.title, opens: 'task' }
+  const ledger = s.ledgers.find((l) => l.id === w.ledgerId)
+  return ledger ? { title: ledger.name, opens: 'ledger' } : { title: 'Focus with no task', opens: null }
 }
 
 /** The outside calendars' all-day events touching the day. */

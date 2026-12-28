@@ -12,18 +12,22 @@ import { PartChips } from '../../renderer/src/lib/PartChips'
 import { distinctTheme, THEME_COLORS } from '../../renderer/src/lib/themes'
 import { Pixel } from '../../renderer/src/lib/Pixel'
 import { OPEN, PAGES } from '../../renderer/src/deck/shelfLayout'
-import { act, current, useMayorly, useNow } from '../store'
+import { act, actAll, current, useMayorly, useNow } from '../store'
 import { dismissToast } from '../toast'
 import { openTask, reopenTask } from '../taskacts'
 import { flowSaid, placeAt } from '../flowlist'
 import { landOn } from '../focus'
 import { justVisited, pageKey, setPage, usePage, type Page } from '../pages'
 import { lineInto, offerOf, oneLine } from '../pastelist'
+import { hoursTyped } from '../record'
+import { useMarks } from '../marks'
 import { captured, tap } from '../feel'
 import { leftScreen } from '../juice'
+import { Aim, AimField } from './Aim'
 import { Chores } from './Chores'
 import { Flow } from './Flow'
 import { HoldList } from './HoldList'
+import { MarkRow, SelectButton } from './MarkBar'
 import { Past } from './Past'
 import { PastedList } from './Pasted'
 import { Record } from './Record'
@@ -322,6 +326,7 @@ const NO_LEDGERS: Ledger[] = []
 function LedgerView({ ledger, back, edit, share, onSearch }: { ledger: Ledger | null; back: () => void; edit: () => void; share: () => void; onSearch?: (ledgerId?: string | null) => void }) {
   const s = useMayorly()
   const now = useNow(10_000)
+  const marks = useMarks()
   const [title, setTitle] = useState('')
   const id = ledger?.id ?? null
   const entries = openFlow(s).filter((e) => e.ledgerId === id)
@@ -350,10 +355,14 @@ function LedgerView({ ledger, back, edit, share, onSearch }: { ledger: Ledger | 
         {ledger && canShare && <motion.button type="button" className="btn icon-btn" aria-label={`Share ${ledger.name}`} aria-haspopup="dialog" onClick={() => { tap(); share() }} whileTap={{ scale: 0.9 }}><UsersThree size={18} /></motion.button>}
         {ledger && <button type="button" className="btn" onClick={edit}><PencilSimple size={16} />Edit</button>}
       </header>
-      <h1 className="title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        {ledger ? <><LedgerDot ledger={ledger} />{ledger.name}<SharedMark ledgerId={ledger.id} size={20} /></> : 'Tray'}
-      </h1>
+      <div className="title-row">
+        <h1 className="title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {ledger ? <><LedgerDot ledger={ledger} />{ledger.name}<SharedMark ledgerId={ledger.id} size={20} /></> : 'Tray'}
+        </h1>
+        <SelectButton ids={entries.map((e) => e.id)} />
+      </div>
       {ledger?.criterion && <p className="help" style={{ marginTop: -8, marginBottom: 12 }}>{ledger.criterion}</p>}
+      {ledger && <Aim s={s} ledger={ledger} now={now} />}
       <input
         className="field" value={title} onChange={(e) => { read.changed(e.target.value, e.target.selectionStart ?? e.target.value.length); setTitle(e.target.value) }}
         onKeyDown={(e) => { if (!e.nativeEvent.isComposing && !read.key(e) && isEnter(e)) add() }}
@@ -365,11 +374,11 @@ function LedgerView({ ledger, back, edit, share, onSearch }: { ledger: Ledger | 
         {offer && <PastedList key="pasted" offer={offer} asItIs={() => add(oneLine(`${title} ${list}`), [])} onDone={() => { setList(null); setTitle(''); read.clear() }} onCancel={() => setList(null)} />}
       </AnimatePresence>
       <div className="ledger-open">
-        <HoldList
+        {marks ? <div className="list">{entries.map((e) => <MarkRow key={e.id} e={e} on={marks.has(e.id)} now={now}><ByGuest e={e} /><RowCrop e={e} now={now} /></MarkRow>)}</div> : <HoldList
           ids={entries.map((e) => e.id)}
           onMove={(id, over) => { const toIndex = placeAt(current(), over); if (toIndex !== null) act({ type: 'entry/move', id, toIndex }) }}
           row={(id, i, still) => <TaskRow e={entries[i]} i={i} now={now} still={still} onTap={() => { tap(); openTask(id, { said: ledger ? `in ${ledger.name}` : 'in the tray', holds: (e) => e.ledgerId === (ledger?.id ?? null) }) }}><ByGuest e={entries[i]} /><RowCrop e={entries[i]} now={now} /></TaskRow>}
-        />
+        />}
         {entries.length === 0 && <p className="empty">Nothing open here.</p>}
       </div>
       {cleared.length > 0 && (
@@ -399,13 +408,15 @@ function LedgerForm({ ledger, onClose, share }: { ledger: Ledger | null; onClose
   // A new ledger's icon follows its name until one is chosen.
   const [chosen, setGlyph] = useState<string | null>(glyphKey(ledger?.glyph) ?? null)
   const [pays, setPays] = useState(ledger?.pays !== false)
+  const [hours, setHours] = useState(ledger?.aimMin ? String(+(ledger.aimMin / 60).toFixed(2)) : '')
+  const aimMin = hoursTyped(hours)
   const [confirm, yes] = useArm()
   const worn = others.map((l) => glyphKey(l.glyph)).filter((g): g is string => !!g)
   const glyph = chosen ?? (name.trim() ? localGlyph(name, criterion, worn) : null) ?? 'book-open'
   const taken = others.some((l) => l.code === code.toUpperCase())
   const changed = !ledger
     ? !!name.trim()
-    : name !== ledger.name || (code && code !== ledger.code) || criterion !== ledger.criterion || theme !== (ledger.theme ?? 'amber') || glyph !== (glyphKey(ledger.glyph) ?? 'book-open') || pays !== (ledger.pays !== false)
+    : name !== ledger.name || (code && code !== ledger.code) || criterion !== ledger.criterion || theme !== (ledger.theme ?? 'amber') || glyph !== (glyphKey(ledger.glyph) ?? 'book-open') || pays !== (ledger.pays !== false) || (aimMin !== undefined && aimMin !== (ledger.aimMin ?? null))
   // Done, a swipe down or a tap outside keeps what was typed, as Save does, when it can be kept.
   const close = () => (changed && name.trim() && !taken ? save() : onClose())
   // The suggested code is worked out while typing and kept still once saved, as the sheet leaves.
@@ -417,8 +428,11 @@ function LedgerForm({ ledger, onClose, share }: { ledger: Ledger | null; onClose
     if (!name.trim() || taken) return
     saved.current = true
     captured()
-    if (ledger) act({ type: 'ledger/update', id: ledger.id, patch: { name, code: code || ledger.code, criterion, glyph, pays, theme } })
-    else act({ type: 'ledger/create', name, code: code || undefined, criterion, glyph, pays, theme })
+    if (ledger) act({ type: 'ledger/update', id: ledger.id, patch: { name, code: code || ledger.code, criterion, glyph, pays, theme, ...(aimMin === undefined ? {} : { aimMin }) } })
+    else {
+      const id = crypto.randomUUID()
+      actAll([{ type: 'ledger/create', id, name, code: code || undefined, criterion, glyph, pays, theme }, ...(aimMin ? [{ type: 'ledger/update' as const, id, patch: { aimMin } }] : [])])
+    }
     onClose()
   }
   const auto = () => {
@@ -458,6 +472,7 @@ function LedgerForm({ ledger, onClose, share }: { ledger: Ledger | null; onClose
           <Toggle on={pays} onChange={setPays} label="Pays coins" />
         </div>
       </div>
+      <AimField value={hours} onChange={setHours} />
       {ledger && (
         <div className="menu" style={{ marginTop: 16 }}>
           {/* What was typed here is kept first, as on any way out of the form. */}

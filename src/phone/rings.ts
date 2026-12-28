@@ -1,8 +1,9 @@
 import { LocalNotifications } from '@capacitor/local-notifications'
-import { ringsAgain, type MayorlyState } from '@core/index'
+import { ringsAgain, type MayorlyState, type Ring } from '@core/index'
 import { againAt, LATER_MS } from '../shared/siri'
 import { loudOn, onAlarmLeave, setLoud, startAlarmKit, type AlarmAnswer } from './alarmkit'
 import { loudOf, placeRings, RING_IDS, ringAlarms, type Alarm } from './alarms'
+import { answerEnd, endTypes, isEnd } from './ended'
 import type { PhoneEngine } from './engine'
 import { deskBells } from './notify'
 import { setPlaces, startPlaces } from './places'
@@ -69,7 +70,7 @@ export function startRings(engine: PhoneEngine): void {
   })
   if (!native) return
   void LocalNotifications.registerActionTypes({
-    types: [{ id: 'task', actions: [{ id: 'start', title: 'Start', foreground: true }, { id: 'done', title: 'Done' }, { id: 'later', title: 'In 10 minutes' }] }],
+    types: [{ id: 'task', actions: [{ id: 'start', title: 'Start', foreground: true }, { id: 'done', title: 'Done' }, { id: 'later', title: 'In 10 minutes' }] }, ...endTypes()],
   }).catch(() => {})
   void LocalNotifications.addListener('localNotificationActionPerformed', ({ actionId, notification }) => {
     const about = notification.extra as Alarm['extra'] | undefined
@@ -90,9 +91,10 @@ export function pressed(engine: Pick<PhoneEngine, 'state' | 'dispatch'>, { of, a
 
 /** What a tap on a reminder, or one of its buttons, does. */
 export function answered(engine: Pick<PhoneEngine, 'state' | 'act' | 'dispatch'>, action: string, { kind, of, when }: NonNullable<Alarm['extra']>): void {
+  if (isEnd({ kind })) return answerEnd(engine, action, { of, when })
   const e = of ? engine.state.entries.find((x) => x.id === of && x.doneAt === null) : undefined
   // Answered here, it rings again nowhere; that alone takes the desk from nobody.
-  if (e && action !== 'later' && ringsAgain(engine.state, { kind, of })) engine.dispatch({ type: 'entry/update', id: e.id, patch: { heard: Date.now() } })
+  if (e && action !== 'later' && ringsAgain(engine.state, { kind: kind as Ring['kind'], of })) engine.dispatch({ type: 'entry/update', id: e.id, patch: { heard: Date.now() } })
   if (e && action === 'done') engine.act({ type: 'entry/complete', id: e.id })
   else if (e && action === 'later') engine.act({ type: 'entry/update', id: e.id, patch: { remindAt: Date.now() + LATER_MS } })
   else if (e && action === 'start') startTask(e.id)

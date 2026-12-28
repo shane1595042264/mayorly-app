@@ -51,7 +51,7 @@ button.welc-part:active { transform: scale(0.98); background: var(--raised); }
 .row.help-row { align-items: start; }
 .help-row .row-title { white-space: normal; font-weight: 600; }
 .help-row .row-sub { padding-top: 2px; font-size: calc(14.5 * var(--px)); line-height: 1.42; color: var(--muted); }
-.help-sheet a.row { color: inherit; text-decoration: none; }
+:is(.help-sheet, .settings-sheet) a.row { color: inherit; text-decoration: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .welc-part, .welc-tick, .welc-steps li { transition: none; }

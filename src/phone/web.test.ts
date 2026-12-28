@@ -64,6 +64,15 @@ describe('the service worker', () => {
     expect(behind.shown).toHaveLength(1)
   })
 
+  it('gives a block end the first two of its own buttons', async () => {
+    const w = worker()
+    await w.hear('push', push({ title: 'Focus done', act: true, extra: { kind: 'end.rest.more.done', of: 'end.e1', when: 5 } }))
+    await w.hear('push', push({ title: 'Rest over', act: true, extra: { kind: 'end.start', of: null, when: 5 } }))
+    expect(w.shown[0]).toMatchObject({ actions: [{ action: 'rest', title: 'Start the rest' }, { action: 'more', title: '5 more minutes' }] })
+    expect(w.shown[0]).not.toHaveProperty('requireInteraction')
+    expect(w.shown[1].actions).toEqual([{ action: 'start', title: 'Start' }])
+  })
+
   it('hands a button to the page there is, or opens one that hears it', async () => {
     const extra = { kind: 'remind', of: 'e1', when: 5 }
     const click = { action: 'done', notification: { close: () => {}, data: { extra } } }

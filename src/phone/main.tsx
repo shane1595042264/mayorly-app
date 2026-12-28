@@ -42,6 +42,7 @@ import './lists.css'
 import './dayrun.css'
 import './web.css'
 import './light.css'
+import './bigtext.css'
 
 const root = createRoot(document.getElementById('root')!)
 applyTextSize()

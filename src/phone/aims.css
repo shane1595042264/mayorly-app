@@ -1,0 +1,8 @@
+/* The hours a week a ledger is meant to have (ui/Aim.tsx, planning-21): how far the week is, on its page and in the Record. */
+.aim { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: -4px 4px 14px; font-size: calc(14 * var(--px)); line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; }
+.aim > i { flex: 0 1 120px; height: 6px; border-radius: 3px; background: var(--press); overflow: hidden; }
+.aim > i > b { display: block; height: 100%; border-radius: 3px; }
+/* In the Record the bar is the time and the line across it what one would like. */
+.rec-bar.has-aim { position: relative; overflow: visible; }
+.rec-bar.has-aim > b { position: absolute; top: -3px; bottom: -3px; left: calc(var(--at) * 100%); width: 2px; margin-left: -2px; border-radius: 1px; background: var(--text); }
+.rec-name b > span { font-weight: 400; color: var(--muted); }

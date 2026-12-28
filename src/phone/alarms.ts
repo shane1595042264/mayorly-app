@@ -1,6 +1,6 @@
-import { awaySince, cut, dayAt, ownTimers, placeSaid, ringsOf, timersOf, unheld, type MayorlyState, type Ring } from '../core/index'
+import { awaySince, brief, cut, dayAt, ownTimers, placeSaid, ringsOf, timersOf, unheld, type MayorlyState, type Ring } from '../core/index'
 import { EYE, eyeBreaks, eyeRun } from '../shared/eyes'
-import { ahead } from './endings'
+import { ahead, type EndAct } from './endings'
 
 // What a phone will ring while it sits locked, worked out ahead: the same reducer is run forward from now, tick by
 // tick at each block's end, the way the desk will really go (auto-start, rests, rounds, a sitting that ends), and
@@ -22,8 +22,21 @@ export interface Alarm {
   foreground?: boolean
   /** The buttons it has, and what it is about (rings.ts). */
   actionTypeId?: string
-  extra?: { kind: Ring['kind'] | 'place'; of: string | null; when: number }
+  extra?: { kind: Ring['kind'] | 'place' | `${typeof END}${string}`; of: string | null; when: number }
 }
+
+/** What the kind of a block's end begins with, its buttons behind it (`end.rest.more`), which is its category to iOS as well: buttons belong to a category there, never to one notification. */
+export const END = 'end.'
+/** What a block was on, as a sentence of its own. */
+function nameOf(s: MayorlyState, id: string): string {
+  const name = brief((s.entries.find((e) => e.id === id) ?? s.leisure.find((x) => x.id === id))?.title.trim() ?? '', 60)
+  return /[.!?\u2026\u3002]$/.test(name) ? name : `${name}.`
+}
+/** Said by the last one where the rings run out with the desk still going. */
+const GO_ON = ' Open Mayorly to go on ringing.'
+const EYES_ON = ' Open Mayorly for the ones after this.'
+/** The words without that: which one is the last is another one at every look, and no news (server/src/pocket.ts). */
+export const saidPlain = (body: string): string => body.replace(GO_ON, '').replace(EYES_ON, '')
 
 export const IDS = Array.from({ length: 12 }, (_, i) => 1001 + i)
 /** iOS keeps 64 notifications waiting for an app: 12 block ends, 20 breaks of two and 12 reminders. */
@@ -151,13 +164,21 @@ export function alarmsOf(s: MayorlyState, now: number, device: string, last: num
   if (s.desk.heldAt !== null && awaySince(s.desk) !== null) s = unheld(s)
   else if (!here) return none
   if (s.desk.status !== 'running' || s.desk.heldAt !== null) return none
-  const { ends, blocks } = ahead(s, now, device)
+  const { ends, blocks, goesOn } = ahead(s, now, device)
   const open = blocks.at(-1)?.end === null
   // The breaks stop with the last block end that rings, so a timer left running overnight does not ping through it.
   const until = Math.max(ends.at(-1)?.at ?? now, open ? now + EYE.openMs : 0)
   // A closed computer's block ends ring here; nobody is at its screen.
-  const eyes = here && s.settings.eyes.on && !forced ? eyeBreaks(eyeRun(s, blocks), last, now - EYE.sheetMs, until, EYES_MAX) : []
+  const looked = here && s.settings.eyes.on && !forced ? eyeBreaks(eyeRun(s, blocks), last, now - EYE.sheetMs, until, EYES_MAX + 1) : []
+  const eyes = looked.slice(0, EYES_MAX)
   const at = (t: number) => ({ at: new Date(t), allowWhileIdle: true })
+  // Buttons only on a desk of this phone's own: one it rings for in another's place is that one's to go on with. What it
+  // was on has a word before it, so an app from before these buttons takes it for no task and opens nothing.
+  const buttons = (acts: EndAct[] | undefined, of: string | undefined, when: number): Pick<Alarm, 'actionTypeId' | 'extra'> => {
+    if (!here || !acts) return {}
+    const kind = `${END}${acts.join('.')}` as const
+    return { actionTypeId: kind, extra: { kind, of: of ? `${END}${of}` : null, when } }
+  }
   return {
     open,
     breaks: eyes,
@@ -165,12 +186,14 @@ export function alarmsOf(s: MayorlyState, now: number, device: string, last: num
       ...ends.map((e, i): Alarm => ({
         id: IDS[i],
         title: e.title,
-        body: e.body,
+        // A button that clears something says what.
+        body: `${here && e.of ? `${nameOf(s, e.of)} ` : ''}${e.body}${goesOn && i === ends.length - 1 ? GO_ON : ''}`,
         schedule: at(e.at),
         // A chime from the app (scripts/phone-chimes.mjs): up when focus or the couch ends, down
         // when a rest is over. Time sensitive, so a block end comes through a Focus mode.
         sound: e.ended === 'rest' ? 'rest-over.wav' : 'focus-done.wav',
         interruptionLevel: 'timeSensitive',
+        ...buttons(e.acts, e.of, e.at),
       })),
       // With Mayorly in front the screen goes black instead, so neither shows there. An install from
       // before these two chimes plays the iPhone's own sound.
@@ -179,7 +202,7 @@ export function alarmsOf(s: MayorlyState, now: number, device: string, last: num
         const both = { threadIdentifier: 'eyes', foreground: false, interruptionLevel: 'timeSensitive' as const }
         return [
           ...(t > now ? [{ ...both, id: EYE_IDS[i * 2], title: 'Eye break', body: 'Look at something 20 feet away for 20 seconds.', schedule: at(t), sound: 'eyes-away.wav' }] : []),
-          { ...both, id: EYE_IDS[i * 2 + 1], title: 'Eye break over', body: 'Your eyes have had their 20 seconds.', schedule: at(t + EYE.restMs), sound: 'eyes-back.wav' },
+          { ...both, id: EYE_IDS[i * 2 + 1], title: 'Eye break over', body: `Your eyes have had their 20 seconds.${looked.length > EYES_MAX && i === EYES_MAX - 1 ? EYES_ON : ''}`, schedule: at(t + EYE.restMs), sound: 'eyes-back.wav' },
         ]
       }),
     ],

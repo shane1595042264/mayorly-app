@@ -29,6 +29,8 @@ import { closeNews, useNews } from '../news'
 import { WhatsNew } from './WhatsNew'
 import { WelcomeHost } from './Welcome'
 import { SaveNote } from './SaveNote'
+import { Unsaved } from './Unsaved'
+import { MarkBar } from './MarkBar'
 import { dismissToast, dropHeldToast, fitName, linesOf, showToast, stillUndoable, useToast, type Toast } from '../toast'
 import { blockView, clock } from '@core/index'
 import { act, current, useMayorly, useNow } from '../store'
@@ -227,6 +229,8 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
         </motion.main>
       </AnimatePresence>
       </div>
+      <Unsaved />
+      <MarkBar />
       <nav className="tabbar" aria-label="Places">
         {TABS.map((t, i) => (
           <span key={t.id} style={{ display: 'contents' }}>
