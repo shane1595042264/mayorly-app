@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChatCircleDots, ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, Copy, CopySimple, Hash, HourglassMedium, ListChecks, Minus, MoonStars, NoteBlank, Paperclip, Play, Repeat, SkipForward, SunHorizon, Trash, X, Alarm, MapPin } from '@phosphor-icons/react'
-import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, lastSaid, oftenSaid, NOTES_MAX, onDeskId, openFlow, span, tagsOf, tomatoLabel, typedTags, typedWait, waitSaid, wallClock, type ChoreRepeat, type Entry, type FileRef, type LeisureItem, type Subtask, type TrashedEntry, placeSaid, ringOfTask, ringSaid } from '@core/index'
+import { ChatCircleDots, ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, Copy, CopySimple, Flag, Hash, HourglassMedium, ListChecks, Minus, MoonStars, NoteBlank, Paperclip, Play, Repeat, SkipForward, SunHorizon, Trash, X, Alarm, MapPin } from '@phosphor-icons/react'
+import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, lastSaid, LEVELS, levelSaid, oftenSaid, placeInShelf, sectionOf, sectionsOf, NOTES_MAX, onDeskId, openFlow, span, tagsOf, tomatoLabel, typedTags, typedWait, waitSaid, wallClock, type Action, type ChoreRepeat, type Entry, type FileRef, type LeisureItem, type Level, type Subtask, type TrashedEntry, placeSaid, ringOfTask, ringSaid } from '@core/index'
 import { isList } from '../../shared/chores'
 import { tasksMarkdown } from '../../shared/export'
 import { startOfDayIn } from '../../shared/windows'
@@ -11,6 +11,7 @@ import { onFeel, refuse, tap } from '../feel'
 import { act, actAll, current, currentEngine, useMayorly, useNow } from '../store'
 import { showToast } from '../toast'
 import type { Seen } from '../flowlist'
+import { onItsPage, seenUnder, stepOn } from '../sections'
 import { daysLeft, daysLeftSaid, tookOf } from '../past'
 import { clearTask, closeTask, deleteTask, putOff, reopenTask, restoreTask, skipTask, startTask, toChores, toCouch, useOpenTask } from '../taskacts'
 import { AtPlace } from './AtPlace'
@@ -24,7 +25,7 @@ import { startFiles } from '../files'
 import { FileLook, lookAt, lookAway, useLook } from './FileLook'
 import { spring } from './motion'
 import { ByGuest, TalkOf } from './ShareLedger'
-import { AddLine, Kept, LedgerDot, Sheet, SwipeRow, Toggle, Tomato, useArm, useLast, useWhileUp, type RowAct } from './parts'
+import { AddLine, Kept, LedgerDot, LevelFlag, Said, Sheet, SwipeRow, Toggle, Tomato, useArm, useLast, useWhileUp, type RowAct } from './parts'
 import { titleShown } from '../../shared/links'
 
 // A task, whole: everything the account keeps of one, on one sheet, whichever row or card it was opened
@@ -51,13 +52,9 @@ export function TaskHost() {
 // ------------------------------------------------------------------ rows
 
 const colorOf = (s: ReturnType<typeof current>, e: Entry) => THEME_COLORS[s.ledgers.find((l) => l.id === e.ledgerId)?.theme ?? 'amber']
-/** What a task's row says to the eye, and the same in words to somebody who hears it. */
-const Said = ({ show, say, icon, className }: { show?: string; say: string; icon?: ReactNode; className?: string }) => (
-  <span className={`mark ${className ?? ''}`}><span aria-hidden>{icon}{show}</span><span className="sr-only">{say}, </span></span>
-)
 
-/** What a task has beside its title, quietly: its day, its estimate, its checklist, that it has notes. Nothing for a task with none of it. */
-export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt' | 'repeat' | 'tags' | 'wait' | 'files' | 'alarm' | 'place' | 'createdAt' | 'talk'> & { estimateMin?: number | null }; now: number; tz: string }) {
+/** What a task has beside its title, quietly: how much it matters, its day, its estimate, its checklist, that it has notes. Nothing for a task with none of it. */
+export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt' | 'repeat' | 'tags' | 'wait' | 'files' | 'alarm' | 'place' | 'createdAt' | 'talk' | 'level'> & { estimateMin?: number | null }; now: number; tz: string }) {
   const s = useMayorly()
   const has = hasOf(t, now, tz)
   const tags = t.tags ?? []
@@ -65,10 +62,11 @@ export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' |
   // An alarm says when it rings where that is its due as well.
   const alarm = t.alarm ? ringOfTask(t, s, now) : null
   const rings = alarm === null ? has.rings : ringSaid(alarm, now, tz).replace(/^, rings /, '')
-  if (!has.due && !has.from && !rings && !t.place && !has.often && !has.notes && !has.steps && !t.estimateMin && !tags.length && !t.wait && !t.files?.length && !last) return null
+  if (!t.level && !has.due && !has.from && !rings && !t.place && !has.often && !has.notes && !has.steps && !t.estimateMin && !tags.length && !t.wait && !t.files?.length && !last) return null
   const waits = t.wait ? waitSaid(s, t.wait) : ''
   return (
     <span className="row-sub marks">
+      <LevelFlag level={t.level} />
       {t.wait && <Said show={waits} say={waits} icon={t.wait.kind === 'someday' ? <MoonStars size={13} /> : <HourglassMedium size={13} />} className="is-wait" />}
       {has.due && <Said show={has.due.text} say={has.due.said} icon={<CalendarBlank size={13} />} className={has.due.late ? 'is-late' : ''} />}
       {has.from && <Said show={has.from} say={has.from} icon={<SunHorizon size={13} />} />}
@@ -171,6 +169,7 @@ function EntryBody({ s, e, seen, go }: { s: State; e: Entry; seen: Seen | null; 
   const onDesk = s.desk.status !== 'idle' && onDeskId(s) === e.id
   const update = (patch: Extract<Parameters<typeof act>[0], { type: 'entry/update' }>['patch']) => act({ type: 'entry/update', id: e.id, patch })
   const crop = entryTomatoes(s, e.id, now)
+  const sections = sectionsOf(s, e.ledgerId)
   return (
     <>
       <Title value={e.title} max={TITLE_MAX} onKeep={(title) => update({ title })} />
@@ -203,6 +202,15 @@ function EntryBody({ s, e, seen, go }: { s: State; e: Entry; seen: Seen | null; 
           <label className="label" htmlFor="task-est">Estimate, minutes</label>
           <Kept id="task-est" className="field num" numeric value={e.estimateMin ? String(e.estimateMin) : ''} placeholder="None" onKeep={(v) => update({ estimateMin: Number(v) > 0 ? Number(v) : null })} />
         </div>
+        {sections.length > 0 && (
+          <div className="is-wide">
+            <label className="label" htmlFor="task-section">Section</label>
+            <select id="task-section" className="field" value={sectionOf(s, e)?.id ?? ''} onChange={(ev) => { tap(); update({ sectionId: ev.target.value || null }) }}>
+              <option value="">None</option>
+              {sections.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </div>
+        )}
       </div>
       <Waits s={s} e={e} />
       <Tags s={s} e={e} />
@@ -233,7 +241,7 @@ function OverBody({ s, e, go }: { s: State; e: Entry; go: Go }) {
   return (
     <>
       <p className="task-name"><Linked text={e.title} /></p>
-      <p className="ledger-line over-ledger"><LedgerDot ledger={ledger} />{ledger?.name ?? 'Tray'}</p>
+      <p className="ledger-line over-ledger"><LedgerDot ledger={ledger} />{placeInShelf(s, e)}</p>
       <p className="help">
         {thrown ? `Deleted ${at(e.deletedAt)}, ${daysLeftSaid(daysLeft(e.deletedAt, now))}.` : `Cleared ${at(e.doneAt!)}.`}{' '}
         {took.ms >= 60_000 ? `${span(took.ms)} at the desk, ${count} ${count === '1' ? 'tomato' : 'tomatoes'}.` : 'No time at the desk.'}
@@ -408,13 +416,15 @@ const Line = ({ className, children }: { className?: string; children: ReactNode
   <motion.div className={`row chore-line ${className ?? ''}`} initial={{ opacity: 0.3, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0, minHeight: 0, transition: { duration: 0.18 } }} transition={spring}>{children}</motion.div>
 )
 
+const capital = (x: string) => x[0].toUpperCase() + x.slice(1)
+
 /** iOS's own picker for a day, saying what it is for while it is empty. */
 const When = ({ type, label, hint, value, onChange }: { type: 'date' | 'datetime-local'; label: string; hint: string; value: string; onChange: (value: string) => void }) => (
   <div className={`when-box ${value ? '' : 'is-empty'}`} data-hint={hint}><input className="field num" type={type} aria-label={label} value={value} onChange={(ev) => onChange(ev.target.value)} /></div>
 )
 
 /** When it is due and the first day it may be planned on: a tap for the days said most, a field for the rest. */
-function Days({ e, now, tz, update }: { e: Entry; now: number; tz: string; update: (patch: { due?: number | null; notBefore?: number | null; remindAt?: number | null; alarm?: boolean; repeat?: ChoreRepeat | null; rush?: boolean; offCalendar?: boolean }) => void }) {
+function Days({ e, now, tz, update }: { e: Entry; now: number; tz: string; update: (patch: { due?: number | null; notBefore?: number | null; remindAt?: number | null; alarm?: boolean; repeat?: ChoreRepeat | null; level?: Level | null; rush?: boolean; offCalendar?: boolean }) => void }) {
   const [no, setNo] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
   const leave = useAlarmLeave()
@@ -490,6 +500,12 @@ function Days({ e, now, tz, update }: { e: Entry; now: number; tz: string; updat
           <div className="row"><Alarm size={20} /><span className="row-main"><span className="row-title">As an alarm{alarmAt !== null && !e.remindAt ? `, ${ringSaid(alarmAt, now, tz).replace(/^, rings /, '')}` : ''}</span><span className="row-sub wrap">{words}</span></span><Toggle on={!!e.alarm} onChange={(alarm) => { update({ alarm }); if (alarm) void askAlarm() }} label="Ring as an alarm" /></div>
         </div>
       )}
+      <h3 className="section-title" id="task-level">Priority</h3>
+      <div className="cal-chips" role="group" aria-labelledby="task-level">
+        {chip('None', !e.level, () => update({ level: null }))}
+        {LEVELS.map((l) => <button key={l} type="button" className="cal-chip pick" aria-pressed={e.level === l} aria-label={capital(levelSaid(l))} onClick={() => { tap(); update({ level: l }) }}><Flag size={14} weight="fill" aria-hidden />{l}</button>)}
+      </div>
+      <p className="help task-level-help">1 matters most. The calendar goes by it between two that are due at the same time.</p>
       <div className="list task-switches">
         <div className="row"><span className="row-main"><span className="row-title">Up next</span><span className="row-sub wrap">Planned ahead of everything that is due</span></span><Toggle on={!!e.rush} onChange={(rush) => update({ rush })} label="Up next, ahead of every due" /></div>
         <div className="row"><span className="row-main"><span className="row-title">On the calendar</span><span className="row-sub wrap">Off, the plan gives it no time</span></span><Toggle on={!e.offCalendar} onChange={(on) => update({ offCalendar: !on })} label="On the calendar" /></div>
@@ -501,17 +517,22 @@ function Days({ e, now, tz, update }: { e: Entry; now: number; tz: string; updat
 /** Where it stands among everything there is to do, and in the list it was opened from, and its way up and down. */
 function Place({ s, e, seen }: { s: State; e: Entry; seen: Seen | null }) {
   const flow = openFlow(s)
-  const p = placeOf(flow, e.id, seen)
-  if (!p || p.of < 2) return null
+  // On its ledger's page it goes by the headings there: past the last under one, it stands first under the next.
+  const paged = onItsPage(s, e, seen)
+  const p = placeOf(flow, e.id, paged ? seenUnder(s, e) : seen)
+  if (!p || (p.of < 2 && !paged)) return null
   const to = (toIndex: number) => { tap(); act({ type: 'entry/move', id: e.id, toIndex }) }
+  const past = (toIndex: number | null): Action[] => (toIndex === null ? [] : [{ type: 'entry/move', id: e.id, toIndex }])
+  const [up, down] = paged ? [stepOn(s, e, -1), stepOn(s, e, 1)] : [past(p.up), past(p.down)]
+  const go = (actions: Action[]) => { tap(); actAll(actions) }
   return (
     <>
       <h3 className="section-title">In the flow</h3>
       <p className="help task-place" aria-live="polite">{p.words}</p>
       <div className="task-acts even is-place">
         <button type="button" className="btn" disabled={p.index === 0} onClick={() => to(0)}><ArrowLineUp size={18} />First</button>
-        <button type="button" className="btn" disabled={p.up === null} onClick={() => to(p.up!)}><ArrowUp size={18} />Earlier</button>
-        <button type="button" className="btn" disabled={p.down === null} onClick={() => to(p.down!)}><ArrowDown size={18} />Later</button>
+        <button type="button" className="btn" disabled={!up.length} onClick={() => go(up)}><ArrowUp size={18} />Earlier</button>
+        <button type="button" className="btn" disabled={!down.length} onClick={() => go(down)}><ArrowDown size={18} />Later</button>
         <button type="button" className="btn" disabled={p.index === p.of - 1} onClick={() => to(p.of - 1)}><ArrowLineDown size={18} />Last</button>
       </div>
     </>

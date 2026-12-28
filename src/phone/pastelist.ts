@@ -16,9 +16,9 @@ export interface Offer extends Pasted {
 
 /**
  * What a pasted text can become, null when it is no list. In a ledger's own box, `into` is that ledger, for what names none
- * itself, and `typed` what stood in the box, the name of the one task.
+ * itself, `under` the section of it the box is about, and `typed` what stood in the box, the name of the one task.
  */
-export function offerOf(s: MayorlyState, text: string, now: Epoch, newId: () => Id, { into = null, typed = '' }: { into?: Id | null; typed?: string } = {}): Offer | null {
+export function offerOf(s: MayorlyState, text: string, now: Epoch, newId: () => Id, { into = null, under, typed = '' }: { into?: Id | null; under?: Id; typed?: string } = {}): Offer | null {
   const p = isList(text) ? pasted(s, text, typed, now, newId) : null
   if (!p) return null
   const seen = new Set([...openFlow(s).map((e) => e.title), ...s.leisure.filter((x) => x.archivedAt === null).map((x) => x.title)].map(foldSearch))
@@ -31,7 +31,7 @@ export function offerOf(s: MayorlyState, text: string, now: Epoch, newId: () => 
     names.forEach((x) => there.add(x))
     return true
   }
-  const placed = (a: PlanAction): PlanAction => (a.type === 'entry/import' ? { ...a, items: a.items.map((x) => ({ ...x, ledgerId: x.ledgerId ?? into })) } : a)
+  const placed = (a: PlanAction): PlanAction => (a.type === 'entry/import' ? { ...a, items: a.items.map((x) => (x.ledgerId === null ? { ...x, ledgerId: into, ...(under ? { sectionId: under } : {}) } : x)) } : a)
   let n = 0
   const many = p.many.flatMap((a): PlanAction[] => {
     if (a.type === 'leisure/add') return fresh(a.title) ? [(n++, a)] : []
@@ -49,21 +49,25 @@ export const oneLine = (text: string): string => text.trim().replace(/\s*\n\s*/g
 
 /**
  * A line typed into a ledger's own box (null: the tray's), read as one in Capture is, its day, how often and how long, and in
- * that ledger whatever word it begins with. One for the couch or the chores says so itself.
+ * that ledger whatever word it begins with; under one of its sections where the box is about that. One for the couch or the
+ * chores says so itself.
  */
-export function lineInto(s: MayorlyState, text: string, ledgerId: Id | null, asIs: string[] = []): Action {
+export function lineInto(s: MayorlyState, text: string, ledgerId: Id | null, asIs: string[] = [], sectionId?: Id): Action {
   const own = prefixClerk.file(text, [])
   const as = asIs.length ? { asIs } : {}
   if ((own.leisure || own.chore) && !asIs.length) return { type: 'entry/capture', text }
   const ledger = s.ledgers.find((l) => l.id === ledgerId)
-  const word = [ledger?.code, ledger?.name, ledger ? undefined : 'tray'].find((w) => {
-    const f = w ? prefixClerk.file(`${w}: x`, s.ledgers) : null
-    return f?.title === 'x' && f.ledgerId === ledgerId
+  const section = ledger?.sections?.find((x) => x.id === sectionId)
+  // Of a section with a colon in its name what stands before that has to do.
+  const names = [ledger?.code, ledger?.name, ledger ? undefined : 'tray'].flatMap((w) => (!w ? [] : section ? [section.name, section.name.split(/[:：]/)[0]].map((x) => `${w}/${x}`) : [w]))
+  const word = names.find((w) => {
+    const f = prefixClerk.file(`${w}: x`, s.ledgers)
+    return f.title === 'x' && f.ledgerId === ledgerId && f.sectionId === section?.id
   })
   if (word) return { type: 'entry/capture', text: `${word}: ${text}`, ...as }
   // A name no line can begin with: as it was typed.
   const { rest, minutes } = parseEstimate(text)
-  return { type: 'entry/add', title: rest.replace(/\s+/g, ' ').trim() || text, ledgerId, estimateMin: minutes }
+  return { type: 'entry/add', title: rest.replace(/\s+/g, ' ').trim() || text, ledgerId, estimateMin: minutes, ...(section ? { sectionId: section.id } : {}) }
 }
 
 const count = (n: number) => (n === 1 ? '1 task' : `${n} tasks`)

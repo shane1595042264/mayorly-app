@@ -127,7 +127,7 @@ export function MoveIn({ onClose }: { onClose: () => void }) {
 }
 
 /** The columns worth choosing by hand, as they are called here. */
-const COLUMNS: [Field, string][] = [['title', 'Title'], ['notes', 'Notes'], ['group', 'Project'], ['due', 'Due'], ['notBefore', 'Not before'], ['estimate', 'Estimate'], ['priority', 'Priority'], ['tags', 'Tags'], ['status', 'Done'], ['checklist', 'Checklist']]
+const COLUMNS: [Field, string][] = [['title', 'Title'], ['notes', 'Notes'], ['group', 'Project'], ['section', 'Section'], ['due', 'Due'], ['notBefore', 'Not before'], ['estimate', 'Estimate'], ['priority', 'Priority'], ['tags', 'Tags'], ['status', 'Done'], ['checklist', 'Checklist']]
 /** The most lines of what could not be read that are shown. */
 const MOST = 100
 const many = (n: number) => n.toLocaleString('en-US')
@@ -164,7 +164,7 @@ function Preview({ files, onImport, onOwn, onClose }: { files: ImportFile[]; onI
   return (
     <Sheet title="Import" onClose={onClose} done="Cancel">
       <p className="setup-what">{own ? 'Mayorly, its own data' : got.rows.length ? whatItWas(got) : got.problem ?? 'No tasks were found.'}</p>
-      <p className="help setup-lead">{from}{!own && got.rows.length > 0 && `: ${coming === got.rows.length ? 'all to bring in' : `${many(coming)} to bring in, ${many(plan.out.done + plan.out.here + plan.out.before + plan.out.twice + plan.out.skip)} left out`}`}.</p>
+      <p className="help setup-lead">{from}{!own && got.rows.length > 0 && `: ${coming === got.rows.length ? 'all to bring in' : `${many(coming)} to bring in, ${many(plan.out.done + plan.out.here + plan.out.before + plan.out.twice + plan.out.skip)} left out`}`}{plan.sections > 0 && `, under ${counted(plan.sections, 'new section')}`}.</p>
 
       {own ? (
         <>

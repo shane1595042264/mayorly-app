@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { flushSync } from 'react-dom'
 import { AnimatePresence } from 'motion/react'
 import { clack, lift, tap, waiting } from '../feel'
-import { overAt, pace, restsAt, wayOf, type Stood } from '../hold'
+import { movedTo, overAt, pace, restsAt, wayOf, type Stood } from '../hold'
 import { reduced } from './parts'
 
 /** Held this long without going anywhere, a row is lifted; a scroll, a swipe or a tap is over or under way before. */
@@ -17,14 +17,16 @@ const SETTLE_MS = 180
  * once, as it lands. The rows are moved by hand meanwhile, never by React: a list of a hundred is drawn no more than it was.
  *
  * It is for a finger alone. What it does is on each task's sheet too (First, Earlier, Later, Last), for whoever has none.
+ * `fixed`: a row that is passed like any other and is never lifted itself, a heading. `onMove` has the rows as they stand
+ * then, for a list where the place says more than which one it was put down over.
  */
-export function HoldList({ ids, onMove, row }: { ids: string[]; onMove: (id: string, over: string) => void; row: (id: string, i: number, still: boolean) => ReactNode }) {
+export function HoldList({ ids, fixed, className = '', onMove, row }: { ids: string[]; fixed?: (id: string) => boolean; className?: string; onMove: (id: string, over: string, rows: string[]) => void; row: (id: string, i: number, still: boolean) => ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   const [held, setHeld] = useState<string | null>(null)
   const stop = useRef<(() => void) | null>(null)
   const dropped = useRef(-Infinity)
-  const live = useRef({ ids, onMove })
-  live.current = { ids, onMove }
+  const live = useRef({ ids, fixed, onMove })
+  live.current = { ids, fixed, onMove }
 
   // The page must not scroll under a row that is carried, and only a listener that says it is not passive may say so.
   const carrying = useRef(false)
@@ -44,7 +46,7 @@ export function HoldList({ ids, onMove, row }: { ids: string[]; onMove: (id: str
   const down = useCallback((e: ReactPointerEvent) => {
     const from = (e.target as HTMLElement).closest<HTMLElement>('[data-hold]')
     if (!from || stop.current || !e.isPrimary || e.button !== 0 || (e.target as HTMLElement).closest('.swipe-acts')) return
-    if (live.current.ids.length < 2) return
+    if (live.current.ids.length < 2 || live.current.fixed?.(from.dataset.hold!)) return
     const { clientX: x0, clientY: y0 } = e
     const waits = window.setTimeout(() => begin(), HOLD_MS)
     let end = () => {}
@@ -141,10 +143,10 @@ export function HoldList({ ids, onMove, row }: { ids: string[]; onMove: (id: str
           setHeld(null)
         }
         settle.onfinish = () => {
-          const over = live.current.ids[to]
+          const { ids, onMove } = live.current
           // The new order and the rows' own places in one frame, or they would be seen going back first. What a sync has
           // changed meanwhile has stopped this already.
-          if (to !== at) flushSync(() => live.current.onMove(id, over))
+          if (to !== at) flushSync(() => onMove(id, ids[to], movedTo(ids, at, to)))
           stop.current?.()
         }
       }
@@ -157,7 +159,7 @@ export function HoldList({ ids, onMove, row }: { ids: string[]; onMove: (id: str
   return (
     <div
       ref={box}
-      className="list hold-list"
+      className={`list hold-list ${className}`}
       onPointerDown={down}
       onContextMenu={(e) => { if (stop.current) e.preventDefault() }}
       onClickCapture={(e) => {
@@ -168,7 +170,7 @@ export function HoldList({ ids, onMove, row }: { ids: string[]; onMove: (id: str
       }}
     >
       <AnimatePresence initial={false}>
-        {ids.map((id, i) => <div key={id} className="hold-row" data-hold={id}>{row(id, i, held === id)}</div>)}
+        {ids.map((id, i) => <div key={id} className={`hold-row ${fixed?.(id) ? 'is-fixed' : ''}`} data-hold={id}>{row(id, i, held === id)}</div>)}
       </AnimatePresence>
     </div>
   )

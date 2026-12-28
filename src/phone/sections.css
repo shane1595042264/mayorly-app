@@ -1,0 +1,54 @@
+/*
+  A ledger's sections (ui/Sections.tsx), how much a task matters (its flag, ui/parts.tsx), and the box that adds under a heading.
+*/
+
+/* ------------------------------------------------------------------ the headings of a ledger's page */
+
+/* Each part of the page is a card of its own, as the lists are, and a heading stands on the ground between two. */
+.list.is-parted { border-radius: 0; }
+.is-parted > .hold-row { border-radius: 0; overflow: hidden; }
+.is-parted > .hold-row:not(.is-fixed):first-child,
+.is-parted > .is-fixed + .hold-row:not(.is-fixed) { border-top-left-radius: var(--r-row); border-top-right-radius: var(--r-row); }
+.is-parted > .hold-row:not(.is-fixed):last-child,
+.is-parted > .hold-row:not(.is-fixed):has(+ .is-fixed),
+.is-parted > .hold-row:not(.is-fixed):has(+ .is-lifted + .is-fixed) { border-bottom-left-radius: var(--r-row); border-bottom-right-radius: var(--r-row); }
+.is-parted > .hold-row.is-lifted { border-radius: var(--r-row); }
+.hold-row.is-fixed { background: var(--ground); }
+.hold-row.is-fixed > .sec-head { padding-top: 14px; }
+.hold-row.is-fixed:first-child > .sec-head { padding-top: 0; }
+
+.sec-head { display: flex; align-items: center; min-width: 0; }
+.sec-head > h2 { flex: 1; min-width: 0; }
+.sec-name { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 46px; padding: 4px 4px 4px 4px; text-align: left; font-size: calc(16 * var(--px)); font-weight: 600; line-height: 1.25; color: var(--text); }
+.sec-name > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.sec-name > svg { flex: none; color: var(--meta); }
+.sec-count { margin-left: auto; padding-left: 10px; font-size: calc(14 * var(--px)); font-weight: 500; color: var(--meta); }
+.sec-name:active { color: var(--muted); }
+/* Nothing stands under it: it stays, and is quiet about it. */
+.sec-head.is-empty .sec-name { color: var(--meta); font-weight: 500; }
+.sec-more { flex: none; width: 44px; height: 44px; margin-right: -6px; background: none; color: var(--muted); }
+
+.sec-name-box { scroll-margin-bottom: 24px; }
+/* The line that makes another, as quiet as a line can be until it is typed in. */
+.row.add-line.sec-new { margin-top: 10px; padding: 0 16px 0 4px; min-height: 48px; border-radius: var(--r-row); background: none; gap: 10px; }
+.row.add-line.sec-new:focus-within { padding-left: 16px; background: var(--surface); }
+.sec-new input { height: 48px; }
+.row.add-line.sec-rename { margin-top: 2px; border-radius: var(--r-row); }
+.sec-place { padding: 0 4px 12px; }
+.menu.sec-moves { margin-top: 12px; }
+.sec-moves svg { flex: none; }
+
+/* ------------------------------------------------------------------ how much it matters */
+
+/* The number says which; the first is the brightest of the three. */
+.mark.is-level { font-weight: 600; }
+.mark.is-level.is-p1 { color: var(--text); }
+.mark.is-level.is-p2 { color: var(--muted); }
+.mark.is-level.is-p3 { color: var(--meta); font-weight: 500; }
+.mark-levels .is-p2 { color: var(--muted); }
+.mark-levels .is-p3 { color: var(--meta); }
+.mark-levels > button > span:not(.sr-only) { flex: 1; text-align: left; }
+/* In front of a line of plain words, it keeps its distance from them. */
+.row-sub:not(.marks) > .mark.is-level { margin-right: 9px; vertical-align: bottom; }
+.task-sheet .task-level-help { padding-top: 0; }
+.task-pair > .is-wide { grid-column: 1 / -1; }

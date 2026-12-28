@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { againId, choresOf, dueText, onDeskId, openFlow, startAction, type Action } from '@core/index'
+import { againId, choresOf, dueText, onDeskId, openFlow, placeInShelf, startAction, type Action } from '@core/index'
 import { filedText, movedBack } from '../shared/chores'
 import { announce } from './feel'
 import type { Seen } from './flowlist'
@@ -151,8 +151,7 @@ export function restoreTask(id: string) {
   act({ type: 'entry/restore', id })
   const is = current().entries.find((x) => x.id === id)
   if (!is) return
-  const where = current().ledgers.find((l) => l.id === is.ledgerId)?.name
-  showToast(`${e.title} is back ${is.doneAt !== null ? 'among the cleared' : where ? `in ${where}` : 'in the tray'}`, {
+  showToast(`${e.title} is back ${is.doneAt !== null ? 'among the cleared' : `in ${placeInShelf(current(), is, 'the tray')}`}`, {
     name: e.title,
     undo: () => act({ type: 'entry/delete', id }),
     still: () => current().entries.some((x) => x.id === id),

@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { flushSync } from 'react-dom'
 import { AnimatePresence, motion, type HTMLMotionProps, type Variants } from 'motion/react'
 import { rowIn, soft, spring } from './motion'
-import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowLeft, CaretRight, ChartBar, ClockCounterClockwise, ListNumbers, PencilSimple, Plus, Trash, UsersThree } from '@phosphor-icons/react'
+import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowLeft, CaretRight, ChartBar, ClockCounterClockwise, ListNumbers, PencilSimple, Plus, Trash, UsersThree, X } from '@phosphor-icons/react'
 import {
-  dayStats, deriveCode, LEDGER_CAP, LEDGER_THEMES, openFlow, span, todayFrom,
-  type Ledger, type LedgerTheme,
+  bySection, dayStats, deriveCode, droppedOn, LEDGER_CAP, LEDGER_THEMES, openFlow, sectionsOf, span, todayFrom,
+  type Entry, type Ledger, type LedgerTheme, type Section,
 } from '@core/index'
 import { Glyph, GLYPH_NAMES, glyphKey, localGlyph } from '../../renderer/src/lib/glyphs'
 import { useLineRead } from '../../renderer/src/lib/lineRead'
@@ -23,6 +24,7 @@ import { hoursTyped } from '../record'
 import { useMarks } from '../marks'
 import { captured, tap } from '../feel'
 import { leftScreen } from '../juice'
+import { foldSection, headOf, restsUnder, rowsOf, useFolded } from '../sections'
 import { Aim, AimField } from './Aim'
 import { Chores } from './Chores'
 import { Flow } from './Flow'
@@ -31,8 +33,9 @@ import { MarkRow, SelectButton } from './MarkBar'
 import { Past } from './Past'
 import { PastedList } from './Pasted'
 import { Record } from './Record'
-import { LedgerDot, Sheet, Toggle, TrayArt, useArm, useOpen } from './parts'
+import { LedgerDot, reduced, Sheet, Toggle, TrayArt, useArm, useOpen } from './parts'
 import { faceOf } from './Recent'
+import { NewSection, SectionHead, SectionSheet } from './Sections'
 import { ByGuest, canShare, SharedMark, ShareSheet } from './ShareLedger'
 import { RowCrop, TaskRow } from './Task'
 import { agoLabel, recentlyAdded } from '../recent'
@@ -231,14 +234,14 @@ function RecentlyAdded({ now, onShow }: { now: number; onShow?: ShowPlace }) {
       <div className="list">
         <AnimatePresence initial={false} mode="popLayout">
           {items.map((r, i) => {
-            const { icon, sub, go } = faceOf(s, r, { chores: () => showShelfSide('chores'), event: onShow && ((start) => onShow('calendar', start)) })
+            const { icon, flag, sub, go } = faceOf(s, r, { chores: () => showShelfSide('chores'), event: onShow && ((start) => onShow('calendar', start)) })
             const body = (
               <>
                 <span className="glyph">{icon}</span>
                 <span className="row-main">
                   <span className="row-title">{titleShown(r.title)}</span>
                   {/* An event says when it is; the rest say when they came in. */}
-                  <span className="row-sub">{r.kind === 'event' ? sub : `${sub}, ${agoLabel(r.at, now)}`}</span>
+                  <span className="row-sub">{flag}{r.kind === 'event' ? sub : `${sub}, ${agoLabel(r.at, now)}`}</span>
                 </span>
                 {go && <CaretRight size={16} className="row-end" />}
               </>
@@ -330,21 +333,62 @@ function LedgerView({ ledger, back, edit, share, onSearch }: { ledger: Ledger | 
   const [title, setTitle] = useState('')
   const id = ledger?.id ?? null
   const entries = openFlow(s).filter((e) => e.ledgerId === id)
+  // The page as rows: the tasks, and among them the headings of a ledger that has sections. What is folded away is no row.
+  const sections = sectionsOf(s, id)
+  const folded = useFolded()
+  const groups = bySection(s, id, entries)
+  const rows = rowsOf(groups, folded)
+  const [more, showMore, closeMore] = useOpen<string>()
+  // The section the box adds to, from "Add a task here" until its chip is pressed or the box is left empty.
+  const [into, setInto] = useState<string | null>(null)
+  const under = sections.find((x) => x.id === into) ?? null
+  const box = useRef<HTMLInputElement>(null)
+  const addTo = (x: Section) => {
+    tap()
+    // The page can be reached again, and the cursor is in the box, while this is still the tap: iOS brings the keyboard for no other focus.
+    flushSync(() => { closeMore(); setInto(x.id) })
+    foldSection(x.id, false)
+    box.current?.focus({ preventScroll: true })
+    box.current?.closest('.screen')?.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' })
+  }
   const day = todayFrom(s, now)
   const cleared = s.entries.filter((e) => e.ledgerId === id && e.doneAt !== null && e.doneAt >= day).sort((a, b) => b.doneAt! - a.doneAt!)
   // Its day, how long and how often are read as in Capture, and stand under the box the same way.
   const read = useLineRead({ ...s, ledgers: NO_LEDGERS }, title, `ledger-${id ?? 'tray'}`)
   // A list pasted here, where there is room for one line: what to make of it is asked under the box.
   const [list, setList] = useState<string | null>(null)
-  const offers = (text: string) => offerOf(s, text, Date.now(), () => crypto.randomUUID(), { into: id, typed: title })
+  const offers = (text: string) => offerOf(s, text, Date.now(), () => crypto.randomUUID(), { into: id, under: under?.id, typed: title })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const offer = useMemo(() => (list === null ? null : offers(list)), [list, title, s.entries, s.leisure, s.chores, s.ledgers])
+  const offer = useMemo(() => (list === null ? null : offers(list)), [list, title, under, s.entries, s.leisure, s.chores, s.ledgers])
   const add = (line = title.trim(), asIs = read.asIs) => {
     if (!line) return
-    act(lineInto(s, line, id, asIs))
+    act(lineInto(s, line, id, asIs, under?.id))
     captured()
     setTitle('')
     read.clear()
+  }
+  const byId = new Map(entries.map((e) => [e.id, e]))
+  const heading = (x: string) => {
+    const g = headOf(x) === null ? undefined : groups.find((g) => g.section?.id === headOf(x))
+    if (!g) return null
+    const head = <SectionHead key={x} section={g.section!} count={g.tasks.length} folded={folded.has(g.section!.id)} onMore={marks ? undefined : () => showMore(g.section!.id)} />
+    return marks ? <div key={x} className="hold-row is-fixed">{head}</div> : head
+  }
+  const ends = (e: Entry) => <><ByGuest e={e} /><RowCrop e={e} now={now} /></>
+  const task = (x: string, i: number, still: boolean) => {
+    const e = byId.get(x)!
+    return <TaskRow e={e} i={i} now={now} still={still} onTap={() => { tap(); openTask(e.id, { said: ledger ? `in ${ledger.name}` : 'in the tray', holds: (o) => o.ledgerId === id, ledgerId: id }) }}>{ends(e)}</TaskRow>
+  }
+  const marked = (x: string) => {
+    const e = byId.get(x)!
+    const row = <MarkRow key={x} e={e} on={marks!.has(x)} now={now}>{ends(e)}</MarkRow>
+    return sections.length ? <div key={x} className="hold-row">{row}</div> : row
+  }
+  // Put down among the rows of its page: with sections, the heading over it says which it is in now.
+  const carried = (moved: string, over: string, now: string[]) => {
+    if (sections.length) return actAll(droppedOn(current(), [moved], { ledgerId: id, ...restsUnder(now, moved, folded) }))
+    const toIndex = placeAt(current(), over)
+    if (toIndex !== null) act({ type: 'entry/move', id: moved, toIndex })
   }
   return (
     <>
@@ -359,28 +403,32 @@ function LedgerView({ ledger, back, edit, share, onSearch }: { ledger: Ledger | 
         <h1 className="title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {ledger ? <><LedgerDot ledger={ledger} />{ledger.name}<SharedMark ledgerId={ledger.id} size={20} /></> : 'Tray'}
         </h1>
-        <SelectButton ids={entries.map((e) => e.id)} />
+        <SelectButton ids={rows.filter((x) => headOf(x) === null)} />
       </div>
       {ledger?.criterion && <p className="help" style={{ marginTop: -8, marginBottom: 12 }}>{ledger.criterion}</p>}
       {ledger && <Aim s={s} ledger={ledger} now={now} />}
       <input
-        className="field" value={title} onChange={(e) => { read.changed(e.target.value, e.target.selectionStart ?? e.target.value.length); setTitle(e.target.value) }}
+        ref={box} className="field" value={title} onBlur={() => { if (!title.trim() && !offer) setInto(null) }} onChange={(e) => { read.changed(e.target.value, e.target.selectionStart ?? e.target.value.length); setTitle(e.target.value) }}
         onKeyDown={(e) => { if (!e.nativeEvent.isComposing && !read.key(e) && isEnter(e)) add() }}
         onPaste={(e) => { const words = e.clipboardData.getData('text'); if (offers(words)) { e.preventDefault(); setList(words) } }}
-        placeholder={ledger ? `Add to ${ledger.name}; ~30m sets an estimate` : 'Add to the tray; ~30m sets an estimate'} aria-label="New entry" enterKeyHint="done"
+        placeholder={ledger ? `Add to ${under?.name ?? ledger.name}; ~30m sets an estimate` : 'Add to the tray; ~30m sets an estimate'} aria-label={under ? `New entry in ${under.name}` : 'New entry'} enterKeyHint="done"
       />
+      {under && (
+        <div className="cal-chips">
+          <button type="button" className="cal-chip pick" aria-pressed onMouseDown={(e) => e.preventDefault()} onClick={() => { tap(); setInto(null) }} aria-label={`Under ${under.name}. Add to ${ledger!.name} alone`}><span>{under.name}</span><X size={13} weight="bold" /></button>
+        </div>
+      )}
       {!offer && <PartChips line={read} size={16} onPress={tap} />}
       <AnimatePresence initial={false}>
         {offer && <PastedList key="pasted" offer={offer} asItIs={() => add(oneLine(`${title} ${list}`), [])} onDone={() => { setList(null); setTitle(''); read.clear() }} onCancel={() => setList(null)} />}
       </AnimatePresence>
       <div className="ledger-open">
-        {marks ? <div className="list">{entries.map((e) => <MarkRow key={e.id} e={e} on={marks.has(e.id)} now={now}><ByGuest e={e} /><RowCrop e={e} now={now} /></MarkRow>)}</div> : <HoldList
-          ids={entries.map((e) => e.id)}
-          onMove={(id, over) => { const toIndex = placeAt(current(), over); if (toIndex !== null) act({ type: 'entry/move', id, toIndex }) }}
-          row={(id, i, still) => <TaskRow e={entries[i]} i={i} now={now} still={still} onTap={() => { tap(); openTask(id, { said: ledger ? `in ${ledger.name}` : 'in the tray', holds: (e) => e.ledgerId === (ledger?.id ?? null) }) }}><ByGuest e={entries[i]} /><RowCrop e={entries[i]} now={now} /></TaskRow>}
-        />}
-        {entries.length === 0 && <p className="empty">Nothing open here.</p>}
+        {marks
+          ? <div className={`list ${sections.length ? 'hold-list is-parted' : ''}`}>{rows.map((x) => heading(x) ?? marked(x))}</div>
+          : <HoldList ids={rows} fixed={(x) => headOf(x) !== null} className={sections.length ? 'is-parted' : ''} onMove={carried} row={(x, i, still) => heading(x) ?? task(x, i, still)} />}
+        {rows.length === 0 && <p className="empty">Nothing open here.</p>}
       </div>
+      {ledger && !marks && <NewSection ledger={ledger} />}
       {cleared.length > 0 && (
         <>
           <h2 className="section-title">Cleared today</h2>
@@ -394,6 +442,7 @@ function LedgerView({ ledger, back, edit, share, onSearch }: { ledger: Ledger | 
           </div>
         </>
       )}
+      <AnimatePresence>{more && ledger && <SectionSheet key={`section-${more.n}`} ledger={ledger} id={more.it} onAdd={addTo} onClose={closeMore} />}</AnimatePresence>
     </>
   )
 }

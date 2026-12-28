@@ -80,6 +80,17 @@ describe("a line typed in a ledger's own box", () => {
     act(lineInto(current(), 'couch: the long film', null))
     expect(current().leisure.some((x) => x.title === 'the long film')).toBe(true)
   })
+  it('under one of its sections is there with all that was read in it, whatever that is called', () => {
+    for (const name of ['Pots', 'Beds: spring']) act({ type: 'section/add', ledgerId: ledger('Garden'), name })
+    const [pots, beds] = current().ledgers.find((l) => l.name === 'Garden')!.sections!
+    act(lineInto(current(), 'water the ferns p1 on friday', ledger('Garden'), [], pots.id))
+    expect(open().at(-1)).toMatchObject({ title: 'water the ferns', level: 1, sectionId: pots.id, ledgerId: ledger('Garden') })
+    expect(open().at(-1)!.due).toBeTruthy()
+    act(lineInto(current(), 'dig them over ~30', ledger('Garden'), [], beds.id))
+    expect(open().at(-1)).toMatchObject({ title: 'dig them over', estimateMin: 30, sectionId: beds.id })
+    addOffer(offer('- gloves\n- home: sweep the path', { into: ledger('Garden'), under: pots.id }), 'many')
+    expect(open().slice(-2).map((e) => [e.title, e.sectionId ?? null])).toEqual([['gloves', pots.id], ['sweep the path', null]])
+  })
   it('is in a ledger no line can name as well', () => {
     act({ type: 'ledger/create', name: 'Étude at the piano', criterion: '', glyph: 'book' })
     const l = current().ledgers.at(-1)!

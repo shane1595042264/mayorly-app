@@ -1,6 +1,6 @@
 export { agoLabel } from '../shared/ago'
 import { linkOf } from '@core/calevents'
-import { choresOf, type MayorlyState } from '@core/index'
+import { choresOf, type Level, type MayorlyState } from '@core/index'
 import { oftenText } from '../shared/chores'
 
 // What was added lately, newest first, and where each thing is now: a line the clerk sorted out of
@@ -11,7 +11,7 @@ export const RECENT_DAYS = 7
 const DAY = 86_400_000
 
 export type Recent =
-  | { kind: 'entry'; id: string; title: string; at: number; ledgerId: string | null; done: boolean; guess: boolean }
+  | { kind: 'entry'; id: string; title: string; at: number; ledgerId: string | null; sectionId: string | null; level: Level | null; done: boolean; guess: boolean }
   | { kind: 'couch'; id: string; title: string; at: number }
   | { kind: 'chore'; id: string; title: string; at: number; often: string }
   | { kind: 'event'; id: string; title: string; at: number; start: number }
@@ -31,7 +31,7 @@ function listed(s: MayorlyState, is: (x: { id: string; createdAt: number }) => b
     if (!is(e)) continue
     // A best guess is still the clerk's while the entry sits where it put it.
     const guess = e.clerkFiled?.confidence === 'unsure' && e.clerkFiled.ledgerId === e.ledgerId && e.ledgerId !== null
-    out.push({ kind: 'entry', id: e.id, title: e.title, at: e.createdAt, ledgerId: e.ledgerId, done: e.doneAt !== null, guess })
+    out.push({ kind: 'entry', id: e.id, title: e.title, at: e.createdAt, ledgerId: e.ledgerId, sectionId: e.sectionId ?? null, level: e.level ?? null, done: e.doneAt !== null, guess })
   }
   for (const x of s.leisure) if (x.archivedAt === null && is(x)) out.push({ kind: 'couch', id: x.id, title: x.title, at: x.createdAt })
   for (const c of choresOf(s)) if (is(c)) out.push({ kind: 'chore', id: c.id, title: c.title, at: c.createdAt, often: c.repeat ? oftenText(c) : '' })

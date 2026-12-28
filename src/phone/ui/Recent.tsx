@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Broom, CalendarBlank, CaretRight, CircleNotch } from '@phosphor-icons/react'
-import { dueText, type MayorlyState } from '@core/index'
+import { dueText, placeInShelf, type MayorlyState } from '@core/index'
 import { Glyph } from '../../renderer/src/lib/glyphs'
 import { dayTimeLabel } from '../calendar'
 import { tap } from '../feel'
@@ -9,18 +9,19 @@ import { recentOf, type Recent } from '../recent'
 import { useMayorly } from '../store'
 import { openTask } from '../taskacts'
 import { spring } from './motion'
-import { CouchArt, LedgerDot, TrayArt } from './parts'
+import { CouchArt, LedgerDot, LevelFlag, TrayArt } from './parts'
 import { titleShown } from '../../shared/links'
 
 // Something that was just added, drawn as what it is now: the ledger the clerk gave it, the tray while it waits.
 
-/** Its picture, where it is, and what a tap on it opens: a task its sheet, the rest what the place it shows in can do. */
-export function faceOf(s: MayorlyState, r: Recent, to: { event?: (start: number) => void; chores?: () => void } = {}): { icon: ReactNode; sub: string; go: (() => void) | null } {
+/** Its picture, where it is, how much it matters, and what a tap on it opens: a task its sheet, the rest what the place it shows in can do. */
+export function faceOf(s: MayorlyState, r: Recent, to: { event?: (start: number) => void; chores?: () => void } = {}): { icon: ReactNode; flag?: ReactNode; sub: string; go: (() => void) | null } {
   if (r.kind === 'entry') {
     const l = s.ledgers.find((x) => x.id === r.ledgerId)
     return {
       icon: l ? <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={l.glyph} size={18} /><LedgerDot ledger={l} /></span> : <TrayArt size={18} />,
-      sub: r.done ? `${l?.name ?? 'Tray'}, cleared` : l ? `${l.name}${r.guess ? ', the clerk\'s best guess' : ''}` : 'Tray, not filed yet',
+      flag: <LevelFlag level={r.level} />,
+      sub: r.done ? `${placeInShelf(s, r)}, cleared` : l ? `${placeInShelf(s, r)}${r.guess ? ', the clerk\'s best guess' : ''}` : 'Tray, not filed yet',
       go: () => { tap(); openTask(r.id) },
     }
   }
@@ -49,7 +50,7 @@ export function JustAdded({ lines }: { lines: Added[] }) {
             const face = (
               <>
                 <span className="glyph">{f ? f.icon : <CircleNotch size={18} className="turns" />}</span>
-                <span className="row-main"><span className="row-title">{x.r ? titleShown(x.r.title) : x.text}</span><span className="row-sub">{f ? `${f.sub}${due ? `, due ${dueText(due, Date.now(), s.settings.calendar.tz).text}` : ''}` : 'The clerk is reading it'}</span></span>
+                <span className="row-main"><span className="row-title">{x.r ? titleShown(x.r.title) : x.text}</span><span className="row-sub">{f?.flag}{f ? `${f.sub}${due ? `, due ${dueText(due, Date.now(), s.settings.calendar.tz).text}` : ''}` : 'The clerk is reading it'}</span></span>
                 {f?.go && <CaretRight size={16} className="row-end" />}
               </>
             )
