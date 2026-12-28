@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { PencilSimple, Play, Plus, Trash } from '@phosphor-icons/react'
-import { RECIPE_CAP, type MayorlyState, type Recipe, type RecipeWhen } from '@core/index'
+import { RECIPE_CAP, type MayorlyState, type Recipe } from '@core/index'
 import { keyTaken } from '../../../shared/commands'
 import { normaliseKey } from '../../../shared/instruct'
-import { recipeAgain, recipeMakes, recipeSaid, recipeTyped, recipeWhen } from '../../../shared/recipes'
+import { recipeBoxes, recipePatch, recipeSeen, settledBoxes, type RecipeBoxes, type RecipeLike } from '../../../shared/recipeform'
+import { recipeSaid } from '../../../shared/recipes'
 import { dayKey } from '../../../shared/windows'
 import { HERE, useKeyCapture } from '../lib/keyCapture'
 import { hotkeyLabel } from '../lib/keys'
@@ -53,42 +54,16 @@ export function RecipesRow({ s }: { s: MayorlyState }) {
   )
 }
 
-const two = (n: number) => String(n).padStart(2, '0')
-
 /** One recipe in its boxes. Nothing is kept before it is saved. `like`: a new one that begins as a task is. */
-export function RecipeForm({ s, recipe: was, like, done }: { s: MayorlyState; recipe?: Recipe; like?: Pick<Recipe, 'line' | 'estimateMin' | 'notes' | 'steps'>; done: (kept?: boolean) => void }) {
-  const of = was ?? like
+export function RecipeForm({ s, recipe: was, like, done }: { s: MayorlyState; recipe?: Recipe; like?: RecipeLike; done: (kept?: boolean) => void }) {
   const [id] = useState(() => was?.id ?? crypto.randomUUID())
-  const [line, setLine] = useState(of?.line ?? '')
-  const [name, setName] = useState(was && was.name !== was.line ? was.name : '')
-  // One that is off makes nothing by itself and still can be asked for, which is a template: its days wait for the day it is on.
-  const [kind, setKind] = useState<'days' | 'key' | 'ask'>(was?.when.kind === 'key' ? 'key' : was ? (was.enabled ? 'days' : 'ask') : like ? 'ask' : 'days')
-  const timed = was && was.when.kind !== 'key' ? was.when : null
-  const [often, setOften] = useState(timed ? recipeTyped(timed) : 'weekdays')
-  const [time, setTime] = useState(() => ((m) => `${two(Math.floor(m / 60))}:${two(m % 60)}`)(timed?.at ?? 9 * 60))
-  const [holidays, setHolidays] = useState(timed?.kind === 'daily' ? timed.holidays : false)
-  const [key, setKey] = useState(was?.when.kind === 'key' ? was.when.key : '')
+  // What is in the boxes, and what it comes to, is worked out where the iPhone's form does it too (shared/recipeform.ts).
+  const [b, setB] = useState(() => recipeBoxes(was, like))
+  const set = (p: Partial<RecipeBoxes>) => setB((x) => ({ ...x, ...p }))
+  const { kind, key } = b
   const [odd, setOdd] = useState(false)
-  const [start, setStart] = useState(was?.when.kind === 'key' ? was.start : true)
-  const [estimate, setEstimate] = useState(of?.estimateMin ? String(of.estimateMin) : '')
-  const [notes, setNotes] = useState(of?.notes ?? '')
-  const [steps, setSteps] = useState(of?.steps?.join('\n') ?? '')
-
-  const now = Date.now()
-  const { tz } = s.settings.calendar
-  const min = /^(\d\d):(\d\d)/.exec(time)
-  const at = min ? Number(min[1]) * 60 + Number(min[2]) : null
-  const read = kind !== 'key' && at !== null ? recipeWhen(often, now, tz, at, holidays) : undefined
-  const when: RecipeWhen | null = kind === 'key' ? (key ? { kind: 'key', key } : null) : read ? recipeAgain(was?.when, read) : null
-  const list = steps.split('\n').map((x) => x.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean)
-  const next = when && {
-    id, when, line: line.trim(), name: name.trim(), estimateMin: Number(estimate) || null, start: kind === 'key' && start, notes: notes.trim(), steps: list,
-    enabled: kind === 'ask' ? false : was?.when.kind === 'key' && kind === 'key' ? was.enabled : true, createdAt: was?.createdAt ?? now,
-  }
-  const problem = !line.trim() ? '' : kind === 'key' ? (key ? '' : 'Press the key it is made with.')
-    : at === null ? 'Say at what time.' : !read ? 'Say how often as every friday, weekdays, every 2 weeks on mon, or monthly on the 1st.' : ''
-  const ask = `${hotkeyLabel(s.settings.hotkeys.palette) || 'Do anything'}, then "make ${(name.trim() || line.trim()).slice(0, 40)}": it is there`
-  const makes = next && (kind === 'ask' ? ask : recipeMakes(s, next, now))
+  const ask = `${hotkeyLabel(s.settings.hotkeys.palette) || 'Do anything'}, then "make ${(b.name.trim() || b.line.trim()).slice(0, 40)}": it is there`
+  const { read, next, problem, makes } = recipeSeen(s, b, { id, was, now: Date.now(), ask })
 
   const capture = useKeyCapture({
     value: key,
@@ -99,21 +74,17 @@ export function RecipeForm({ s, recipe: was, like, done }: { s: MayorlyState; re
     onCommit: (accel) => {
       // One letter or digit, as every recipe's key is.
       setOdd(!!accel && !normaliseKey(accel))
-      if (!accel || normaliseKey(accel)) setKey(accel)
+      if (!accel || normaliseKey(accel)) set({ key: accel })
     },
   })
   const save = () => {
     if (!next || !next.line) return
-    if (was) dispatch({ type: 'recipe/update', id, patch: { line: next.line, name: next.name, when: next.when, estimateMin: next.estimateMin, start: next.start, notes: next.notes, steps: next.steps, enabled: next.enabled } })
+    if (was) dispatch({ type: 'recipe/update', id, patch: recipePatch(next) })
     else dispatch({ type: 'recipe/add', recipe: next })
     done(true)
   }
   /** A time typed with how often goes into the box for it as the cursor leaves. */
-  const settle = () => {
-    if (!read) return
-    setTime(`${two(Math.floor(read.at / 60))}:${two(read.at % 60)}`)
-    setOften(recipeTyped(read))
-  }
+  const settle = () => { if (read) set(settledBoxes(read)) }
 
   return (
     <form
@@ -122,19 +93,19 @@ export function RecipeForm({ s, recipe: was, like, done }: { s: MayorlyState; re
       onKeyDown={(e) => { if (e.key === 'Escape' && !capture.listening) { e.stopPropagation(); done() } }}
     >
       <label className="field recipe-wide"><span className="field-label caps">What it adds</span>
-        <input autoFocus value={line} onChange={(e) => setLine(e.target.value)} placeholder={`${s.ledgers[0]?.code ?? 'HOM'}: Water the ferns {date}`} maxLength={160} spellCheck={false} />
+        <input autoFocus value={b.line} onChange={(e) => set({ line: e.target.value })} placeholder={`${s.ledgers[0]?.code ?? 'HOM'}: Water the ferns {date}`} maxLength={160} spellCheck={false} />
         <span className="field-help">As you would type it into Capture, a ledger's code in front if you like. {'{date}'} is the month and day.</span>
       </label>
       <div className="recipe-wide">
-        <Seg label="Made" value={kind} onChange={setKind} options={[{ id: 'days', label: 'On its days' }, { id: 'key', label: 'With a key' }, { id: 'ask', label: 'When I ask' }]} />
+        <Seg label="Made" value={kind} onChange={(k) => set({ kind: k })} options={[{ id: 'days', label: 'On its days' }, { id: 'key', label: 'With a key' }, { id: 'ask', label: 'When I ask' }]} />
       </div>
       {kind === 'days' ? (
         <>
           <label className="field"><span className="field-label caps">How often</span>
-            <input value={often} onChange={(e) => setOften(e.target.value)} onFocus={(e) => e.target.select()} onBlur={settle} placeholder="every friday" spellCheck={false} autoComplete="off" />
+            <input value={b.often} onChange={(e) => set({ often: e.target.value })} onFocus={(e) => e.target.select()} onBlur={settle} placeholder="every friday" spellCheck={false} autoComplete="off" />
           </label>
-          <label className="field"><span className="field-label caps">At</span><input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
-          {read?.kind === 'daily' && read.days !== 'everyday' && <div className="recipe-wide"><Check label="On US holidays too" value={holidays} onChange={setHolidays} /></div>}
+          <label className="field"><span className="field-label caps">At</span><input type="time" value={b.time} onChange={(e) => set({ time: e.target.value })} /></label>
+          {read?.kind === 'daily' && read.days !== 'everyday' && <div className="recipe-wide"><Check label="On US holidays too" value={b.holidays} onChange={(holidays) => set({ holidays })} /></div>}
         </>
       ) : kind === 'key' && (
         <>
@@ -142,13 +113,13 @@ export function RecipeForm({ s, recipe: was, like, done }: { s: MayorlyState; re
             <button type="button" {...capture.box} aria-label={`Its key: ${key ? hotkeyLabel(key) : 'none'}. Click and press the new keys`} />
             {capture.note ?? (odd ? <span className="field-error">A recipe's key has a letter or a digit in it. Press another.</span> : null)}
           </div>
-          <div className="field recipe-start"><Check label="Start it at once" value={start} onChange={setStart} /></div>
+          <div className="field recipe-start"><Check label="Start it at once" value={b.start} onChange={(start) => set({ start })} /></div>
         </>
       )}
-      <label className="field"><span className="field-label caps">Estimate, minutes</span><input inputMode="numeric" className="num" value={estimate} onChange={(e) => setEstimate(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="none" /></label>
-      <label className="field"><span className="field-label caps">Name</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="as its line" maxLength={120} /></label>
-      <label className="field"><span className="field-label caps">Notes</span><textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="optional" maxLength={2000} /></label>
-      <label className="field"><span className="field-label caps">Checklist</span><textarea rows={3} value={steps} onChange={(e) => setSteps(e.target.value)} placeholder="one to a line" /></label>
+      <label className="field"><span className="field-label caps">Estimate, minutes</span><input inputMode="numeric" className="num" value={b.estimate} onChange={(e) => set({ estimate: e.target.value.replace(/\D/g, '').slice(0, 4) })} placeholder="none" /></label>
+      <label className="field"><span className="field-label caps">Name</span><input value={b.name} onChange={(e) => set({ name: e.target.value })} placeholder="as its line" maxLength={120} /></label>
+      <label className="field"><span className="field-label caps">Notes</span><textarea rows={3} value={b.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="optional" maxLength={2000} /></label>
+      <label className="field"><span className="field-label caps">Checklist</span><textarea rows={3} value={b.steps} onChange={(e) => set({ steps: e.target.value })} placeholder="one to a line" /></label>
       <p className={`recipe-wide ${problem ? 'field-help' : 'when-read'}`} role="status">{problem || (makes ? `${makes}.` : 'What it will make next shows here.')}</p>
       <div className="form-actions recipe-wide">
         <button type="submit" className="btn primary" disabled={!next || !next.line}>{was ? 'Save' : 'Add it'}</button>
