@@ -14,6 +14,17 @@ export * from './plan'
 export * from './paste'
 export type { Choice } from './table'
 
+/** What the picker offers first. The spreadsheets among them are not read, but somebody who picks one is told what to do. */
+export const IMPORT_TYPES = ['csv', 'tsv', 'txt', 'md', 'markdown', 'taskpaper', 'json', 'ics', 'xlsx', 'xls', 'zip']
+/** A list of tasks is never this big: 32 MB. */
+export const IMPORT_BYTES = 32 * 1024 * 1024
+
+/** A file as the shell hands it over, or what was pasted, with no name. */
+export interface ImportFile {
+  name: string
+  text: string
+}
+
 /** What Windows-1252 has where Latin-1 has nothing, 0x80 to 0x9f. By hand: some versions of Node give bytes back for it. */
 const WESTERN = '\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178'
 

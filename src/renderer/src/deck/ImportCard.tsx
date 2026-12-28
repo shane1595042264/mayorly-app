@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CaretDown, CaretRight, DownloadSimple } from '@phosphor-icons/react'
 import type { MayorlyState } from '@core/index'
-import { counted, joined, planOf, read, whatItWas, type Choice, type Choices, type Field, type GroupPlan, type Plan, type Read, type To } from '../../../shared/import'
+import { counted, joined, planOf, read, whatItWas, type Choice, type Choices, type Field, type GroupPlan, type ImportFile, type Plan, type Read, type To } from '../../../shared/import'
 import { dayKey } from '../../../shared/windows'
 import '../styles/import.css'
 import { Check } from './SettingsParts'
@@ -232,12 +232,6 @@ export function ImportCard({ s, read: got, from, onImport, onCancel, onChoice, o
     </div>,
     document.body,
   )
-}
-
-/** A file as the shell hands it over, or what was pasted, with no name. */
-export interface ImportFile {
-  name: string
-  text: string
 }
 
 /** The card over files that were picked or dropped: they are read here, together, and one table again when its columns are changed. */

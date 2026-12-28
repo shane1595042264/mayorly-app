@@ -2,8 +2,8 @@ import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { emptyState, type Ledger, type MayorlyState } from '@core/index'
-import { read } from '../../../shared/import'
-import { ImportCard, ImportFiles, type ImportFile } from './ImportCard'
+import { read, type ImportFile } from '../../../shared/import'
+import { ImportCard, ImportFiles } from './ImportCard'
 
 // What the card says, drawn without a page. Its keys need one, so they are not in here.
 
