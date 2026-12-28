@@ -32,8 +32,8 @@ import { App } from './ui/App'
 import { Boundary } from './ui/Boundary'
 import { Elsewhere, NoStart, SaveStopped } from './ui/Stopped'
 import './phone.css'
-import './web.css'
 import './lists.css'
+import './web.css'
 
 const root = createRoot(document.getElementById('root')!)
 applyTextSize()

@@ -23,6 +23,10 @@ import { setTextSize, TEXT_MAX, TEXT_MIN, TEXT_STEP, useTextSize } from '../text
 import { Seg, SettingRow, Stepper, Toggle, useArm } from './parts'
 import { leadsWith, leadWord } from '../../shared/ringer'
 import { ScopedRow, useScopes } from './ScopedRow'
+import { useAllowed } from '../allowed'
+import { signedInDemo } from '../signedin'
+import { SignedIn } from './SignedIn'
+import { SilentRow } from './Silent'
 
 // The account (a code from a computer), the cadence, and what build this is.
 
@@ -33,6 +37,7 @@ export function Settings({ inSheet = false, openChores }: { inSheet?: boolean; o
   const s = useMayorly()
   const set = (patch: Partial<S>) => act({ type: 'settings/update', patch })
   const scopes = useScopes()
+  const silent = useAllowed() === 'no'
   const page = useRef<HTMLDivElement>(null)
   return (
     <div ref={page}>
@@ -51,7 +56,8 @@ export function Settings({ inSheet = false, openChores }: { inSheet?: boolean; o
         <ScopedRow k="autoStartRest" title="Start rests on its own" sub="After a focus block ends"><Toggle label="Start rests on its own" on={s.settings.autoStartRest} onChange={(on) => set({ autoStartRest: on })} /></ScopedRow>
         <ScopedRow k="sound" title="Sound cues" sub="Start, pause, clear and ripe tomatoes" also="On a computer it is every sound, its alarms too."><Toggle label="Sound cues" on={s.settings.sound} onChange={(on) => set({ sound: on })} /></ScopedRow>
       </div>
-      <p className="help">{scopes && 'Universal is the same on all your devices. Tap a setting to keep it ' + (web ? 'in this browser only. ' : 'on this iPhone only. ')}{!web && 'The phone rings at the end of each block, also when locked.'}</p>
+      <p className="help">{scopes && 'Universal is the same on all your devices. Tap a setting to keep it ' + (web ? 'in this browser only. ' : 'on this iPhone only. ')}{!web && !silent && 'The phone rings at the end of each block, also when locked.'}</p>
+      <SilentRow what="Nothing rings at the end of a block while the phone is locked." />
       </section>
       <TextSize />
       <ThisBrowser />
@@ -89,7 +95,7 @@ function Account() {
   const apple = appleAvailable()
   const [withCode, setWithCode] = useState(!google && !apple)
   const [via, setVia] = useState<'apple' | 'google' | null>(null)
-  if (!accountsAvailable) return null
+  if (!accountsAvailable && !signedInDemo) return null
   const signIn = async (how: 'apple' | 'google') => {
     setBusy(true)
     setVia(how)
@@ -128,6 +134,7 @@ function Account() {
   return (
     <section>
       <h2 className="section-title" data-setting="Account, Apple, Google, sign in, sign out, sync, code">Account</h2>
+      {signedInDemo && !account && <div className="list" style={{ marginBottom: 12 }}><SignedIn /></div>}
       {account ? (
         <div className="list">
           <div className="row">
@@ -137,6 +144,7 @@ function Account() {
             </span>
             <button type="button" className="btn" style={{ height: 36 }} onClick={() => void signOut()}><SignOut size={16} />Sign out</button>
           </div>
+          <SignedIn />
           <DeleteAccountRow />
         </div>
       ) : (
@@ -407,6 +415,7 @@ function Reminders() {
           </label>
         </>}
       </div>
+      {r.on && <SilentRow what="No reminder rings on this iPhone. A computer that is on still does." />}
       {!web && <p className="help">From the lock screen, Done clears the task and In 10 minutes asks again.</p>}
     </section>
   )

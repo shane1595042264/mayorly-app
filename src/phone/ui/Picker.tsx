@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowCounterClockwise, KeyReturn, MagnifyingGlass, Plus, Repeat, X } from '@phosphor-icons/react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowCounterClockwise, ClockCounterClockwise, KeyReturn, MagnifyingGlass, NotePencil, Plus, Repeat, X } from '@phosphor-icons/react'
 import {
   findTasks, foldSearch, formatSuperset, oneEdit, parseEstimate, startOfDay, leisureList, matchLedger, onDeskId, openFlow, parseSuperset, prefixClerk, recentTasks, tomatoLabel, entryTomatoes,
   type Entry, type FoundTask, type Mode,
@@ -12,12 +12,16 @@ import { AnimatePresence, motion } from 'motion/react'
 import { announce, captured, softConfirm, tap } from '../feel'
 import { isEnter } from '../../shared/ime'
 import { EXAMPLES } from '../../shared/words'
+import { visitPage } from '../pages'
+import { clearedOnes, withWords } from '../past'
+import { openTask } from '../taskacts'
 
 // Picking what the desk is on: every ledger's open entries, the tray, the couch, the saved
 // supersets, and a search that adds what it cannot find. A pick sends one desk/select: from an
 // idle desk it starts, on a running block it swaps what the block is on and keeps its clock,
 // in another mode it starts that mode. Typing a line nothing matches files it by its prefix
-// (`legal: draft the letter`) and starts it.
+// (`legal: draft the letter`) and starts it. The mark at a row's end only opens that task's sheet, over
+// this one, so a look at something never starts it.
 
 const MODES: { id: Mode; label: string }[] = [
   { id: 'pomodoro', label: 'Pomodoro' },
@@ -107,18 +111,20 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
   const entryRow = (e: Entry) => {
     const crop = entryTomatoes(s, e.id, now)
     return (
-      <button type="button" key={e.id} className={`row ${e.id === onDesk ? 'on' : ''}`} onClick={() => pickEntry(e)}>
-        <span className="row-main">
-          <span className="row-title">{e.title}</span>
-          {e.id === onDesk ? <span className="row-sub">On the desk now</span> : e.estimateMin ? <span className="row-sub">{e.estimateMin} min</span> : null}
-        </span>
-        {crop >= 0.1 && <span className="row-end num row-crop"><Tomato /><b>{tomatoLabel(crop)}</b><span className="sr-only"> {tomatoLabel(crop) === '1' ? 'tomato' : 'tomatoes'}</span></span>}
-      </button>
+      <WithMore key={e.id} id={e.id} title={e.title} className="arrives">
+        <button type="button" className={`row ${e.id === onDesk ? 'on' : ''}`} onClick={() => pickEntry(e)}>
+          <span className="row-main">
+            <span className="row-title">{e.title}</span>
+            {e.id === onDesk ? <span className="row-sub">On the desk now</span> : e.estimateMin ? <span className="row-sub">{e.estimateMin} min</span> : null}
+          </span>
+          {crop >= 0.1 && <span className="row-end num row-crop"><Tomato /><b>{tomatoLabel(crop)}</b><span className="sr-only"> {tomatoLabel(crop) === '1' ? 'tomato' : 'tomatoes'}</span></span>}
+        </button>
+      </WithMore>
     )
   }
 
-  // The search: open tasks and the couch (the one on the desk last), then cleared tasks from the
-  // last month and saved supersets by name. Twelve open matches show; more are counted.
+  // The search: open tasks and the couch (the one on the desk last), then saved supersets and the last
+  // cleared tasks by name. Twelve open matches show and three cleared ones; the history has every other.
   const words = foldSearch(parseEstimate(q).rest.replace(/^#?\S+:\s*/, (m) => (matchLedger(m.replace(/[#:\s]/g, ''), s.ledgers) || /^#?tray:?\s*$/i.test(m) ? '' : m))).split(' ').filter(Boolean)
   const searching = !!q.trim()
   const hits = searching ? findTasks(s, q, 60) : []
@@ -133,9 +139,11 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
       <h3 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><CouchArt size={15} />Couch, one coin a block</h3>
       <div className="list">
         {leisureList(s).map((x) => (
-          <button type="button" key={x.id} className={`row ${x.id === onDesk ? 'on' : ''}`} onClick={() => pickLeisure(x.id)}>
-            <span className="row-main"><span className="row-title">{x.title}</span>{x.id === onDesk && <span className="row-sub">On the desk now</span>}</span>
-          </button>
+          <WithMore key={x.id} id={x.id} title={x.title} className="arrives">
+            <button type="button" className={`row ${x.id === onDesk ? 'on' : ''}`} onClick={() => pickLeisure(x.id)}>
+              <span className="row-main"><span className="row-title">{x.title}</span>{x.id === onDesk && <span className="row-sub">On the desk now</span>}</span>
+            </button>
+          </WithMore>
         ))}
         {leisureList(s).length === 0 && <p className="empty">Nothing on the couch list yet. Add to it on the Couch tab, or type couch: and what you would enjoy.</p>}
       </div>
@@ -143,7 +151,6 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
   )
   const found = searching ? ordered.slice(0, 12) : null
   const more = ordered.length - (found?.length ?? 0)
-  const monthAgo = now - 30 * 86_400_000
   // As search itself reads them: one letter, or two typed alone, only where a word starts.
   const holdsWord = (title: string, w: string) => {
     const t = foldSearch(title)
@@ -156,7 +163,9 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
   // A search that is just a ledger's name or code ("legal", "car:") offers that ledger's own time
   // and what was cleared in it lately, so a ledger with nothing open is not a dead end.
   const namedLedger = /^#?[^\s:]+:?$/.test(q.trim()) ? matchLedger(q.trim().replace(/[#:]/g, ''), s.ledgers) : null
-  const cleared = searching ? s.entries.filter((e) => e.doneAt !== null && e.doneAt >= monthAgo && (holds(e.title) || (!!namedLedger && e.ledgerId === namedLedger.id))).sort((a, b) => b.doneAt! - a.doneAt!).slice(0, 3) : []
+  const cleared = searching ? s.entries.filter((e) => e.doneAt !== null && (holds(e.title) || (!!namedLedger && e.ledgerId === namedLedger.id))).sort((a, b) => b.doneAt! - a.doneAt!).slice(0, 3) : []
+  // Every other one that was cleared, and those that say it only in their notes, are a page away.
+  const past = useMemo(() => (words.length ? withWords(s, clearedOnes(s), words.join(' ')).length : 0), [words.join(' '), s.entries, s.leisure, s.ledgers]) // eslint-disable-line react-hooks/exhaustive-deps
   const sets = searching ? s.supersets.filter((x) => holds(x.name)) : []
   // What Return starts: the first open task, else a superset or a cleared task by that name, else
   // the task already on the desk, and only when nothing at all matches, a new line.
@@ -244,8 +253,8 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
     setFlash(go[0])
     setTimeout(go[1], 60)
   }
-  const resultRow = (key: string, i: number, icon: ReactNode, title: string, sub: string, onClick: () => void, opts: { on?: boolean; end?: ReactNode; add?: boolean } = {}) => (
-    <motion.button type="button" key={key} className={`row search-row ${opts.on ? 'on' : ''} ${opts.add ? 'add' : ''} ${flash === key ? 'pressing' : ''} ${opts.end === returnMark ? 'target' : ''}`} onClick={onClick} initial={{ opacity: 0.3, y: 6 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.18, delay: Math.min(i, 8) * 0.02, ease: [0.22, 1, 0.36, 1] } }} whileTap={{ scale: 0.98 }}>
+  const resultRow = (key: string, i: number, icon: ReactNode, title: string, sub: string, onClick: () => void, opts: { on?: boolean; end?: ReactNode; add?: boolean; more?: string } = {}) => {
+    const face = <motion.button type="button" key={key} className={`row search-row ${opts.on ? 'on' : ''} ${opts.add ? 'add' : ''} ${flash === key ? 'pressing' : ''} ${opts.end === returnMark ? 'target' : ''}`} onClick={onClick} initial={{ opacity: 0.3, y: 6 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.18, delay: Math.min(i, 8) * 0.02, ease: [0.22, 1, 0.36, 1] } }} whileTap={{ scale: 0.98 }}>
       <span className="glyph">{icon}</span>
       <span className="row-main">
         <span className="row-title">{opts.add ? title : marked(title, words)}</span>
@@ -254,7 +263,8 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
       </span>
       {opts.end}
     </motion.button>
-  )
+    return opts.more ? <WithMore key={key} id={opts.more} title={title}>{face}</WithMore> : face
+  }
   const returnMark = <span className="return-mark" aria-label="Return picks this"><KeyReturn size={16} /></span>
 
   return (
@@ -330,7 +340,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
 
       {found ? (
         <>
-          <h3 className="section-title">{found.length || cleared.length || sets.length ? 'Matches' : 'Nothing matches'}</h3>
+          <h3 className="section-title">{found.length || cleared.length || sets.length ? 'Matches' : past ? 'Only in the history' : 'Nothing matches'}</h3>
           {couchWord && !hits.length && <p className="empty">The couch list is empty. Add to it with couch: and what you would enjoy, like couch: watch an episode.</p>}
           {!preview.title && !found.length && <p className="empty">Type what the task is, then the estimate: call the notary ~30m.</p>}
           {preview.title && nothing && !namedLedger && !couchWord && foldSearch(q).length < 3 && <p className="empty">Type a few more letters.</p>}
@@ -338,7 +348,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
             {/* Rows come in with a short rise; a row that no longer matches is gone at once, so no
                 two rows are ever drawn over each other while you type. */}
               {found.map((f, i) => {
-                if (f.kind === 'leisure') return resultRow(f.item.id, i, <CouchArt size={18} />, f.item.title, f.item.id === onDesk ? 'On the desk now' : 'Couch, one coin a block', () => pick(f), { on: f.item.id === onDesk, end: top === f || (target === 'desk' && i === 0) ? returnMark : null })
+                if (f.kind === 'leisure') return resultRow(f.item.id, i, <CouchArt size={18} />, f.item.title, f.item.id === onDesk ? 'On the desk now' : 'Couch, one coin a block', () => pick(f), { more: f.item.id, on: f.item.id === onDesk, end: top === f || (target === 'desk' && i === 0) ? returnMark : null })
                 const e = f.entry
                 const l = s.ledgers.find((x) => x.id === e.ledgerId)
                 const crop = entryTomatoes(s, e.id, now)
@@ -346,11 +356,12 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
                 const byCode = !!l && words.some((w) => w.length >= 2 && l.code.toLowerCase().startsWith(w) && !foldSearch(e.title).includes(w))
                 const sub = e.id === onDesk ? 'On the desk now' : `${l ? `${l.name}${byCode ? ` (${l.code})` : ''}` : 'Tray'}${e.estimateMin ? `, ${e.estimateMin} min` : ''}`
                 const end = top === f || (target === 'desk' && i === 0) ? returnMark : crop >= 0.1 ? <span className="row-end num row-crop"><Tomato /><b>{tomatoLabel(crop)}</b><span className="sr-only"> {tomatoLabel(crop) === '1' ? 'tomato' : 'tomatoes'}</span></span> : null
-                return resultRow(e.id, i, l ? <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={l.glyph} size={18} /><LedgerDot ledger={l} /></span> : <TrayArt size={18} />, e.title, sub, () => pick(f), { on: e.id === onDesk, end })
+                return resultRow(e.id, i, l ? <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={l.glyph} size={18} /><LedgerDot ledger={l} /></span> : <TrayArt size={18} />, e.title, sub, () => pick(f), { more: e.id, on: e.id === onDesk, end })
               })}
               {sets.map((x, i) => resultRow(`set-${x.id}`, found.length + i, <Repeat size={18} />, x.name || 'Superset', x.id === runningSet?.id ? 'Superset, running now' : 'Superset, starts at its first slot', () => (x.id === runningSet?.id ? toTimer() : deploySet(x.id)), { end: target === 'set' && i === 0 ? returnMark : null }))}
-              {cleared.map((e, i) => resultRow(`done-${e.id}`, found.length + sets.length + i, <ArrowCounterClockwise size={18} />, e.title, `Cleared ${e.doneAt! >= startOfDay(now) ? 'today' : new Date(e.doneAt!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, reopens it`, () => reopen(e), { end: target === 'cleared' && i === 0 ? returnMark : null }))}
+              {cleared.map((e, i) => resultRow(`done-${e.id}`, found.length + sets.length + i, <ArrowCounterClockwise size={18} />, e.title, `Cleared ${e.doneAt! >= startOfDay(now) ? 'today' : dayOf(e.doneAt!, now)}, reopens it`, () => reopen(e), { more: e.id, end: target === 'cleared' && i === 0 ? returnMark : null }))}
               {namedLedger && resultRow('lt', found.length + sets.length + cleared.length, <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={namedLedger.glyph} size={18} /><LedgerDot ledger={namedLedger} /></span>, 'Ledger time', `${namedLedger.name}, the time counts to the ledger itself`, () => pickLedger(namedLedger.id), { end: target === 'ledger' ? returnMark : null })}
+              {past > cleared.length && resultRow('past', found.length + sets.length + cleared.length + 1, <ClockCounterClockwise size={18} />, 'In the history', `${past} cleared with ${words.length === 1 ? 'this word' : 'these words'}`, () => { tap(); visitPage({ kind: 'past', side: 'cleared', words: words.join(' ') }) }, { add: true })}
               {preview.title && showAdd && !exact && resultRow('add', found.length + sets.length + cleared.length, <Plus size={18} />, `Add and start “${preview.title}”`, preview.sub, add, { add: true, end: target === 'add' ? returnMark : null })}
           </div>
           {!found.length && !cleared.length && !sets.length && !namedLedger && preview.hint && canAdd && <p className="help" style={{ padding: '10px 4px 0' }}>{preview.hint}</p>}
@@ -365,9 +376,11 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
               <h3 className="section-title">Recent</h3>
               <div className="list">
                 {recent.map((f) => (f.kind === 'entry' ? entryRow(f.entry) : (
-                  <button type="button" key={f.item.id} className="row" onClick={() => pickLeisure(f.item.id)}>
-                    <span className="row-main"><span className="row-title">{f.item.title}</span><span className="row-sub">Couch</span></span>
-                  </button>
+                  <WithMore key={f.item.id} id={f.item.id} title={f.item.title} className="arrives">
+                    <button type="button" className="row" onClick={() => pickLeisure(f.item.id)}>
+                      <span className="row-main"><span className="row-title">{f.item.title}</span><span className="row-sub">Couch</span></span>
+                    </button>
+                  </WithMore>
                 )))}
               </div>
             </section>
@@ -405,6 +418,17 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
     </Sheet>
   )
 }
+
+/** A row that starts something, with its sheet a tap away at its end. */
+const WithMore = ({ id, title, className = '', children }: { id: string; title: string; className?: string; children: ReactNode }) => (
+  <div className={`with-more ${className}`}>
+    {children}
+    <button type="button" className="row-more" aria-label={`Details of ${title}`} onClick={() => { tap(); openTask(id) }}><NotePencil size={19} /></button>
+  </div>
+)
+
+/** "Dec 3", and with its year once that is another. */
+const dayOf = (t: number, now: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(new Date(t).getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) })
 
 const idOf = (f: FoundTask) => (f.kind === 'entry' ? f.entry.id : f.item.id)
 

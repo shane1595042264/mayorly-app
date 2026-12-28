@@ -20,6 +20,7 @@ import { EyeMeter } from '../../renderer/src/hud/EyeMeter'
 import { Coin, CouchArt, LedgerDot, Tomato } from './parts'
 import { AiBars } from './Ais'
 import { Chore } from './Chore'
+import { SilentNote } from './Silent'
 import { TaskMarks, TaskRow } from './Task'
 
 /** The hop moves the drawing in whole pixels only, so its pixels stay square on the way up and down. */
@@ -236,6 +237,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
         </motion.button>
       </div>
 
+      <SilentNote sitting={d.status === 'running' && !elsewhere ? d.sittingId : null} />
       <Chore s={s} now={now} />
 
       <AnimatePresence initial={false}>

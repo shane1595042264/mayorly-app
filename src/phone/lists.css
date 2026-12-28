@@ -77,3 +77,31 @@ button.stats:active > .stat { background: var(--raised); }
 .over-ledger { padding-top: 6px; }
 /* Four of them, two and two. */
 .task-acts.is-place { display: grid; grid-template-columns: 1fr 1fr; }
+
+/* ------------------------------------------------------------------ a row that starts, and a look at it */
+
+.with-more { display: flex; min-width: 0; background: var(--surface); }
+.with-more > .row { flex: 1; min-width: 0; padding-right: 6px; }
+.row-more { flex: none; display: grid; place-items: center; width: 50px; min-height: 52px; background: var(--surface); color: var(--meta); }
+.row-more:active { background: var(--raised); }
+.with-more:has(> .row.on) > .row-more { background: var(--raised); }
+.list > .with-more.arrives { animation: row-in 360ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* ------------------------------------------------------------------ what iOS keeps silent, and who is signed in */
+
+.silent { overflow: hidden; }
+.silent-in { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px 12px; padding: 14px 8px 14px 16px; border-radius: var(--r-row); background: var(--surface); }
+.silent-in > svg, .silent-row svg { flex: none; color: var(--muted); }
+.silent-in > p { font-size: calc(14 * var(--px)); line-height: 1.4; color: var(--muted); }
+.silent-in > .icon-btn { grid-row: 1; grid-column: 3; background: none; color: var(--muted); }
+.silent-in > .btn:not(.icon-btn) { grid-column: 2; justify-self: start; height: 40px; background: var(--raised); }
+.silent-row { margin-top: 10px; }
+.silent-row .row-title { white-space: normal; }
+.silent-row .btn { flex: none; height: 40px; background: var(--raised); }
+.signed-row .row-title { white-space: normal; overflow-wrap: anywhere; }
+.signed-out { flex: none; height: 40px; background: var(--raised); white-space: nowrap; }
+/* The ring of what Return starts goes round the whole of the row, its end too. */
+.with-more { position: relative; }
+.with-more > .search-row.target, .with-more > .search-row.pressing { box-shadow: none; }
+.with-more:has(> .search-row.target)::after, .with-more:has(> .search-row.pressing)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); }
+.with-more:has(> .search-row.pressing)::after { box-shadow: inset 0 0 0 1.5px var(--text); }
