@@ -30,8 +30,8 @@ type Row = FoundTask | { kind: 'new' } | { kind: 'slash'; o: Slash } | { kind: '
 
 /** So many of a kind, and so many in all, under what can be started. */
 const [EACH, MOST] = [3, 12]
-const GROUP: Record<FoundKind, string> = { entry: 'More tasks', couch: 'Off the couch list', cleared: 'Cleared', trash: 'Trash', chore: 'Chores', event: 'Calendar', ledger: 'Ledgers', superset: 'Supersets', market: 'Market', recipe: 'Recipes', rule: 'House rules' }
-const ICON: Partial<Record<FoundKind, Icon>> = { chore: Broom, event: CalendarBlank, ledger: Book, superset: Repeat, market: Storefront, recipe: Notepad, rule: Scroll }
+const GROUP: Record<FoundKind, string> = { entry: 'More tasks', couch: 'Off the couch list', cleared: 'Cleared', trash: 'Trash', chore: 'Chores', event: 'Calendar', ledger: 'Ledgers', section: 'Sections', superset: 'Supersets', market: 'Market', recipe: 'Recipes', rule: 'House rules' }
+const ICON: Partial<Record<FoundKind, Icon>> = { chore: Broom, event: CalendarBlank, ledger: Book, section: Book, superset: Repeat, market: Storefront, recipe: Notepad, rule: Scroll }
 const UNDER: Record<Hit['in'], string> = { notes: 'Notes', checklist: 'Checklist', switch: 'Switch when', about: 'Says' }
 
 /** Everything else a line finds, one kind after the other, the likeliest kind first. */

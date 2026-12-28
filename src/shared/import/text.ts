@@ -33,7 +33,8 @@ function rowOf(x: Listed, here: Here, unread: Unread[]): Row {
     } else if (name === 'created' && value) row.createdAt = day()
     else if (/^(?:repeat|every)$/.test(name) && value) row.repeat = everyOf(/^every/i.test(value) ? value : name === 'every' ? `every ${value}` : value, here).repeat
     else if (/^(?:estimate|est|duration)$/.test(name) && value) row.estimateMin = minutesOf(value)
-    else if (/^(?:flagged|high|rush|upnext)$/.test(name) && !value) row.priority = 'high'
+    else if (/^(?:rush|upnext)$/.test(name) && !value) row.rush = true
+    else if (/^(?:flagged|high)$/.test(name) && !value) row.priority = 'high'
     else if (/^(?:medium|low)$/.test(name) && !value) row.priority = name as 'medium' | 'low'
     else if (name === 'priority' && /^(?:[1-3]|high|medium|low)$/i.test(value)) row.priority = ({ 1: 'high', 2: 'medium', 3: 'low' } as const)[value] ?? (value.toLowerCase() as 'high')
     else return false

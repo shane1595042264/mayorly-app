@@ -53,7 +53,7 @@ describe('what an import comes to', () => {
     const rows = [row('Ferns', { group: 'Garden', section: 'Beds' }), row('Roses', { group: 'Garden' }), row('Socks', { group: 'Trip' }), row('Bread', { group: 'Shopping' })]
     const p = plan(s, rows, { to: { garden: { kind: 'ledger', id: 'h' }, trip: { kind: 'new' }, shopping: { kind: 'skip' } } })
     expect(p.groups.map((g) => [g.name, g.to.kind])).toEqual([['Garden', 'ledger'], ['Trip', 'new'], ['Shopping', 'skip']])
-    expect(items(p)[0]).toMatchObject({ ledgerId: 'h', notes: 'Was in: Garden / Beds' })
+    expect(items(p)[0]).toMatchObject({ ledgerId: 'h', sectionId: 'section:h:beds', notes: 'Was in: Garden' })
     expect(p.out.skip).toBe(1)
     // No room, or a ledger that is gone by now: the tray.
     const full = plan({ ...s, ledgers: [...s.ledgers, ledger('y', 'Last', 'LST')] }, rows, { to: { trip: { kind: 'new' }, garden: { kind: 'ledger', id: 'gone' } } })
@@ -69,12 +69,13 @@ describe('a task that is brought in', () => {
     })])
     expect(items(p)).toEqual([{
       id: items(p)[0].id, title: 'Plan the picnic', ledgerId: 'h', estimateMin: 45, rush: false,
-      notes: 'By the lake.\n\nhttps://example.com\nWas in: Soon\nPriority: medium\nRepeats: every first Monday',
+      level: 2, sectionId: 'section:h:soon', notes: 'By the lake.\n\nhttps://example.com\nRepeats: every first Monday',
       due: at(2026, 12, 30, 23, 59), notBefore: Date.UTC(2026, 11, 29, 8), createdAt: at(2026, 12, 1, 0), checklist: ['bread', '[x] - rye'], tags: ['food', 'fun'],
     }])
   })
-  it('is up next when it was the most urgent', () => {
-    expect(items(plan(state(), [row('Dentist', { priority: 'high' }), row('Dust', { priority: 'low' })])).map((x) => x.rush)).toEqual([true, false])
+  it('keeps its priority, and is up next only where a file of ours says so', () => {
+    const got = items(plan(state(), [row('Dentist', { priority: 'high' }), row('Bins', { priority: 'medium' }), row('Dust', { priority: 'low' }), row('Mop'), row('Rent', { rush: true })]))
+    expect(got.map((x) => [x.level, x.rush])).toEqual([[1, false], [2, false], [3, false], [undefined, false], [undefined, true]])
   })
   it('keeps what fits, and the plan says what did not', () => {
     const p = plan(state(), [row('Long', { notes: 'x'.repeat(12_000), tags: ['kept', '4'], checklist: [{ text: 'y'.repeat(200), done: false, depth: 0 }] })])
@@ -86,6 +87,48 @@ describe('a task that is brought in', () => {
   })
   it('does not begin after it is due', () => {
     expect(items(plan(state(), [row('Dentist', { due: { day: '2026-12-29', min: 600, zone: null }, notBefore: { day: '2026-12-30', min: null, zone: null } })]))[0].notBefore).toBeNull()
+  })
+})
+
+describe('the sections of what is brought in', () => {
+  const adds = (p: Plan) => p.actions.flatMap((a) => (a.type === 'section/add' ? [[a.ledgerId, a.name]] : []))
+  const of = (s: MayorlyState, title: string) => { const e = s.entries.find((x) => x.title === title)!; return s.ledgers.find((l) => l.id === e.ledgerId)?.sections?.find((x) => x.id === e.sectionId)?.name ?? null }
+  const rows = [row('Dig', { group: 'Garden', section: 'Beds' }), row('Rake', { group: 'Garden', section: 'Lawn' }), row('Weed', { group: 'Garden', section: 'beds ' }), row('Gate', { group: 'Garden' }), row('Mop', { group: 'Home', section: 'Kitchen' }), row('Stamps', { section: 'Soon' })]
+  const home = () => run(state(ledger('h', 'Home', 'HOM')), { type: 'section/add', ledgerId: 'h', name: 'kitchen' })
+  it('are made in the ledgers they go into, once each, in the order of the file', () => {
+    const p = plan(home(), rows)
+    const garden = p.groups.find((g) => g.name === 'Garden')!
+    expect([garden.to.kind, p.sections]).toEqual(['new', 2])
+    const made = (p.actions[0] as { id: string }).id
+    // First the ledger, then its sections, then the tasks that name them.
+    expect(p.actions.map((a) => a.type)).toEqual(['ledger/create', 'section/add', 'section/add', 'entry/import'])
+    expect(adds(p)).toEqual([[made, 'Beds'], [made, 'Lawn']])
+    const s = run(home(), ...p.actions)
+    expect(s.ledgers.map((l) => l.sections?.map((x) => x.name))).toEqual([['kitchen'], ['Beds', 'Lawn']])
+    expect(['Dig', 'Rake', 'Weed', 'Gate', 'Mop', 'Stamps'].map((t) => of(s, t))).toEqual(['Beds', 'Lawn', 'Beds', null, 'kitchen', null])
+    // The tray has none: there it is told in the notes, as it was.
+    expect(s.entries.filter((e) => e.notes).map((e) => [e.title, e.notes])).toEqual([['Stamps', 'Was in: Soon']])
+  })
+  it('come once, however often the file is taken, and one that was renamed since is still that one', () => {
+    let s = run(home(), ...plan(home(), rows).actions)
+    expect(plan(s, rows)).toMatchObject({ tasks: 0, sections: 0, actions: [] })
+    const garden = s.ledgers[1]
+    s = run(s, { type: 'section/rename', ledgerId: garden.id, id: garden.sections![0].id, name: 'Vegetables' })
+    const p = plan(s, [...rows, row('Seeds', { group: 'Garden', section: 'Beds' })])
+    expect([p.tasks, p.sections, of(run(s, ...p.actions), 'Seeds')]).toEqual([1, 0, 'Vegetables'])
+  })
+  it('go again with an undo, but for one that something else stands in', () => {
+    const p = plan(home(), rows)
+    const s = run(home(), ...p.actions)
+    expect(run(s, ...takenBack(p, s)).ledgers.map((l) => [l.name, l.sections?.map((x) => x.name)])).toEqual([['Home', ['kitchen']]])
+    const mine = run(s, { type: 'entry/add', title: 'Hedge', ledgerId: s.ledgers[1].id, estimateMin: null, sectionId: s.ledgers[1].sections![1].id })
+    expect(run(mine, ...takenBack(p, mine)).ledgers.map((l) => [l.name, l.sections?.map((x) => x.name)])).toEqual([['Home', ['kitchen']], ['Garden', ['Lawn']]])
+  })
+  it('are twenty in a ledger, and what stood under any more says so in its notes, as does a long heading', () => {
+    const many = Array.from({ length: 22 }, (_, i) => row(`Pot ${i}`, { group: 'Home', section: `Shelf ${i}` }))
+    const p = plan(home(), [row('Bread', { group: 'Home', section: `The ${'very '.repeat(10)}long list` }), ...many])
+    expect([p.sections, items(p).filter((x) => x.sectionId).length]).toEqual([19, 19])
+    expect([items(p)[0].notes.startsWith('Was in: The very very'), items(p)[0].sectionId !== undefined, items(p).at(-1)!.notes, items(p)[1].notes]).toEqual([true, true, 'Was in: Shelf 21', ''])
   })
 })
 

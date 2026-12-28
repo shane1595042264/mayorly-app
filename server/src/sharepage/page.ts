@@ -37,6 +37,7 @@ export const PAGE = `<!doctype html>
 </form>
 <p id="empty" class="empty" hidden>Add what is needed next.</p>
 <ul id="open" class="rows" aria-label="To do"></ul>
+<div id="under"></div>
 <p id="more" hidden></p>
 <form id="add" hidden>
 <label class="sr" for="line">Add something. A day in the words counts, like milk by Friday.</label>

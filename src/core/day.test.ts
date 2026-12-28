@@ -78,6 +78,15 @@ describe('today', () => {
     expect(names(toPlan(s, NOW))).toEqual(['Letter', 'Ferns', 'Essay', 'Rent', 'Dishes', 'Shelf', 'Attic'])
     expect(names(toClose(s, NOW))).toEqual(['Letter', 'Ferns', 'Essay'])
   })
+  it('asks first about what matters more, where nothing else tells two apart', () => {
+    let s = s0()
+    const level = (title: string, l: 1 | 2 | 3) => run(s, NOW, { type: 'entry/update', id: id(s, title), patch: { level: l } })
+    s = run(s, NOW, ...['Shelf', 'Attic p2', 'Bills by tomorrow p1', 'Stamps today p1'].map((text): Action => ({ type: 'entry/capture', text })))
+    s = level('Dishes', 3)
+    expect(names(toPlan(s, NOW))).toEqual(['Letter', 'Stamps', 'Ferns', 'Essay', 'Bills', 'Rent', 'Attic', 'Dishes', 'Shelf'])
+    // The day's own list stays as it is.
+    expect(names(todayOf(s, NOW).today)).toEqual(['Ferns', 'Essay', 'Stamps'])
+  })
   it('has the events still to come, the whole day ones first, one that two calendars hold once', () => {
     let s = world()
     s = run(s, NOW, { type: 'calendar/event-add', title: 'Standup', start: NOW - 60 * MIN, end: NOW - 30 * MIN } as Action, { type: 'calendar/event-add', title: 'Lunch', start: NOW + 90 * MIN, end: NOW + 150 * MIN } as Action)

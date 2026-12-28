@@ -1,6 +1,6 @@
 import {
   askedChore, balance, choreComes, choreDue, choreLate, choreNamed, choreOwed, CHORES_CAP, choresNow, choresOf, choreTitle, choreToday, cleanDay, dayOfDue, LEDGER_CAP, LEDGER_THEMES, OFTEN_HOW, oftenOf, MARKET_UNDO_MS, marketBought, onItsDay, openFlow, purchases, reduce, restSession, switchBack, switchSession, switchToAction, timersOf,
-  type Action, type Chore, type Ctx, type LedgerTheme, type MayorlyState, type Mode, type Recipe, type Superset, cleanTags, NOTES_MAX, placesKnown, ringable, typedPlace, typedWait,
+  type Action, type Chore, type Ctx, type Ledger, type LedgerTheme, type MayorlyState, type Mode, type Recipe, type Section, type Superset, cleanTags, levelOf, newSectionId, NOTES_MAX, placeInShelf, placesKnown, ringable, sectionName, sectionNamed, SECTIONS_MAX, typedPlace, typedSection, typedWait,
 } from '../core/index'
 import { choreLine, dayFor, nextText, oftenText, repeatText, whenOf, type When } from './chores'
 import { afterChange, comesText, eventAt, eventOften, seriesOf, type EventOn, type EventPatch, type Reach } from '../core/calevents'
@@ -104,6 +104,10 @@ export interface DrawerEdit {
 export interface EntryEdit extends DrawerEdit {
   title?: string
   ledger?: string
+  /** The heading it stands under in its ledger, by name; null or "" for none. */
+  section?: string | null
+  /** 1 the most, 2 or 3; null for none. As a number, or as somebody says it: "p1", "high". */
+  priority?: number | string | null
   estimate_min?: number | null
   due?: string | null
   not_before?: string | null
@@ -224,6 +228,17 @@ function editEntry(d: Draft, id: string, p: EntryEdit) {
   const from = patch.notBefore !== undefined ? patch.notBefore : cur.notBefore
   if (due && from && from > due) throw new ToolError(`not_before (${local(from, tz)}) is after due (${local(due, tz)}). Change or clear one of them.`)
   if (p.up_next !== undefined) patch.rush = p.up_next
+  if (p.priority !== undefined) {
+    const level = p.priority === null ? null : levelOf(String(p.priority))
+    if (level === undefined) throw new ToolError(`"${p.priority}" is no priority. It is 1, 2 or 3, 1 the most, or null for none.`)
+    patch.level = level
+  }
+  if (p.section !== undefined) {
+    const l = ledgerOf(d.s, patch.ledgerId !== undefined ? patch.ledgerId : cur.ledgerId)
+    const to = typedSection(l?.sections ?? [], p.section ?? '')
+    if (to === undefined) throw new ToolError(l ? noSection(l, p.section!) : 'The tray has no sections. Give the ledger with it.')
+    patch.sectionId = to
+  }
   if (p.one_piece !== undefined) patch.splittable = !p.one_piece
   if (p.off_calendar !== undefined) patch.offCalendar = p.off_calendar
   if (p.tags || p.add_tags || p.remove_tags) {
@@ -250,6 +265,8 @@ function editEntry(d: Draft, id: string, p: EntryEdit) {
   }
 }
 
+const noSection = (l: Pick<Ledger, 'name' | 'sections'>, name: string) => `${l.name} has no section called "${name}". ${l.sections?.length ? `It has: ${l.sections.map((x) => x.name).join(', ')}. ` : ''}mayorly_update_ledger with add_sections makes one.`
+
 const NOTHING = 'Nothing to change was given. Name at least one field.'
 const given = (p: object) => Object.values(p).some((v) => v !== undefined)
 /** Notes that were written over, said back once, so a mistake can be undone. */
@@ -260,7 +277,7 @@ export function updateEntry(d: Draft, id: string, p: EntryEdit) {
   const was = openOr(d.s, id)
   editEntry(d, id, p)
   const e = openOr(d.s, id)
-  const moved = was.ledgerId !== e.ledgerId ? ` It is now in ${ledgerOf(d.s, e.ledgerId)?.name ?? 'the tray'}.` : ''
+  const moved = was.ledgerId !== e.ledgerId ? ` It is now in ${placeInShelf(d.s, e, 'the tray')}.` : ''
   return { summary: `Updated "${e.title}".${moved}`, entry: entryFull(d.s, e, d.ctx.now), ...overwritten(was.notes, p) }
 }
 
@@ -278,7 +295,7 @@ export function createEntry(d: Draft, p: EntryEdit & { title: string }, start = 
     if (go) d.do(go)
   }
   const e = openOr(d.s, id)
-  return { summary: `Filed "${e.title}" to ${ledgerOf(d.s, e.ledgerId)?.name ?? 'the tray'}.`, entry: entryFull(d.s, e, d.ctx.now) }
+  return { summary: `Filed "${e.title}" to ${placeInShelf(d.s, e, 'the tray')}.`, entry: entryFull(d.s, e, d.ctx.now) }
 }
 
 export function deleteEntry(d: Draft, id: string) {
@@ -387,7 +404,14 @@ export function removeCouchItem(d: Draft, id: string, finished: boolean) {
 
 // ---- Ledgers ----
 
-export interface LedgerEdit { name?: string; code?: string; criterion?: string; icon?: string; color?: string; pays_coins?: boolean; work?: boolean; /** Hours of focus a week they would like it to have; null for none. */ weekly_hours?: number | null }
+/** The headings inside a ledger, by name. */
+export interface SectionsEdit {
+  /** All of them, in this order: one that is left out goes, one that is not there is made, and `from` and `to` is one that is called otherwise. */
+  sections?: (string | { from: string; to: string })[]
+  add_sections?: string[]
+  remove_sections?: string[]
+}
+export interface LedgerEdit extends SectionsEdit { name?: string; code?: string; criterion?: string; icon?: string; color?: string; pays_coins?: boolean; work?: boolean; /** Hours of focus a week they would like it to have; null for none. */ weekly_hours?: number | null }
 
 export const iconNamed = (icon: string): string | undefined => ((name) => (GLYPH_NAMES.includes(name) ? name : undefined))(icon.trim().toLowerCase().replace(/[\s_]+/g, '-'))
 const iconOr = (icon: string) => {
@@ -409,9 +433,35 @@ function setWork(d: Draft, id: string, work: boolean | undefined) {
   const ids = cal.work.ledgerIds.filter((x) => x !== id)
   d.do({ type: 'settings/update', patch: { calendar: { ...cal, work: { ...cal.work, ledgerIds: work ? [...ids, id] : ids } } } })
 }
+/** A ledger's sections as they are to be. Those that stay keep their ids, and so the tasks that stand in them. */
+function sectionsGiven(l: Ledger, p: SectionsEdit): Section[] | undefined {
+  if (!p.sections && !p.add_sections && !p.remove_sections) return undefined
+  const was = l.sections ?? []
+  const known = (name: string) => {
+    const is = sectionNamed(was, name)
+    if (!is) throw new ToolError(`${l.name} has no section called "${name}". ${was.length ? `It has: ${was.map((x) => x.name).join(', ')}.` : 'It has none.'}`)
+    return is
+  }
+  let list: Section[] = p.sections ? [] : [...was]
+  const put = (name: string, id?: string) => {
+    const is = sectionName(name)
+    if (!is) throw new ToolError('A section needs a name.')
+    if (sectionNamed(list, is)) throw new ToolError(`${l.name} would have two sections called "${is}". Each name is there once.`)
+    list.push({ id: id ?? newSectionId([...was, ...list], l.id, is), name: is })
+  }
+  for (const x of p.sections ?? []) {
+    if (typeof x !== 'string') put(x.to, known(x.from).id)
+    else ((is) => put(is?.name ?? x, is?.id))(sectionNamed(was, x))
+  }
+  for (const name of p.add_sections ?? []) if (!sectionNamed(list, name)) put(name)
+  const off = new Set((p.remove_sections ?? []).map((name) => known(name).id))
+  list = list.filter((x) => !off.has(x.id))
+  if (list.length > Math.max(SECTIONS_MAX, was.length)) throw new ToolError(`A ledger holds ${SECTIONS_MAX} sections at most; that would be ${list.length}.`)
+  return list
+}
 const ledgerOut = (s: MayorlyState, id: string) => {
   const l = ledgerOf(s, id)!
-  return { id: l.id, code: l.code, name: l.name, criterion: l.criterion, icon: l.glyph, color: l.theme ?? 'amber', pays_coins: l.pays !== false, work: s.settings.calendar.work.ledgerIds.includes(l.id), weekly_hours: l.aimMin ? l.aimMin / 60 : null }
+  return { id: l.id, code: l.code, name: l.name, criterion: l.criterion, icon: l.glyph, color: l.theme ?? 'amber', pays_coins: l.pays !== false, work: s.settings.calendar.work.ledgerIds.includes(l.id), weekly_hours: l.aimMin ? l.aimMin / 60 : null, sections: (l.sections ?? []).map((x) => x.name) }
 }
 
 export function createLedger(d: Draft, p: LedgerEdit & { name: string; criterion: string }) {
@@ -422,6 +472,8 @@ export function createLedger(d: Draft, p: LedgerEdit & { name: string; criterion
   const l = d.s.ledgers.at(-1)
   if (!l || !same(l.name, p.name)) throw new ToolError('Mayorly did not make that ledger. The name may be empty.')
   if (p.weekly_hours) d.do({ type: 'ledger/update', id: l.id, patch: { aimMin: p.weekly_hours * 60 } })
+  const sections = sectionsGiven(l, p)
+  if (sections?.length) d.do({ type: 'ledger/update', id: l.id, patch: { sections } })
   setWork(d, l.id, p.work)
   return { summary: `Made the ledger ${l.name} (${l.code}).`, ledger: ledgerOut(d.s, l.id) }
 }
@@ -429,11 +481,13 @@ export function createLedger(d: Draft, p: LedgerEdit & { name: string; criterion
 export function updateLedger(d: Draft, name: string, p: LedgerEdit) {
   if (!given(p)) throw new ToolError(NOTHING)
   const l = realLedger(d.s, name)
-  const patch = { name: p.name, code: p.code === undefined ? undefined : codeFree(d.s, p.code, l.id), criterion: p.criterion, glyph: p.icon === undefined ? undefined : iconOr(p.icon), theme: p.color as LedgerTheme | undefined, pays: p.pays_coins, aimMin: p.weekly_hours === undefined ? undefined : (p.weekly_hours ?? 0) * 60 }
+  const patch = { name: p.name, code: p.code === undefined ? undefined : codeFree(d.s, p.code, l.id), criterion: p.criterion, glyph: p.icon === undefined ? undefined : iconOr(p.icon), theme: p.color as LedgerTheme | undefined, pays: p.pays_coins, aimMin: p.weekly_hours === undefined ? undefined : (p.weekly_hours ?? 0) * 60, sections: sectionsGiven(l, p) }
+  const gone = new Set((l.sections ?? []).filter((x) => patch.sections && !patch.sections.some((y) => y.id === x.id)).map((x) => x.id))
+  const left = d.s.entries.filter((e) => e.doneAt === null && e.sectionId && gone.has(e.sectionId)).length
   if (given(patch)) d.do({ type: 'ledger/update', id: l.id, patch })
   setWork(d, l.id, p.work)
   const out = ledgerOut(d.s, l.id)
-  return { summary: `Updated ${out.name} (${out.code}).`, ledger: out }
+  return { summary: `Updated ${out.name} (${out.code}).${left ? ` ${left} open ${left === 1 ? 'entry that stood in a section it no longer has stays' : 'entries that stood in a section it no longer has stay'} in it, without one.` : ''}`, ledger: out }
 }
 
 export function deleteLedger(d: Draft, name: string, into: string | undefined) {

@@ -13,6 +13,8 @@ type Series = Days & Pick<Entry, 'repeat'>
 
 /** The first one of a series: what its id is without the day. */
 const rootOf = (id: Id): Id => /^again:(.+):\d{4}-\d\d-\d\d$/.exec(id)?.[1] ?? id
+/** One name for all the tasks of a series, whichever of them this is. */
+export const seriesOfTask = rootOf
 /** The next one's id: the same on every device that clears it. */
 export const againId = (id: Id, day: string): Id => `again:${rootOf(id)}:${day}`
 
@@ -88,7 +90,7 @@ export function nextRound(e: Entry, now: Epoch, tz: string): Entry | null {
   if (at.remindAt) next.remindAt = at.remindAt
   // Its steps are all to do again. They keep their ids: two devices that clear it make one list of them.
   if (e.subtasks?.length) next.subtasks = e.subtasks.map((t) => ({ ...t, done: false }))
-  for (const k of ['notes', 'files', 'splittable', 'minChunkMin', 'maxChunkMin', 'offCalendar', 'cues', 'watch', 'alarm', 'place'] as const) if (e[k] !== undefined) (next as unknown as Record<string, unknown>)[k] = structuredClone(e[k])
+  for (const k of ['notes', 'files', 'splittable', 'minChunkMin', 'maxChunkMin', 'offCalendar', 'cues', 'watch', 'alarm', 'place', 'level', 'sectionId'] as const) if (e[k] !== undefined) (next as unknown as Record<string, unknown>)[k] = structuredClone(e[k])
   return next
 }
 

@@ -1,6 +1,6 @@
 import {
-  brief, cleanBy, cut, dayAt, dueText, everOn, repeatLine, saidLine, TALK_MOST, talkOn, whenLine, whenSaid,
-  type Action, type Entry, type Epoch, type Id, type Ledger, type MayorlyState,
+  brief, cleanBy, cleanLevel, cleanSections, cut, dayAt, dueText, everOn, repeatLine, saidLine, TALK_MOST, talkOn, whenLine, whenSaid,
+  type Action, type Entry, type Epoch, type Id, type Ledger, type Level, type MayorlyState,
 } from '../core/index'
 import { agentWriter, writtenBy } from './sync-writer'
 import { THEME_COLORS } from './themes'
@@ -122,12 +122,12 @@ const NOTES_SHOWN = 4000
 const TALK_SHOWN = 50
 
 export interface ListLine { id: Id; text: string; done: boolean }
-export interface ListTask { id: Id; title: string; /** "tomorrow", "Fri 5 PM", "from Mon"; `late` alone is told apart. */ due?: string; late?: true; notes?: string; lines?: ListLine[]; /** Whose it is, where somebody took it. */ who?: string; /** Nobody has it, and it may be taken. */ free?: true; /** What was said about it, the oldest first; '' is whose list it is. */ talk?: { id: Id; by: string; text: string }[] }
+export interface ListTask { id: Id; title: string; /** Which of the list's `sections` it stands under, counted from 0; without it it stands above them. */ under?: number; /** How much it matters to whose list it is: 1 the most, 2 or 3. */ level?: Level; /** "tomorrow", "Fri 5 PM", "from Mon"; `late` alone is told apart. */ due?: string; late?: true; notes?: string; lines?: ListLine[]; /** Whose it is, where somebody took it. */ who?: string; /** Nobody has it, and it may be taken. */ free?: true; /** What was said about it, the oldest first; '' is whose list it is. */ talk?: { id: Id; by: string; text: string }[] }
 /** All that a guest is told. */
-export interface ListView { name: string; color: string; edit: boolean; open: ListTask[]; /** Open ones past those shown. */ more: number; /** Ticked off today, the latest first. */ done: { id: Id; title: string }[] }
+export interface ListView { name: string; color: string; edit: boolean; /** The headings something open stands under, in their order; missing where there is none. */ sections?: string[]; /** Those without a heading first, then heading by heading. */ open: ListTask[]; /** Open ones past those shown. */ more: number; /** Ticked off today, the latest first. */ done: { id: Id; title: string }[] }
 
 /** What of the account the page is made from: the server reads no more of the document than this. */
-export interface ListSource { ledger: Pick<Ledger, 'id' | 'name' | 'theme'> | null; entries: Entry[]; tz: string }
+export interface ListSource { ledger: Pick<Ledger, 'id' | 'name' | 'theme' | 'sections'> | null; entries: Entry[]; tz: string }
 
 export const sourceOf = (s: MayorlyState, ledgerId: Id): ListSource => ({
   ledger: s.ledgers.find((l) => l.id === ledgerId) ?? null,
@@ -145,14 +145,20 @@ export function listOf(from: ListSource, choice: ShareChoice, now: Epoch): ListV
   const guests = guestsOf(mine, ledger.id)
   // What is put off stands behind what is for now, and what waits behind that, as in the app; one that somebody here took stays where it is.
   const rank = (e: Entry) => (e.wait && !takenBy(e, ledger.id, guests) ? 2 : e.notBefore && e.notBefore > now ? 1 : 0)
-  const open = mine.filter((e) => e.doneAt === null).sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? a.notBefore! - b.notBefore! : 0) || a.order - b.order)
+  const all = cleanSections(ledger.sections)
+  const placeOf = (e: Entry) => all.findIndex((x) => x.id === e.sectionId)
+  const open = mine.filter((e) => e.doneAt === null).sort((a, b) => placeOf(a) - placeOf(b) || rank(a) - rank(b) || (rank(a) === 1 ? a.notBefore! - b.notBefore! : 0) || a.order - b.order)
+  const shown = open.slice(0, SHOWN_MOST)
+  // A heading with nothing under it says nothing to a guest, who can put nothing there.
+  const under = all.filter((x) => shown.some((e) => e.sectionId === x.id))
   const today = dayAt(now, tz)
   const done = mine.filter((e) => typeof e.doneAt === 'number' && e.doneAt <= now + DAY && dayAt(e.doneAt, tz) === today).sort((a, b) => b.doneAt! - a.doneAt!)
   return {
     name: text(ledger.name, 80),
     color: THEME_COLORS[ledger.theme ?? 'amber'] ?? THEME_COLORS.amber,
     edit: choice.edit,
-    open: open.slice(0, SHOWN_MOST).map((e) => taskOut(e, ledger.id, choice, guests, now, tz)),
+    ...(under.length ? { sections: under.map((x) => x.name) } : {}),
+    open: shown.map((e) => ((at) => ({ ...taskOut(e, ledger.id, choice, guests, now, tz), ...(at >= 0 ? { under: at } : {}) }))(under.findIndex((x) => x.id === e.sectionId))),
     more: Math.max(0, open.length - SHOWN_MOST),
     done: done.slice(0, DONE_MOST).map((e) => ({ id: e.id, title: text(e.title, TITLE_MOST) })),
   }
@@ -181,7 +187,7 @@ function taskOut(e: Entry, ledgerId: Id, choice: ShareChoice, guests: Set<string
   const who = takenBy(e, ledgerId, guests)
   const talk = talkOn(e, ledgerId).slice(-TALK_SHOWN).map((x) => ({ id: x.id, by: cleanBy(x.by), text: saidLine(x.text) }))
   return {
-    id: e.id, title: text(e.title, TITLE_MOST),
+    id: e.id, title: text(e.title, TITLE_MOST), ...(cleanLevel(e.level) ? { level: cleanLevel(e.level)! } : {}),
     ...(due ? { due: due.text, ...(due.tone === 'late' ? { late: true as const } : {}) } : from ? { due: from } : {}),
     ...(notes ? { notes } : {}), ...(lines.length ? { lines } : {}), ...(who ? { who } : !e.wait && choice.edit ? { free: true as const } : {}), ...(talk.length ? { talk } : {}),
   }

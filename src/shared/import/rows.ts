@@ -30,10 +30,12 @@ export interface Row {
   checklist: Step[]
   /** The project or the list it is in. */
   group: string | null
-  /** The section, heading or folder between the two. */
+  /** The section, heading, column or folder between the two: a section of the ledger it goes into. */
   section: string | null
   tags: string[]
   priority: Priority | null
+  /** Ahead of everything else, which only Mayorly's own files say. */
+  rush?: boolean
   estimateMin: number | null
   done: boolean
   doneAt: When | null
@@ -68,7 +70,7 @@ export const KIND_NAMES: Record<Kind, string> = {
 }
 
 /** What a column of a table can be. */
-export const FIELDS = ['title', 'notes', 'group', 'section', 'due', 'dueTime', 'notBefore', 'estimate', 'priority', 'tags', 'checklist', 'repeat', 'status', 'doneAt', 'createdAt', 'link', 'key', 'parent'] as const
+export const FIELDS = ['title', 'notes', 'group', 'section', 'due', 'dueTime', 'notBefore', 'estimate', 'priority', 'upNext', 'tags', 'checklist', 'repeat', 'status', 'doneAt', 'createdAt', 'link', 'key', 'parent'] as const
 export type Field = (typeof FIELDS)[number]
 /** Which column each is in, from 0. */
 export type Columns = Partial<Record<Field, number>>

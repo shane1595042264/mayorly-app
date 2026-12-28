@@ -1,4 +1,4 @@
-import { blockElapsed, clearing, cut, findTasks, foldSearch, lastAt, onDeskId, prefixClerk, titleSaid, ringSaid, type Action, type Id, type MayorlyState } from '../core/index'
+import { blockElapsed, clearing, cut, findTasks, foldSearch, lastAt, onDeskId, placeInShelf, prefixClerk, titleSaid, ringSaid, type Action, type Id, type MayorlyState } from '../core/index'
 import type { Step } from './meaning'
 import { asSaid, digitsOf } from './numbers'
 import { deskEnd } from './switchlog'
@@ -531,8 +531,7 @@ export function whereIs(s: MayorlyState, undo: Action[]): string | null {
   if (a?.type === 'calendar/event-delete') return 'the calendar'
   if (a?.type === 'chore/remove') return 'the chores'
   if (a?.type !== 'entry/delete') return null
-  const ledgerId = s.entries.find((e) => e.id === a.id)?.ledgerId
-  return s.ledgers.find((l) => l.id === ledgerId)?.name ?? 'the tray'
+  return placeInShelf(s, s.entries.find((e) => e.id === a.id) ?? { ledgerId: null }, 'the tray')
 }
 
 /** What the phone keeps for Siri while no page runs: where to send a command, this phone as the server needs it (sent as it is), and the tasks. */

@@ -35,7 +35,19 @@ export interface Ledger {
   theme?: LedgerTheme
   /** Hours of focus a week you would like it to have, in minutes. Shown, and nothing hangs on it. */
   aimMin?: number
+  /** The headings its tasks can stand under, in their order (core/sections.ts). Missing where nobody made one; empty where the last one was taken off. */
+  sections?: Section[]
 }
+
+/** A heading inside a ledger, and nothing else: it has no settings and no rules, and the flow does not know of it. */
+export interface Section {
+  /** Worked out from its ledger and the name it was made with, so two devices that make the same one have made one. A new name leaves it. */
+  id: Id
+  name: string
+}
+
+/** How much a task matters, 1 the most. None is the ordinary case. */
+export type Level = 1 | 2 | 3
 
 export interface Entry {
   id: Id
@@ -91,6 +103,14 @@ export interface Entry {
   putOffs?: number
   /** Up next: placed ahead of every deadline. */
   rush?: boolean
+  /**
+   * How much it matters, by hand (core/levels.ts). It settles what the calendar takes first of two that are due alike, and
+   * moves nothing in the flow or on the desk. Missing for none, and null where one was taken off: so that is told apart
+   * from a task an app that does not know of levels wrote anew.
+   */
+  level?: Level | null
+  /** The section of its ledger it stands in (core/sections.ts). Missing for none, and null where it was taken out of one. */
+  sectionId?: Id | null
   /** Missing means true: the planner may cut it into chunks of minChunkMin or more. */
   splittable?: boolean
   /** Smallest and largest chunk, minutes. Missing means the calendar setting and no cap. */
@@ -173,6 +193,9 @@ export interface ImportItem {
   checklist: string[]
   estimateMin: number | null
   rush: boolean
+  level?: Level | null
+  /** One of its ledger's, made before this in the same breath. */
+  sectionId?: Id | null
   repeat?: ChoreRepeat | null
   /** When it rings, where that is said beside the due, and where. */
   remindAt?: Epoch | null
@@ -809,7 +832,7 @@ export interface TipSettings {
 
 /** Which of the tasks a view of the flow has, in which order. */
 export type FlowView = 'all' | 'today' | 'coming' | 'none' | 'waiting'
-export type FlowOrder = 'yours' | 'due' | 'ledger' | 'new' | 'short'
+export type FlowOrder = 'yours' | 'level' | 'due' | 'ledger' | 'new' | 'short'
 /** A view of the flow kept: what is looked at, in which order, and the words it has to hold. Told apart by its name, capitals or not. */
 export interface KeptView {
   name: string

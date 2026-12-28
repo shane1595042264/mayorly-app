@@ -34,7 +34,7 @@ A token is a password to your list. End one in Settings and it stops working at 
 | `ledger` | A ledger's code, name or id. `tray` is what is filed nowhere. |
 | `due_before` | Due before this moment: `2026-12-14T17:00` in your own time zone, a day (`2026-12-14`, which means before it begins), `today` or `tomorrow`. |
 | `tag` | With this tag, the # left out. |
-| `q` | Words that have to be in the title, notes, ledger or tags. `-word` leaves out, `~15` is for what fits in 15 minutes: the same as in the flow's own box. |
+| `q` | Words that have to be in the title, notes, ledger, section or tags. `-word` leaves out, `~15` is for what fits in 15 minutes, `p1` is priority 1: the same as in the flow's own box. |
 | `limit`, `offset` | 50 at a time unless you say otherwise, 200 at most. `next_offset` is there while there are more. |
 
 ```sh
@@ -48,6 +48,7 @@ curl -G "$MAYORLY/tasks" -H "Authorization: Bearer $MAYORLY_TOKEN" -d ledger=HOM
       "id": "0b1f6a52-8f0e-4b8e-9a53-2f6f3d1f7f10",
       "title": "Water the ferns",
       "ledger": { "code": "HOM", "name": "Home" },
+      "section": null,
       "state": "open",
       "position": 2,
       "estimate_min": 10,
@@ -58,6 +59,7 @@ curl -G "$MAYORLY/tasks" -H "Authorization: Bearer $MAYORLY_TOKEN" -d ledger=HOM
       "place": null,
       "repeat": "once",
       "up_next": false,
+      "priority": null,
       "tags": ["garden"],
       "waiting": null,
       "one_piece": false,
@@ -79,7 +81,7 @@ curl -G "$MAYORLY/tasks" -H "Authorization: Bearer $MAYORLY_TOKEN" -d ledger=HOM
 }
 ```
 
-Days and times are said as the clock on your wall has them, in `time_zone`. `state` is `open`, `cleared` (then `cleared` says when) or `deleted`. New fields may be added at any time, so read past what you do not know.
+Days and times are said as the clock on your wall has them, in `time_zone`. `section` is the name of the heading a task stands under in its ledger, and `priority` is 1, 2 or 3, where 1 is the most; both are `null` for most. `state` is `open`, `cleared` (then `cleared` says when) or `deleted`. New fields may be added at any time, so read past what you do not know.
 
 ### One task
 
@@ -90,6 +92,8 @@ curl "$MAYORLY/tasks/$ID" -H "Authorization: Bearer $MAYORLY_TOKEN"
 ```
 
 ### Ledgers
+
+Each with its code, its name, what belongs in it and `sections`, the headings inside it in their order. Sections are made in the app.
 
 ```sh
 curl "$MAYORLY/ledgers" -H "Authorization: Bearer $MAYORLY_TOKEN"
@@ -105,7 +109,7 @@ curl "$MAYORLY/desk" -H "Authorization: Bearer $MAYORLY_TOKEN"
 
 ## Adding
 
-`POST /tasks` with a line, as you would type it in Capture. A ledger's code in front, a day, how often, a tag and an estimate are all read. A line that names no ledger waits in the tray, and the clerk on a computer files it.
+`POST /tasks` with a line, as you would type it in Capture. A ledger's code in front, or with a section (`HOM/garden:`), a day, how often, a tag, an estimate and a priority (`p1`) are all read. A line that names no ledger waits in the tray, and the clerk on a computer files it.
 
 ```sh
 curl "$MAYORLY/tasks" -H "Authorization: Bearer $MAYORLY_TOKEN" -H "Content-Type: application/json" \
@@ -168,6 +172,8 @@ curl -X PATCH "$MAYORLY/tasks/$ID" -H "Authorization: Bearer $MAYORLY_TOKEN" -H 
 | Field | What it is |
 |---|---|
 | `title`, `ledger` | Its name and where it is filed: a code, name or id, or `tray`. |
+| `section` | The heading it stands under in its ledger, by name, or `null` for none. One that is not there is refused, and the sentence names those that are. |
+| `priority` | How much it matters: `1` the most, `2` or `3`, or `null` for none. Of two that are due alike the calendar takes it first; it moves nothing in the flow. |
 | `due`, `not_before` | A day (`2030-01-15`, which is the end of it for `due`) or a moment (`2030-01-15T17:00`) in your time zone, or `null` for none. |
 | `remind_at` | When every device rings for it. |
 | `alarm` | `true`: what it rings by is an alarm, which goes on until it is answered, on an iPhone through silent mode and Focus. Only with `remind_at` or a due with a time. |

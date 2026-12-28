@@ -8,11 +8,11 @@ Mayorly is for one person. One ledger of theirs, the groceries say, can be seen 
 
 ## What a guest sees
 
-The ledger's name and colour; its open tasks (300 at most, and how many more) with due days and checklists; what was ticked off today; notes where that was chosen; whose each task is, and what was written under it on this list. Nothing else leaves the server: no other ledger, no desk, coins, estimates, tags, calendar or criterion, and nothing about the owner. `listOf` in `src/shared/share.ts` names each field that goes out, so a field added to an entry one day stays in.
+The ledger's name and colour; its open tasks (300 at most, and how many more) with due days, checklists and how much each matters where it was given a priority (p1, p2 or p3); the sections of the ledger as headings, in their order, those with something open under them, and what stands in none above them; what was ticked off today; notes where that was chosen; whose each task is, and what was written under it on this list. Nothing else leaves the server: no other ledger, no desk, coins, estimates, tags, calendar or criterion, and nothing about the owner. `listOf` in `src/shared/share.ts` names each field that goes out, so a field added to an entry one day stays in.
 
 ## What a guest can do
 
-Add a task (a day in its words is read as Capture reads it: milk by Friday), tick one off, put back one that was ticked off today, tick the lines of a checklist, take a task (I will do it) and give it back, write a line under one, and take back what that same page just added or wrote, for ten minutes. A guest cannot rename, move, delete, write notes or start anything. `stepsOf` in `src/shared/share.ts` turns each into reducer actions.
+Add a task (a day in its words is read as Capture reads it: milk by Friday), tick one off, put back one that was ticked off today, tick the lines of a checklist, take a task (I will do it) and give it back, write a line under one, and take back what that same page just added or wrote, for ten minutes. A guest cannot rename, move, delete, write notes or start anything, and chooses neither a section nor a priority: what they add stands above the headings, and a p1 they write is a word like any other. `stepsOf` in `src/shared/share.ts` turns each into reducer actions.
 
 Each is an ordinary edit of the account, as the connector makes one (`docs/connector.md`): through `reduce()`, saved as the next revision, claiming no desk, written by `connector:<name>`. Every device hears of it at once and the owner can undo it by hand like anything else. Ticking off the very task the timer is on clears it as an agent would, and the desk goes on to the next.
 
