@@ -1,16 +1,21 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 import WidgetKit
 
 // The desk's Live Activity: on the lock screen, and in the Dynamic Island on the iPhones that
 // have one. The clock counts down by itself (Text with a timer interval), so the app updates the
 // activity only when the block changes. The tomato is the founder's drawing, 16 px, shown at a
-// whole multiple (16 pt and 32 pt are 3x and 6x on a 3x screen) with no smoothing.
+// whole multiple (16 pt and 32 pt are 3x and 6x on a 3x screen) with no smoothing. HomeWidgets.swift
+// has the widgets.
 
 @main
 struct DeskWidgets: WidgetBundle {
     var body: some Widget {
         DeskLiveActivity()
+        DeskHomeWidget()
+        TodayWidget()
+        CaptureWidget()
     }
 }
 
@@ -24,8 +29,15 @@ extension Color {
 
 struct TomatoMark: View {
     let size: CGFloat
-    var body: some View {
-        Image("tomato").interpolation(.none).resizable().frame(width: size, height: size)
+    var body: some View { drawn.accessibilityHidden(true) }
+
+    @ViewBuilder private var drawn: some View {
+        // As it is drawn, on a home screen whose icons are tinted too.
+        if #available(iOS 18.0, *) {
+            Image("tomato").interpolation(.none).resizable().widgetAccentedRenderingMode(.fullColor).frame(width: size, height: size)
+        } else {
+            Image("tomato").interpolation(.none).resizable().frame(width: size, height: size)
+        }
     }
 }
 
@@ -117,6 +129,102 @@ func clockText(_ seconds: Double) -> String {
     return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
 }
 
+/// What is drawn: the block the activity went out with, or the one that is on by now. iOS draws an activity once more by
+/// itself, a moment after the block is over, and then not again until Mayorly says something new. So from there on what
+/// it shows has to be true at any time, and it is: each row has its own clock, which stands at the block's length until
+/// that block begins and runs down through it.
+@available(iOS 16.2, *)
+struct DeskLook {
+    let state: DeskAttributes.ContentState
+    /// The blocks behind it, where they are drawn.
+    let then: [DeskShown.Block]
+    /// The sitting is over, or nobody knows how it goes on.
+    let over: Bool
+
+    init(_ s: DeskAttributes.ContentState, stale: Bool) {
+        if stale, let on = s.after(end: Date()) {
+            (state, then, over) = (on.state, on.then, false)
+        } else {
+            (state, then, over) = (s, [], stale)
+        }
+    }
+}
+
+/// The buttons under the clock (DeskButtons.swift). iOS 17 and later; before that a tap opens Mayorly, as anywhere else on it.
+@available(iOS 17.0, *)
+struct DeskButtonRow: View {
+    let rest: Bool
+    let paused: Bool
+    let waits: Bool
+    let done: String?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if paused {
+                button(waits ? "Start" : "Resume", .resume)
+            } else if rest {
+                button("Skip rest", .skip)
+            } else {
+                button("Pause", .pause)
+            }
+            if let done { button("Done", .done, of: done) }
+        }
+    }
+
+    private func button(_ says: String, _ does: DeskButtonIntent.Does, of: String? = nil) -> some View {
+        Button(intent: DeskButtonIntent(does, of: of)) {
+            Text(says)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 30)
+                .background(Capsule().fill(.white.opacity(0.16)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+@available(iOS 16.2, *)
+struct DeskControls: View {
+    let look: DeskLook
+    var body: some View {
+        if #available(iOS 17.0, *), !look.over {
+            let s = look.state
+            DeskButtonRow(rest: s.rest == true, paused: s.paused, waits: s.waits == true, done: s.done)
+        }
+    }
+}
+
+/// A block that comes after the one that is on.
+@available(iOS 16.2, *)
+struct DeskNextRow: View {
+    let block: DeskShown.Block
+    var body: some View {
+        HStack(spacing: 8) {
+            Capsule().fill(Color(hex: block.color)).frame(width: 3, height: 14)
+            Text(block.title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(.white.opacity(0.75))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if let end = block.end, end > block.start {
+                    Text(timerInterval: Date(ms: block.start)...Date(ms: end), countsDown: true)
+                } else {
+                    Text(clockText((block.left ?? 0) / 1000))
+                }
+            }
+            .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+            .foregroundColor(.white.opacity(0.75))
+            .multilineTextAlignment(.trailing)
+            .lineLimit(1)
+            .frame(width: 64, alignment: .trailing)
+        }
+    }
+}
+
 @available(iOS 16.2, *)
 struct DeskClock: View {
     let state: DeskAttributes.ContentState
@@ -154,38 +262,54 @@ struct DeskBar: View {
 }
 
 @available(iOS 16.2, *)
-struct DeskLockScreen: View {
-    let state: DeskAttributes.ContentState
-    let stale: Bool
-    private var hours: Bool { state.paused ? state.left >= 3600 : state.end.map { $0.timeIntervalSince(state.start) >= 3600 } ?? true }
+struct DeskWords: View {
+    let look: DeskLook
+    let small: Bool
     var body: some View {
-        let accent = Color(hex: state.color)
-        VStack(alignment: .leading, spacing: 10) {
+        let s = look.state
+        VStack(alignment: .leading, spacing: small ? 1 : 2) {
+            Text(s.note ?? (look.over ? "Block over" : s.kind))
+                .font(.system(size: small ? 12 : 13, weight: .semibold))
+                .foregroundColor(.white.opacity(s.note == nil ? 0.6 : 0.9))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(look.over && !s.next.isEmpty ? s.next : look.then.isEmpty ? DeskShown.says(s.title, s.kind, s.blocks) : s.title)
+                .font(.system(size: small ? 16 : 17, weight: .semibold))
+                .foregroundColor(.white)
+                .lineLimit(small || !look.then.isEmpty ? 1 : 2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+@available(iOS 16.2, *)
+struct DeskLockScreen: View {
+    let look: DeskLook
+
+    var body: some View {
+        let state = look.state
+        let hours = state.paused ? state.left >= 3600 : state.end.map { $0.timeIntervalSince(state.start) >= 3600 } ?? true
+        // iOS cuts off what is higher than 160 points.
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 12) {
-                DeskMark(state: state, stale: stale, place: .lock)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(stale ? "Block over" : state.kind)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.6))
-                    Text(stale && !state.next.isEmpty ? state.next : state.title)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(.white)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                DeskClock(state: state, stale: stale)
+                DeskMark(state: state, stale: look.over, place: .lock)
+                DeskWords(look: look, small: false)
+                DeskClock(state: state, stale: look.over)
                     .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundColor(stale ? .white.opacity(0.6) : accent)
+                    .foregroundColor(look.over ? .white.opacity(0.6) : Color(hex: state.color))
                     .multilineTextAlignment(.trailing)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     // A clock that runs takes all it may have, so one that never shows an hour leaves the task more.
                     .frame(maxWidth: hours ? 120 : 98, alignment: .trailing)
             }
-            DeskBar(state: state, stale: stale)
+            DeskBar(state: state, stale: look.over)
+            ForEach(look.then.prefix(1), id: \.start) { DeskNextRow(block: $0) }
+            DeskControls(look: look)
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
     }
 }
 
@@ -193,19 +317,19 @@ struct DeskLockScreen: View {
 struct DeskLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: DeskAttributes.self) { context in
-            DeskLockScreen(state: context.state, stale: context.isStale)
+            DeskLockScreen(look: DeskLook(context.state, stale: context.isStale))
                 .activityBackgroundTint(Color.black.opacity(0.88))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
-            let state = context.state
-            let stale = context.isStale
+            let look = DeskLook(context.state, stale: context.isStale)
+            let state = look.state
             let accent = Color(hex: state.color)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    DeskMark(state: state, stale: stale, place: .island).padding(.leading, 6).padding(.top, 4)
+                    DeskMark(state: state, stale: look.over, place: .island).padding(.leading, 6).padding(.top, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    DeskClock(state: state, stale: stale)
+                    DeskClock(state: state, stale: look.over)
                         .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundColor(accent)
                         .multilineTextAlignment(.trailing)
@@ -217,22 +341,17 @@ struct DeskLiveActivity: Widget {
                 }
                 // Under the camera, so the task has the island's whole width.
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(stale ? "Block over" : state.kind)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.6))
-                        Text(stale && !state.next.isEmpty ? state.next : state.title)
-                            .font(.system(size: 16, weight: .semibold))
-                            .lineLimit(1)
-                        DeskBar(state: state, stale: stale).padding(.top, 7)
+                    VStack(alignment: .leading, spacing: 8) {
+                        DeskWords(look: look, small: true)
+                        DeskBar(state: state, stale: look.over)
+                        DeskControls(look: look)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 6)
                 }
             } compactLeading: {
-                DeskMark(state: state, stale: stale, place: .compact)
+                DeskMark(state: state, stale: look.over, place: .compact)
             } compactTrailing: {
-                DeskClock(state: state, stale: stale)
+                DeskClock(state: state, stale: look.over)
                     .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
                     .foregroundColor(accent)
                     .multilineTextAlignment(.trailing)
@@ -241,7 +360,7 @@ struct DeskLiveActivity: Widget {
                     .minimumScaleFactor(0.7)
                     .frame(width: 52, alignment: .trailing)
             } minimal: {
-                DeskMark(state: state, stale: stale, place: .minimal)
+                DeskMark(state: state, stale: look.over, place: .minimal)
             }
             .keylineTint(accent)
         }

@@ -9,7 +9,7 @@ enum DeskActivity {
     /// False where the person has Live Activities off.
     static func show(_ state: DeskAttributes.ContentState) async throws -> Bool {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
-        // Stale a little after the end: the island then says the block is over and what is next.
+        // Stale a little after the end. iOS draws it again then, once, and it goes on with the blocks that come after.
         let stale = state.paused ? nil : state.end.map { $0.addingTimeInterval(1) }
         let content = ActivityContent(state: state, staleDate: stale)
         let there = Activity<DeskAttributes>.activities
@@ -23,6 +23,11 @@ enum DeskActivity {
             _ = try Activity.request(attributes: DeskAttributes(), content: content, pushType: nil)
         }
         return true
+    }
+
+    /// What is up now.
+    static var shown: DeskAttributes.ContentState? {
+        Activity<DeskAttributes>.activities.first { $0.activityState == .active || $0.activityState == .stale }?.content.state
     }
 
     static func end() async {

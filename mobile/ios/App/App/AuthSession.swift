@@ -59,6 +59,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ScreenshotPlugin())
         bridge?.registerPluginInstance(AppleSignInPlugin())
         bridge?.registerPluginInstance(BirthdaysPlugin())
+        bridge?.registerPluginInstance(KeptPlugin())
         if #available(iOS 17.0, *) { bridge?.registerPluginInstance(SiriPlugin()) }
     }
 }

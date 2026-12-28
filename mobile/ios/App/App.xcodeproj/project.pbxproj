@@ -35,6 +35,23 @@
 		BF992988FAEF42C1320DDF03 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0F44F7D7078CE3D2214D130F /* WidgetKit.framework */; };
 		E90F8D26A2F286F6E3179984 /* AuthSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A7E517E79033741209FEFB1 /* AuthSession.swift */; };
 		EEF9D449E113BA2461E9A164 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 70BBC68AFE024B3DA3668DAE /* Foundation.framework */; };
+		1FE7979570744CDC81C7AB11 /* Kept.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2258E234648A8090114CC558 /* Kept.swift */; };
+		0C0703536E373853F084DAAF /* Shown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A004B5D64CF64DABEBAD1E7 /* Shown.swift */; };
+		BA84703F313C3BBF351EA849 /* SiriServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 962CCE35EF66FF75143B3553 /* SiriServer.swift */; };
+		E60A26939BF3A78E1704FA6D /* DeskButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD9E7CB8BEAA1ED65A0429DB /* DeskButtons.swift */; };
+		58EBD8B45453C4A0B213427E /* DeskPress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7490F6382113CB79A86B40A0 /* DeskPress.swift */; };
+		51D16FF3B1064DCF368CCB9F /* KeptPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B16487D1B07F98DD64228E74 /* KeptPlugin.swift */; };
+		4E8F3C7FE2CF3E3D8A22AE09 /* Kept.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2258E234648A8090114CC558 /* Kept.swift */; };
+		FF07BFB9FBAA72AA8CB84FDC /* Shown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A004B5D64CF64DABEBAD1E7 /* Shown.swift */; };
+		64A9E7C690847C59B6150C10 /* DeskButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD9E7CB8BEAA1ED65A0429DB /* DeskButtons.swift */; };
+		71851133010D7DE36E11E34C /* HomeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84CA8B3D075BB6E83550A12E /* HomeWidgets.swift */; };
+		7B38EF827F55B401084BCFF5 /* Kept.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2258E234648A8090114CC558 /* Kept.swift */; };
+		5F352274786BBA1B8910E244 /* Shown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A004B5D64CF64DABEBAD1E7 /* Shown.swift */; };
+		9C88DF52B072A1F633204C37 /* SiriServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 962CCE35EF66FF75143B3553 /* SiriServer.swift */; };
+		51ACE44BD66C4FD79AB599B6 /* ShareTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B14D736AD8DBB9954C4048A /* ShareTask.swift */; };
+		BFE77DDE8EF0A2FB827E6B65 /* SharedText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71F1ED32D0436589D689ACAD /* SharedText.swift */; };
+		1AC8A4F1146FE3233B1F7E0C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 41E0198A410F36AC0F6E685E /* Assets.xcassets */; };
+		B8329024A8EA9D42F8241F18 /* ShareTask.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A86C9355851BC390B9FF1D20 /* ShareTask.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -44,6 +61,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 1D17D90C39951C74C253152B;
 			remoteInfo = DeskWidget;
+		};
+		3FFE81FE2C6769581A33DE2F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A36DFF24AEB00DBDD1C41653;
+			remoteInfo = ShareTask;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -55,6 +79,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				B841ABC39CA45E32BC554CED /* DeskWidget.appex in Embed Foundation Extensions */,
+				B8329024A8EA9D42F8241F18 /* ShareTask.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -93,6 +118,19 @@
 		C2A8390DDC7B11CEDE4F6C13 /* LiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveActivity.swift; sourceTree = "<group>"; };
 		C2D1ECE1789AC1DF1EBA0B7A /* DeskWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DeskWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C8C27A4E45E8D3073B33596F /* DeskAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskAttributes.swift; sourceTree = "<group>"; };
+		2258E234648A8090114CC558 /* Kept.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Kept.swift; sourceTree = "<group>"; };
+		8A004B5D64CF64DABEBAD1E7 /* Shown.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Shown.swift; sourceTree = "<group>"; };
+		962CCE35EF66FF75143B3553 /* SiriServer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SiriServer.swift; sourceTree = "<group>"; };
+		CD9E7CB8BEAA1ED65A0429DB /* DeskButtons.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskButtons.swift; sourceTree = "<group>"; };
+		7490F6382113CB79A86B40A0 /* DeskPress.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskPress.swift; sourceTree = "<group>"; };
+		B16487D1B07F98DD64228E74 /* KeptPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeptPlugin.swift; sourceTree = "<group>"; };
+		84CA8B3D075BB6E83550A12E /* HomeWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HomeWidgets.swift; sourceTree = "<group>"; };
+		379D6C1A57D622CB01B83D1C /* DeskWidget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = DeskWidget.entitlements; sourceTree = "<group>"; };
+		1B14D736AD8DBB9954C4048A /* ShareTask.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareTask.swift; sourceTree = "<group>"; };
+		71F1ED32D0436589D689ACAD /* SharedText.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SharedText.swift; sourceTree = "<group>"; };
+		466EE520D6B30C3FBE133A7A /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		75F04FF0F1D15DDFF672E8EF /* ShareTask.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = ShareTask.entitlements; sourceTree = "<group>"; };
+		A86C9355851BC390B9FF1D20 /* ShareTask.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareTask.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -115,6 +153,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		03B1334D90A3EE96B2F0D2D2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -126,6 +171,7 @@
 				504EC3051FED79650016851F /* Products */,
 				5DA3EAD934146BE2D1A595C0 /* Frameworks */,
 				727F43AD91B0952BD3F8A80E /* DeskWidget */,
+				C184EB7B1386C516389D8C6A /* ShareTask */,
 			);
 			sourceTree = "<group>";
 		};
@@ -134,6 +180,7 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
 				C2D1ECE1789AC1DF1EBA0B7A /* DeskWidget.appex */,
+				A86C9355851BC390B9FF1D20 /* ShareTask.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -141,6 +188,12 @@
 		504EC3061FED79650016851F /* App */ = {
 			isa = PBXGroup;
 			children = (
+				2258E234648A8090114CC558 /* Kept.swift */,
+				8A004B5D64CF64DABEBAD1E7 /* Shown.swift */,
+				962CCE35EF66FF75143B3553 /* SiriServer.swift */,
+				CD9E7CB8BEAA1ED65A0429DB /* DeskButtons.swift */,
+				7490F6382113CB79A86B40A0 /* DeskPress.swift */,
+				B16487D1B07F98DD64228E74 /* KeptPlugin.swift */,
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
@@ -180,6 +233,8 @@
 		727F43AD91B0952BD3F8A80E /* DeskWidget */ = {
 			isa = PBXGroup;
 			children = (
+				84CA8B3D075BB6E83550A12E /* HomeWidgets.swift */,
+				379D6C1A57D622CB01B83D1C /* DeskWidget.entitlements */,
 				7E8BB20BFB316374A1514B71 /* DeskWidget.swift */,
 				3BD0FE71A464693C62E32585 /* Info.plist */,
 				41E0198A410F36AC0F6E685E /* Assets.xcassets */,
@@ -194,6 +249,17 @@
 				70BBC68AFE024B3DA3668DAE /* Foundation.framework */,
 			);
 			name = iOS;
+			sourceTree = "<group>";
+		};
+		C184EB7B1386C516389D8C6A /* ShareTask */ = {
+			isa = PBXGroup;
+			children = (
+				1B14D736AD8DBB9954C4048A /* ShareTask.swift */,
+				71F1ED32D0436589D689ACAD /* SharedText.swift */,
+				466EE520D6B30C3FBE133A7A /* Info.plist */,
+				75F04FF0F1D15DDFF672E8EF /* ShareTask.entitlements */,
+			);
+			path = ShareTask;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -229,6 +295,7 @@
 			);
 			dependencies = (
 				F3D0F11593A0EC23DB261D10 /* PBXTargetDependency */,
+				DF6C77612B7970AD92C5CFB1 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -237,6 +304,23 @@
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A36DFF24AEB00DBDD1C41653 /* ShareTask */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D9B5990EFB65AF661B62C2F3 /* Build configuration list for PBXNativeTarget "ShareTask" */;
+			buildPhases = (
+				1886524884A28D95390958D4 /* Sources */,
+				03B1334D90A3EE96B2F0D2D2 /* Frameworks */,
+				B997131253B6DACFAB5B4BA3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ShareTask;
+			productName = ShareTask;
+			productReference = A86C9355851BC390B9FF1D20 /* ShareTask.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -272,6 +356,7 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
 				1D17D90C39951C74C253152B /* DeskWidget */,
+				A36DFF24AEB00DBDD1C41653 /* ShareTask */,
 			);
 		};
 /* End PBXProject section */
@@ -298,6 +383,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B997131253B6DACFAB5B4BA3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1AC8A4F1146FE3233B1F7E0C /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -305,6 +398,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1FE7979570744CDC81C7AB11 /* Kept.swift in Sources */,
+				0C0703536E373853F084DAAF /* Shown.swift in Sources */,
+				BA84703F313C3BBF351EA849 /* SiriServer.swift in Sources */,
+				E60A26939BF3A78E1704FA6D /* DeskButtons.swift in Sources */,
+				58EBD8B45453C4A0B213427E /* DeskPress.swift in Sources */,
+				51D16FF3B1064DCF368CCB9F /* KeptPlugin.swift in Sources */,
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				E90F8D26A2F286F6E3179984 /* AuthSession.swift in Sources */,
@@ -325,8 +424,24 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4E8F3C7FE2CF3E3D8A22AE09 /* Kept.swift in Sources */,
+				FF07BFB9FBAA72AA8CB84FDC /* Shown.swift in Sources */,
+				64A9E7C690847C59B6150C10 /* DeskButtons.swift in Sources */,
+				71851133010D7DE36E11E34C /* HomeWidgets.swift in Sources */,
 				6A3FBE1236B9C93405823639 /* DeskWidget.swift in Sources */,
 				74E2B0DD59282DDBF23477D1 /* DeskAttributes.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1886524884A28D95390958D4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B38EF827F55B401084BCFF5 /* Kept.swift in Sources */,
+				5F352274786BBA1B8910E244 /* Shown.swift in Sources */,
+				9C88DF52B072A1F633204C37 /* SiriServer.swift in Sources */,
+				51ACE44BD66C4FD79AB599B6 /* ShareTask.swift in Sources */,
+				BFE77DDE8EF0A2FB827E6B65 /* SharedText.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -338,6 +453,12 @@
 			name = DeskWidget;
 			target = 1D17D90C39951C74C253152B /* DeskWidget */;
 			targetProxy = 26A5FF73336F93F9C43E1DD8 /* PBXContainerItemProxy */;
+		};
+		DF6C77612B7970AD92C5CFB1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = ShareTask;
+			target = A36DFF24AEB00DBDD1C41653 /* ShareTask */;
+			targetProxy = 3FFE81FE2C6769581A33DE2F /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -521,6 +642,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = DeskWidget/DeskWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -536,6 +658,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DESK_WIDGET";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				VALIDATE_PRODUCT = YES;
@@ -547,6 +670,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
 				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = DeskWidget/DeskWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -562,10 +686,62 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DESK_WIDGET";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
+		};
+		2146D95F3CAF03D75184270F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = ShareTask/ShareTask.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareTask/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.mayorly.ShareTask;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		5CA0B4ACFA7F7DC2A60F7C37 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = ShareTask/ShareTask.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareTask/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.mayorly.ShareTask;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
@@ -593,6 +769,15 @@
 			buildConfigurations = (
 				65BAAC2DA1DE1F42CF35AFF3 /* Release */,
 				C25351CCC2AABF7621E3E31F /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D9B5990EFB65AF661B62C2F3 /* Build configuration list for PBXNativeTarget "ShareTask" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2146D95F3CAF03D75184270F /* Debug */,
+				5CA0B4ACFA7F7DC2A60F7C37 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
