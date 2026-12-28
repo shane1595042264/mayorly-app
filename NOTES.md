@@ -4,6 +4,15 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Priorities, and sections in a ledger
+
+- A task can say how much it matters. Shift+M goes round p1, p2, p3 and none, for all marked tasks at once, or write p1 in the line. It shows as a small flag. Of two tasks due alike the calendar takes the p1 first, and o puts the flow in that order to look at. The desk still goes by your own order. <!-- phone: A task can say how much it matters: Priority in its sheet, or p1, p2, p3 in the line. It shows as a small flag, and Select gives it to many at once. Of two tasks due alike the calendar takes the p1 first. -->
+- A ledger can have sections, headings with their tasks under them. Shift+N in an open ledger writes one. Drag a task there, or write home/garden: water the ferns. On a heading r renames, Space folds, Shift+J and Shift+K move all of it, and x takes it off while its tasks stay. <!-- phone: A ledger can have sections, headings with their tasks under them. Tap New section at the foot of its page, then hold a task to carry it there. Tap a heading to fold it; its dots rename it, move it or take it off, and its tasks stay. -->
+- Press n in an open ledger to write a task right there, under the heading you are on.
+- An import keeps the priorities and sections of Todoist, TickTick, Things and Reminders, and what you write out has both.
+- Voice, Siri, Claude and ChatGPT know both: make the dentist priority 1, put the ferns under Garden. A list you share shows its headings. <!-- phone: To Siri you can say "make the dentist priority 1" or "put the ferns under Garden". -->
+- Done with a daily task that is alone in its ledger, the desk no longer goes straight on with tomorrow's. It keeps that ledger's own time until you pick something. <!-- phone -->
+
 ## Your own calendars, Reminders, and nothing half typed lost
 
 - The calendar can show what your Mac's own Calendar app has: iCloud, Google, Exchange. The first time you open the calendar, macOS asks you once. Which ones are read is in Settings, Calendar, Calendars on this Mac. The plan goes around them, and nothing on them is ever changed.

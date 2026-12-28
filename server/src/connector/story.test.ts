@@ -18,7 +18,7 @@ import { siri } from '../siri.js'
 // lines and a made-up clock. Computers are closed, locked, start again behind the locked screen, crash, are cut off
 // from the network and come back, some with their timer left going; the phone is locked most of the time; answers get lost; some have timer settings of their own. People use whichever device is at hand, whether it has heard of the rest or not, and
 // type prompts to the agent, and on some days talk to Siri with the phone in a pocket, for which the server does it as that phone. Whatever happened, once all have heard, the copies agree, and every minute and coin is there once.
-// STORIES=400 runs more of them (FROM=401 the next ones), SEED=17 the one that failed, PEEK=1 with all it saw, OWN=1 all with timers of their own, SIRI=1 all with Siri, LONGER=1 all with longer requests to her.
+// STORIES=400 runs more of them (FROM=401 the next ones), SEED=17 the one that failed, PEEK=1 with all it saw, OWN=1 all with timers of their own, TIDY=1 all with headings and priorities, SIRI=1 all with Siri, LONGER=1 all with longer requests to her.
 
 const T0 = Date.parse('2026-12-22T15:00:00Z')
 const SEC = 1000
@@ -55,6 +55,8 @@ interface Told {
   gone: { at: number; a: Action }[]
   /** A computer that ran it at that moment and had not heard: it goes on by its own timers, and no minute of that is taken back. */
   beside?: MayorlyState
+  /** Of a computer that was there all along, but another one was used in the moment before that was known: it may have taken it for gone. */
+  unsure?: boolean
 }
 
 /** Something done to the lists, not to the desk. What a run turns to next depends on it, and on when whoever ran it heard. */
@@ -390,7 +392,8 @@ async function story(seed: number) {
       edits.push(e)
       d.hear(e)
     }
-    const bare = !a.type.startsWith('desk/') && stands(claimed) === stands(d.state)
+    // By what it is on and not by its name alone: the next one of a daily task is called the same.
+    const bare = !a.type.startsWith('desk/') && stands(claimed) === stands(d.state) && onDeskId(claimed) === onDeskId(d.state)
     // Nothing having been heard of the computer it runs on, that was taken to be gone, and it is not.
     const there = all.find((x) => x.deviceId === s.desk.device!.id)!
     const mistaken = bare && s.desk.heldAt !== null && claimed.desk.status !== 'running' && runs(there)
@@ -650,7 +653,10 @@ async function story(seed: number) {
     const [was, block] = [d.state.segments.find((x) => x.start <= t.at && (x.end ?? Infinity) > t.at), t.state.desk.block]
     const onIt = !!was && was.kind !== 'rest' && was.kind === block?.kind && id(was) === id(block)
     const ran = toldOf(d.state) === toldOf(t.state) && Date.now() - (blockEndsAt(t.state) ?? Infinity) <= SLEEP_GAP_MS
-    if (d.up && t.on === d.deviceId && d.state.desk.status === 'running' && d.state.desk.heldAt === null && (onIt || ran)) t.away = false
+    if (d.up && t.on === d.deviceId && d.state.desk.status === 'running' && d.state.desk.heldAt === null && (onIt || ran)) {
+      t.unsure = t.away && told.some((x) => x.at > t.at && x.on !== d.deviceId && !server.heard.has(x))
+      t.away = false
+    }
     if (d.up) woke(d)
     d.sync.poke()
     await pass(2 * SEC)
@@ -685,7 +691,40 @@ async function story(seed: number) {
     log.push(`   (lists) server: ${lists(doc)}`, ...all.map((d) => `   (lists) ${d.name}: ${lists(d.state)}`))
     for (const d of all) log.push(`   [${label}] ${d.name}${d.up ? '' : ' (away)'} r${d.sync.current().revision} ${stands(d.state)} claim ${clock(d.state.desk.device?.at ?? 0)}: ${runs(d.state)}`)
   }
+  /**
+   * On some days the lists are tidied beside all that, on whichever device, cut off or not: headings made, renamed, moved
+   * and taken off, tasks put under them and given a priority. Off dice of its own. The desk knows nothing of any of it, but for a task that goes to another ledger.
+   */
+  const tidies = !!process.env.TIDY || (seed % 3 === 1 && !SEED && !HARD.includes(seed) && !HARD_TALK.includes(seed))
+  const hand = dice(seed * 131 + 9)
+  const headings = { made: new Set<string>(), off: new Set<string>(), across: new Set<string>() }
+  const tidy = (d: Device) => {
+    const s = d.state
+    const l = hand.of(s.ledgers)
+    const under = l.sections ?? []
+    const e = open(s).length ? hand.of(open(s)) : null
+    const at = under.length ? hand.of(under) : null
+    const acts: Action[] = [
+      { type: 'section/add', ledgerId: l.id, name: hand.of(['Soon', 'Garden', 'Calls', 'Kitchen', 'Trip']) },
+      { type: 'section/add', ledgerId: l.id, name: hand.of(['Soon', 'Garden', 'Calls', 'Kitchen', 'Trip']) },
+      ...(at ? [{ type: 'section/rename', ledgerId: l.id, id: at.id, name: `${at.name.split(' ')[0]} ${Math.floor(hand.next() * 90)}` }, { type: 'section/move', ledgerId: l.id, id: at.id, to: Math.floor(hand.next() * under.length) }, { type: 'section/remove', ledgerId: l.id, id: at.id }] as Action[] : []),
+      ...(e ? [{ type: 'entry/update', id: e.id, patch: { level: hand.of([1, 2, 3, null] as const) } }, { type: 'entry/update', id: e.id, patch: { ledgerId: l.id, sectionId: at?.id ?? null } }, { type: 'entry/update', id: e.id, patch: { ledgerId: l.id, sectionId: at?.id ?? null } }] as Action[] : []),
+    ]
+    const a = hand.of(acts)
+    d.dispatch(a)
+    if (a.type === 'section/add') for (const x of d.state.ledgers.find((x) => x.id === l.id)!.sections ?? []) if (!under.some((y) => y.id === x.id)) headings.made.add(x.id)
+    if (a.type === 'section/remove') headings.off.add(a.id)
+    // Into another ledger it is what comes next there, for whoever runs a superset.
+    if (a.type === 'entry/update' && a.patch.ledgerId !== undefined && a.patch.ledgerId !== e!.ledgerId) {
+      headings.across.add(e!.id)
+      const moved: Edit = { at: Date.now(), to: (c, at) => reduce(c, a, { now: at, newId, random: () => 0.5, device: c.desk.device!.id }).state }
+      edits.push(moved)
+      d.hear(moved)
+    }
+    say(`${d.name}${d.online ? '' : ' (cut off)'}: tidies, ${a.type} ${JSON.stringify(a)}`)
+  }
   for (let step = 0; step < 14; step++) {
+    if (tidies) for (const d of all) if (d.up && hand.next() < 0.5) tidy(d)
     if (talks && hey() < 0.35) {
       peek('before Siri')
       await heySiri()
@@ -719,7 +758,7 @@ async function story(seed: number) {
   await pass(4 * MIN)
   // What is left to say is said, and a phone, which only polls, asks once more.
   await pass(2 * MIN)
-  const same = (x: MayorlyState) => ({ entries: x.entries.map((e) => [e.id, e.doneAt]).sort(), tokens: x.tokens.map((t) => [t.id, t.amount]).sort(), on: titleOf(x), device: x.desk.device, runs: withoutTwins(unheld(x).segments).filter((g) => g.end !== null).map((g) => [g.id, g.start, g.end]).sort() })
+  const same = (x: MayorlyState) => ({ entries: x.entries.map((e) => [e.id, e.doneAt, e.level ?? 0, e.ledgerId, e.sectionId ?? '']).sort(), headings: x.ledgers.map((l) => [l.id, (l.sections ?? []).map((y) => [y.id, y.name])]).sort(), tokens: x.tokens.map((t) => [t.id, t.amount]).sort(), on: titleOf(x), device: x.desk.device, runs: withoutTwins(unheld(x).segments).filter((g) => g.end !== null).map((g) => [g.id, g.start, g.end]).sort() })
   const owner = () => all.find((d) => d.deviceId === mac.state.desk.device!.id)!.state
   // A block that turned over a second ago is told in the next one.
   const agreed = () => all.every((d) => d.sync.current().revision === server.revision && JSON.stringify(same(d.state)) === JSON.stringify(same(owner())))
@@ -750,6 +789,11 @@ async function story(seed: number) {
   const titles = new Set([...s.entries, ...s.trash, ...s.leisure].map((x) => x.title.replace(/'+$/, '')))
   expect([...lines].filter((x) => !titles.has(x)), `lines written, ${why()}`).toEqual([])
   expect(s.entries.filter((e) => e.ledgerId !== null && !s.ledgers.some((l) => l.id === e.ledgerId)).map((e) => e.title), `ledgers there, ${why()}`).toEqual([])
+  // Every heading that was made and taken off nowhere is there, no ledger has two of one name, and each task stands under one of its own ledger's.
+  const there = s.ledgers.flatMap((l) => l.sections ?? [])
+  expect([...headings.made].filter((x) => !headings.off.has(x) && !there.some((y) => y.id === x)), `headings, ${why()}`).toEqual([])
+  for (const l of s.ledgers) expect(new Set((l.sections ?? []).map((x) => x.name.toLowerCase())).size, `names of headings in ${l.name}, ${why()}`).toBe((l.sections ?? []).length)
+  for (const e of s.entries) if (e.sectionId) expect(s.ledgers.find((l) => l.id === e.ledgerId)?.sections?.some((x) => x.id === e.sectionId), `the heading of ${e.title}, ${why()}`).toBe(true)
   // Each coin once, and none for time that is not there.
   for (const x of s.leisure) expect(s.tokens.filter((t) => t.reason === 'leisure' && t.leisureId === x.id).length, `coins for ${x.title}, ${why()}`).toBe(Math.floor(couchTomatoes(s, x.id, now) + 1e-9))
   // A desk whose computer was gone, which nobody knew, may have been cleared as if it ran on, to the end of its block at most. What was paid stays paid.
@@ -770,6 +814,9 @@ async function story(seed: number) {
   const truth = new Map<string, number>()
   // Tasks whose share of a run depends on when whoever ran it heard of an edit: which came next is as good either way.
   const either = new Set<string>()
+  // A task that went to another ledger and was gone by the time its desk heard: that ledger's next one, or its own time. And
+  // that one is what came next itself in the ledger it left, for a desk that had not heard that it went.
+  if (headings.across.size) for (const k of [...s.ledgers.map((l) => l.id), ...headings.across]) either.add(k)
   // And those nobody can tell to the minute, with how far off they may be.
   const guess = new Map<string, number>()
   const loose = (k: string, ms: number) => void guess.set(k, (guess.get(k) ?? 0) + Math.abs(ms))
@@ -781,11 +828,15 @@ async function story(seed: number) {
     if (still && !t.beside) return
     const until = told[i + 1]?.at ?? now
     let stop = Math.min(until, t.stop ?? until)
-    if (t.away && !still && awaySince(t.state.desk) === null) {
-      // Asked for a computer that was not there and had not said so: its block runs out, and what comes after waits for it. One of an older app may have no end.
+    // Its block's end, for a computer that was not there. One of an older app may have no end.
+    const endOf = () => {
       const { runStartedAt, block, bankMs } = t.state.desk
       const left = (block!.durationMs ?? 0) - bankMs - (t.at - runStartedAt!)
-      const end = t.at + (left > 0 ? left : t.state.desk.plan!.mode === 'blitz' ? timersOf(t.state).focusMin * MIN : 0)
+      return t.at + (left > 0 ? left : t.state.desk.plan!.mode === 'blitz' ? timersOf(t.state).focusMin * MIN : 0)
+    }
+    if (t.away && !still && awaySince(t.state.desk) === null) {
+      // Asked for a computer that was not there and had not said so: its block runs out, and what comes after waits for it.
+      const end = endOf()
       const over = Math.min(until, t.woke ?? until) - end
       if (over > SLEEP_GAP_MS) stop = Math.min(stop, end)
       // To the second of that long: whether it had gone is anybody's guess.
@@ -825,6 +876,13 @@ async function story(seed: number) {
     }
     const { on: ran, runs } = run(() => Infinity)
     const { on: thought } = run(() => Infinity, true)
+    if (t.unsure && endOf() < stop) {
+      const all = stop
+      stop = endOf()
+      const { on: short } = run(() => Infinity)
+      stop = all
+      for (const [k, ms] of ran) loose(k, ms - (short.get(k) ?? 0))
+    }
     before.push(...runs)
     for (const [k, ms] of ran) truth.set(k, (truth.get(k) ?? 0) + ms)
     // Out of coins as it knew them, it got up, and what a superset would have gone on to never ran.

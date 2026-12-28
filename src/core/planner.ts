@@ -19,16 +19,21 @@ export const openTasks = (s: MayorlyState): Entry[] => [...openFlow(s), ...waiti
 /** Put off until another day: the desk does not go on to it by itself before then. */
 export const putOff = (e: Pick<Entry, 'notBefore'>, now: number | undefined): boolean => now !== undefined && !!e.notBefore && e.notBefore > now
 
-/** The first open one of a ledger; with `now`, one that is put off only where there is no other. */
-export function firstOpenInLedger(s: MayorlyState, ledgerId: Id | null, exclude?: Id, now?: number): Entry | null {
+/** For whoever is not told what time it is: when the desk was last on something. */
+const lately = (s: MayorlyState): number => s.segments.at(-1)?.start ?? 0
+
+/**
+ * The first open one of a ledger, and none that is put off: with nothing else there it is that ledger's own time. A task
+ * that comes back every day leaves tomorrow's behind as it is cleared, and until 2026-12-28 the desk went straight on with that.
+ */
+export function firstOpenInLedger(s: MayorlyState, ledgerId: Id | null, exclude?: Id, now = lately(s)): Entry | null {
   if (!ledgerId) return null
-  const open = openFlow(s).filter((e) => e.ledgerId === ledgerId && e.id !== exclude)
-  return open.find((e) => !putOff(e, now)) ?? open[0] ?? null
+  return openFlow(s).find((e) => e.ledgerId === ledgerId && e.id !== exclude && !putOff(e, now)) ?? null
 }
 
-/** The next open entry after `afterId` in flow order, falling back to the top. */
-export function nextInFlow(s: MayorlyState, afterId: Id | null, exclude?: Id): Entry | null {
-  const flow = openFlow(s).filter((e) => e.id !== exclude)
+/** The next open entry after `afterId` in flow order that is not put off, falling back to the top. */
+export function nextInFlow(s: MayorlyState, afterId: Id | null, exclude?: Id, now = lately(s)): Entry | null {
+  const flow = openFlow(s).filter((e) => e.id !== exclude && !putOff(e, now))
   if (!afterId) return flow[0] ?? null
   const after = s.entries.find((e) => e.id === afterId)
   if (!after) return flow[0] ?? null
@@ -229,7 +234,7 @@ export function advance(
       if (!anchor) return null
       plan.anchorLedgerId = anchor.ledgerId
     } else if (!anchor && plan.anchorLedgerId) anchor = firstOpenInLedger(s, plan.anchorLedgerId, undefined, now)
-    else if (!anchor && plan.anchorEntryId) anchor = nextInFlow(s, plan.anchorEntryId)
+    else if (!anchor && plan.anchorEntryId) anchor = nextInFlow(s, plan.anchorEntryId, undefined, now)
     plan.anchorEntryId = anchor?.id ?? null
     return focusForEntry(s, anchor, st.focusMin, plan.focusCount + 1, plan.anchorLedgerId)
   }

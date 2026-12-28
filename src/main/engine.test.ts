@@ -454,7 +454,7 @@ describe('a step that takes long', () => {
     expect(said).toEqual([])
     takes = 80
     engine.act({ type: 'entry/capture', text: 'legal: Call the dentist' })
-    engine.act({ type: 'entry/capture', text: 'legal: Sort the socks' })
+    engine.act({ type: 'entry/capture', text: 'legal: Sort the towels' })
     expect(said).toEqual(['[slow] entry/capture took 80 ms, 0 of them the rules: 4 entries, 0 intervals'])
     awake(MIN)
     engine.act({ type: 'entry/capture', text: 'legal: Mend the lamp' })

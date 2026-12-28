@@ -223,3 +223,18 @@ describe('two copies', () => {
     expect([sectionsOf(s, 'home'), 'sections' in s.ledgers[1], s.entries.map((e) => e.sectionId)]).toEqual([[{ id: 'a', name: 'Front room' }], false, ['a', null, undefined]])
   })
 })
+
+describe('a series, and the heading of one of it', () => {
+  it('is that one\'s alone as the account is taken in', () => {
+    let s = world('home: stretch every day')
+    s = run(s, NOW, { type: 'entry/complete', id: of(s, 'stretch').id })
+    const [done, next] = [s.entries.find((e) => e.doneAt !== null)!.id, s.entries.find((e) => e.doneAt === null)!.id]
+    s = run(s, NOW, { type: 'entry/update', id: next, patch: { sectionId: SHED, level: 1 } })
+    // What the server has is the very same: neither way of taking it in gives the one that is done what tomorrow's has.
+    for (const type of ['sync/replace', 'sync/merge'] as const) {
+      const took = run(s, NOW + 1000, { type, state: structuredClone(s), at: NOW + 1000, revision: 3 } as unknown as Action)
+      const [a, b] = [done, next].map((id) => took.entries.find((e) => e.id === id)!)
+      expect([a.sectionId, a.level, b.sectionId, b.level], type).toEqual([undefined, undefined, SHED, 1])
+    }
+  })
+})

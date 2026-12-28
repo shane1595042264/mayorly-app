@@ -64,7 +64,7 @@ export function pasted(s: MayorlyState, text: string, typed: string, now: Epoch,
   const list = listOf(text)
   const over = new Set(list.map((x) => x.group))
   const group = over.size === 1 ? list[0].group : null
-  // With no name over it, the first of some plain lines is one: "Trip", "passport", "socks".
+  // With no name over it, the first of some plain lines is one: "Trip", "passport", "towels".
   const first = !typed.trim() && !group && list.length > 2 && !list.some((x) => x.steps.length) && !/^\s*(?:[-*+\u2022\d(\u2610]|\[)/.test(text.trim()) ? list[0].title : null
   const title = typed.trim() || group || first || `${rows[0].title} and ${rows.length - 1} more`
   const filed = prefixClerk.file(title, s.ledgers)

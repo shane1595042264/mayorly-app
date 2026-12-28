@@ -1367,7 +1367,7 @@ describe('what is done, and what is left of it', () => {
 
   it('says what could not be done, and what was not clear', async () => {
     const v = shell()
-    await v.says('the report by Friday, buy socks, and the other thing', { do: [{ op: 'edit', id: 'e1', due: '2026-12-25' }, { op: 'pause' }, { op: 'pause' }, { op: 'delete', id: 'e77' }] })
+    await v.says('the report by Friday, buy towels, and the other thing', { do: [{ op: 'edit', id: 'e1', due: '2026-12-25' }, { op: 'pause' }, { op: 'pause' }, { op: 'delete', id: 'e77' }] })
     expect(v.said()).toBe('Write the report: due Fri. Paused. One part of it was not clear. Already paused')
   })
 
@@ -1538,7 +1538,7 @@ describe('undo, part by part', () => {
   it('keeps what was done before a request that changed nothing', async () => {
     const v = shell()
     await v.voice.hear('pause')
-    await v.says('buy the socks', { do: [{ op: 'pause' }] })
+    await v.says('buy the towels', { do: [{ op: 'pause' }] })
     expect(v.said()).toBe('Already paused')
     await v.says('coins', { say: 'You have 3 coins.' })
     await v.voice.hear('undo')

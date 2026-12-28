@@ -43,7 +43,7 @@ function world(seed = 1) {
     { type: 'entry/add', title: 'Renew the passport', ledgerId: a.id, estimateMin: 30 },
     { type: 'leisure/add', title: 'Stardew Valley' }, { type: 'leisure/add', title: 'Chess' },
     { type: 'chore/add', title: 'Dishes' }, { type: 'chore/add', title: 'Water the plants' },
-    { type: 'market/add', title: 'Bubble tea', price: 3 }, { type: 'market/add', title: 'New socks', price: 12 },
+    { type: 'market/add', title: 'Bubble tea', price: 3 }, { type: 'market/add', title: 'New towels', price: 12 },
     { type: 'calendar/event-add', title: 'Dentist', start: at('2026-12-24T14:00'), end: at('2026-12-24T15:00'), entryId: null },
     { type: 'recipe/add', recipe: { id: 'r1', name: 'Standup', line: 'Write the standup notes', when: { kind: 'daily', days: 'workdays', at: 540, holidays: false }, estimateMin: 10, start: false, enabled: true, createdAt: T0 } },
     { type: 'rule/add', text: 'Anything with the landlord is Home' },
@@ -281,7 +281,7 @@ describe('doing it', () => {
     const cases: [string, object[], (w: ReturnType<typeof world>) => unknown, unknown][] = [
       ['a finished task', [{ op: 'done', id: 'e4' }], (w) => onDeskId(w.s) === w.entry('Renew the passport').id, [{ op: 'not_done', id: 'd1' }, { op: 'start', id: 'd1' }]],
       ['a deleted task', [{ op: 'delete', id: 'e4' }], (w) => w.entry('Renew the passport').due === at('2026-12-26T23:59'), [{ op: 'restore', id: 't1' }, { op: 'edit', id: 't1', due: '2026-12-26' }]],
-      ['one off the market', [{ op: 'delete', id: 'm2' }], (w) => w.s.market.find((m) => m.title === 'New socks')!.price, [{ op: 'restore', id: 'g1' }, { op: 'edit', id: 'g1', price: 10 }]],
+      ['one off the market', [{ op: 'delete', id: 'm2' }], (w) => w.s.market.find((m) => m.title === 'New towels')!.price, [{ op: 'restore', id: 'g1' }, { op: 'edit', id: 'g1', price: 10 }]],
       ['one on the couch now', [], (w) => w.s.leisure.find((x) => x.title === 'Fix the sink')?.notes, [{ op: 'to_couch', id: 'e2' }, { op: 'edit', id: 'e2', append_notes: 'With a book' }]],
     ]
     for (const [name, first, is, then] of cases) {
@@ -506,8 +506,8 @@ describe('what is asked first', () => {
 
   it('does what can be done, and says why the rest cannot', () => {
     const w = world()
-    expect(w.tried({ do: [{ op: 'edit', id: 'e1', due: '2026-12-25' }, { op: 'buy', id: 'm2' }] })).toMatchObject({ kind: 'do', ops: [{ op: 'edit' }], says: 'Write the report: due Fri. New socks costs 12 coins, and there are 0', ask: 'Write the report: due Fri?', not: ['New socks costs 12 coins, and there are 0'] })
-    expect(w.tried({ do: [{ op: 'buy', id: 'm2' }] })).toEqual({ kind: 'no', says: 'New socks costs 12 coins, and there are 0' })
+    expect(w.tried({ do: [{ op: 'edit', id: 'e1', due: '2026-12-25' }, { op: 'buy', id: 'm2' }] })).toMatchObject({ kind: 'do', ops: [{ op: 'edit' }], says: 'Write the report: due Fri. New towels costs 12 coins, and there are 0', ask: 'Write the report: due Fri?', not: ['New towels costs 12 coins, and there are 0'] })
+    expect(w.tried({ do: [{ op: 'buy', id: 'm2' }] })).toEqual({ kind: 'no', says: 'New towels costs 12 coins, and there are 0' })
     expect(w.tried({ do: [{ op: 'pause' }] })).toEqual({ kind: 'no', says: 'Nothing on the desk' })
   })
 })

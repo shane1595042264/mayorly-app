@@ -98,7 +98,7 @@ Links do it from Shortcuts, Raycast, a note in another app or a browser:
 
 ```
 mayorly://capture?text=call the dentist friday        read as if you had typed it
-mayorly://add?title=Water the ferns&due=2026-12-30T17:00&ledger=home&notes=https://example.com/ferns
+mayorly://add?title=Water the ferns&due=2026-12-30T17:00&ledger=home/garden&priority=1&notes=https://example.com/ferns
 mayorly://start?task=water the ferns                  onto the timer, by its name
 mayorly://open?tab=calendar                           a page, or task= and ledger= for one of those
 mayorly://deck      mayorly://plus      mayorly://pause

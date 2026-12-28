@@ -328,9 +328,11 @@ function migrateSync(raw: unknown, local: MayorlyState, now: Epoch): MayorlyStat
   const ranked = [...local.trash, ...local.entries].filter((e) => e.level !== undefined || e.sectionId !== undefined)
   if (ranked.length) {
     const here = new Map(ranked.map((e) => [e.id, e]))
-    // The next one of a series was written anew as the one before it was cleared there: it is like that one.
+    // The next one of a series was written anew as the one before it was cleared there: it is like that one. Only one never
+    // seen here, though: of one that is known, having neither is how it is, and yesterday's took tomorrow's heading.
+    const known = new Set([...local.trash, ...local.entries].map((e) => e.id))
     const series = new Map(ranked.flatMap((e) => (e.repeat ? [[seriesOfTask(e.id), e] as const] : [])))
-    const mine = (e: Entry) => here.get(e.id) ?? (e.repeat ? series.get(seriesOfTask(e.id)) : undefined)
+    const mine = (e: Entry) => here.get(e.id) ?? (e.repeat && !known.has(e.id) ? series.get(seriesOfTask(e.id)) : undefined)
     migrated.entries = migrated.entries.map((e) => rankBack(e, mine(e)))
     migrated.trash = migrated.trash.map((e) => rankBack(e, mine(e)))
   }
@@ -2235,7 +2237,7 @@ function moveOn(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
   }
   // Pomodoro stays in the ledger you were working; only a ledger-less plan follows the flow.
   const stay = d.plan.anchorLedgerId
-  const next = stay ? firstOpenInLedger(s, stay, undefined, ctx.now) : nextInFlow(s, id)
+  const next = stay ? firstOpenInLedger(s, stay, undefined, ctx.now) : nextInFlow(s, id, undefined, ctx.now)
   swapTo(s, ctx, ev, next?.id ?? null, next?.ledgerId ?? stay ?? null)
 }
 

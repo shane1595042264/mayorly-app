@@ -33,7 +33,7 @@ describe('what an import comes to', () => {
     const s = state(ledger('h', 'Home', 'HOM'), ...Array.from({ length: 6 }, (_, i) => ledger(`x${i}`, `Other ${i}`, `OT${i}`)))
     const rows = [
       row('Dishes', { group: 'home' }), row('Bins', { group: 'Inbox' }), row('Dentist'),
-      ...['Ferns', 'Roses', 'Beds'].map((t) => row(t, { group: 'Garden' })), ...['Bread', 'Milk'].map((t) => row(t, { group: 'Shopping' })), row('Socks', { group: 'Trip' }),
+      ...['Ferns', 'Roses', 'Beds'].map((t) => row(t, { group: 'Garden' })), ...['Bread', 'Milk'].map((t) => row(t, { group: 'Shopping' })), row('Towels', { group: 'Trip' }),
     ]
     const p = plan(s, rows)
     expect(p.groups.map((g) => [g.name, g.to.kind, g.coming])).toEqual([['Garden', 'new', 3], ['Shopping', 'new', 2], ['home', 'ledger', 1], ['Inbox', 'tray', 1], ['Trip', 'tray', 1], [null, 'tray', 1]])
@@ -44,13 +44,13 @@ describe('what an import comes to', () => {
     expect(new Set(made.map((a) => a.theme)).size).toBe(2)
     // The ledgers go first, and the tasks name them.
     expect(p.actions.map((a) => a.type)).toEqual(['ledger/create', 'ledger/create', 'entry/import'])
-    expect(items(p).map((x) => [x.title, x.ledgerId])).toEqual([['Dishes', 'h'], ['Bins', null], ['Dentist', null], ['Ferns', made[0].id], ['Roses', made[0].id], ['Beds', made[0].id], ['Bread', made[1].id], ['Milk', made[1].id], ['Trip: Socks', null]])
+    expect(items(p).map((x) => [x.title, x.ledgerId])).toEqual([['Dishes', 'h'], ['Bins', null], ['Dentist', null], ['Ferns', made[0].id], ['Roses', made[0].id], ['Beds', made[0].id], ['Bread', made[1].id], ['Milk', made[1].id], ['Trip: Towels', null]])
     // The code it goes by is the one the reducer gives it.
     expect(run(state(), ...(made as Action[])).ledgers.map((l) => l.code)).toEqual(['GRD', 'SHP'])
   })
   it('goes by what the person said', () => {
     const s = state(ledger('h', 'Home', 'HOM'), ...Array.from({ length: 7 }, (_, i) => ledger(`x${i}`, `Other ${i}`, `OT${i}`)))
-    const rows = [row('Ferns', { group: 'Garden', section: 'Beds' }), row('Roses', { group: 'Garden' }), row('Socks', { group: 'Trip' }), row('Bread', { group: 'Shopping' })]
+    const rows = [row('Ferns', { group: 'Garden', section: 'Beds' }), row('Roses', { group: 'Garden' }), row('Towels', { group: 'Trip' }), row('Bread', { group: 'Shopping' })]
     const p = plan(s, rows, { to: { garden: { kind: 'ledger', id: 'h' }, trip: { kind: 'new' }, shopping: { kind: 'skip' } } })
     expect(p.groups.map((g) => [g.name, g.to.kind])).toEqual([['Garden', 'ledger'], ['Trip', 'new'], ['Shopping', 'skip']])
     expect(items(p)[0]).toMatchObject({ ledgerId: 'h', sectionId: 'section:h:beds', notes: 'Was in: Garden' })
@@ -140,8 +140,8 @@ describe('what is done, and what is here already', () => {
     expect(items(p).map((x) => [x.title, x.doneAt])).toEqual([['Bins', at(2026, 12, 20, 10)], ['Dishes', undefined]])
   })
   it('is found by its title, in the tray too, on the couch and among the chores', () => {
-    let s = run(state(ledger('h', 'Home', 'HOM')), { type: 'entry/add', title: 'Fix  the Tap', ledgerId: 'h', estimateMin: null }, { type: 'entry/add', title: 'Trip: Socks', ledgerId: null, estimateMin: null }, { type: 'leisure/add', title: 'The long film' }, { type: 'chore/add', title: 'Dust' })
-    const rows = [row('Fix the tap', { group: 'Home' }), row('Socks', { group: 'Trip' }), row('The long film'), row('Dust'), row('Ferns')]
+    let s = run(state(ledger('h', 'Home', 'HOM')), { type: 'entry/add', title: 'Fix  the Tap', ledgerId: 'h', estimateMin: null }, { type: 'entry/add', title: 'Trip: Towels', ledgerId: null, estimateMin: null }, { type: 'leisure/add', title: 'The long film' }, { type: 'chore/add', title: 'Dust' })
+    const rows = [row('Fix the tap', { group: 'Home' }), row('Towels', { group: 'Trip' }), row('The long film'), row('Dust'), row('Ferns')]
     const p = plan(s, rows)
     expect(p.rows.map((x) => x.why)).toEqual(['here', 'here', 'here', 'here', null])
     expect(p.out.here).toBe(4)

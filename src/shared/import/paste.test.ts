@@ -15,9 +15,9 @@ const paste = (text: string, typed = '') => pasted(state(), text, typed, NOW, ne
 
 describe('a list pasted where a task is typed', () => {
   it('is a task a line, in the ledger the line or its heading names, else in the tray', () => {
-    const p = paste('Home:\n- Dishes ~20\n- garden: water the ferns\n\nTrip:\n- [x] Socks\n- Passport\n  - photo')
+    const p = paste('Home:\n- Dishes ~20\n- garden: water the ferns\n\nTrip:\n- [x] Towels\n- Passport\n  - photo')
     expect(p.count).toBe(4)
-    expect(tasksIn(p.many).map((x) => [x.title, x.ledgerId, x.estimateMin, x.checklist, x.doneAt])).toEqual([['Dishes', 'h', 20, [], undefined], ['water the ferns', 'g', null, [], undefined], ['Trip: Socks', null, null, [], NOW], ['Trip: Passport', null, null, ['photo'], undefined]])
+    expect(tasksIn(p.many).map((x) => [x.title, x.ledgerId, x.estimateMin, x.checklist, x.doneAt])).toEqual([['Dishes', 'h', 20, [], undefined], ['water the ferns', 'g', null, [], undefined], ['Trip: Towels', null, null, [], NOW], ['Trip: Passport', null, null, ['photo'], undefined]])
     expect(p.many.some((a) => a.type === 'ledger/create')).toBe(false)
   })
   it('has a chore and something for the couch go where they say, and all of it comes back out', () => {
@@ -35,7 +35,7 @@ describe('a list pasted where a task is typed', () => {
     const made = (as: Action[]) => as.reduce((x, a) => reduce(x, a, { now: NOW, newId, random: () => 0.5, device: 'here' }).state, state()).entries
       .map((e) => [e.title, day(e.notBefore), day(e.due), e.estimateMin, e.repeat?.every ?? null, day(e.remindAt)])
     expect(made(paste(lines.map((l) => `- ${l}`).join('\n')).many)).toEqual(made(lines.map((text) => ({ type: 'entry/capture', text }))))
-    expect(tasksIn(paste('- socks\n- passport', 'pack for the trip by Friday').one).map((x) => [x.title, day(x.due), x.checklist.length])).toEqual([['pack for the trip', '2027-01-01 23:59', 2]])
+    expect(tasksIn(paste('- towels\n- passport', 'pack for the trip by Friday').one).map((x) => [x.title, day(x.due), x.checklist.length])).toEqual([['pack for the trip', '2027-01-01 23:59', 2]])
   })
   it('goes under the headings a ledger has, by its own words or by those over it, and starts none', () => {
     const s = reduce(state(), { type: 'section/add', ledgerId: 'h', name: 'Kitchen' }, { now: NOW, newId, random: () => 0.5, device: 'here' }).state
@@ -45,7 +45,7 @@ describe('a list pasted where a task is typed', () => {
       ['Dishes', 'h', null, 1, ''], ['Mop', 'h', at, 2, ''], ['p1 cable for the hall', 'h', at, null, ''], ['Boxes', 'h', null, null, 'Was in: Attic'], ['oven', 'h', at, 3, ''], ['Ferns', 'g', null, null, ''],
     ])
     expect(p.many.map((a) => a.type)).toEqual(['entry/import'])
-    expect(tasksIn(pasted(s, 'Passport\nSocks', 'home/kitchen: pack p2', NOW, newId)!.one).map((x) => [x.title, x.ledgerId, x.sectionId, x.level])).toEqual([['pack', 'h', at, 2]])
+    expect(tasksIn(pasted(s, 'Passport\nTowels', 'home/kitchen: pack p2', NOW, newId)!.one).map((x) => [x.title, x.ledgerId, x.sectionId, x.level])).toEqual([['pack', 'h', at, 2]])
   })
   it('is new each time, also what is there already', () => {
     const [a, b] = [paste('Dishes\nBins'), paste('Dishes\nBins')].map((p) => tasksIn(p.many).map((x) => x.id))
@@ -53,10 +53,10 @@ describe('a list pasted where a task is typed', () => {
   })
   it('can be one task with the lines under it, called what is in the box, over the list, or first on it', () => {
     const one = (text: string, typed?: string) => tasksIn(paste(text, typed).one).map((x) => [x.title, x.ledgerId, x.checklist])
-    expect(one('- Passport\n  - photo\n- [x] Socks', 'home: pack for the trip')).toEqual([['pack for the trip', 'h', ['Passport', '- photo', '[x] Socks']]])
-    expect(one('Trip:\n- Passport\n- Socks')).toEqual([['Trip', null, ['Passport', 'Socks']]])
-    expect(one('Trip\nPassport\nSocks')).toEqual([['Trip', null, ['Passport', 'Socks']]])
-    expect(one('- Passport\n- Socks\n- Hat')).toEqual([['Passport and 2 more', null, ['Passport', 'Socks', 'Hat']]])
+    expect(one('- Passport\n  - photo\n- [x] Towels', 'home: pack for the trip')).toEqual([['pack for the trip', 'h', ['Passport', '- photo', '[x] Towels']]])
+    expect(one('Trip:\n- Passport\n- Towels')).toEqual([['Trip', null, ['Passport', 'Towels']]])
+    expect(one('Trip\nPassport\nTowels')).toEqual([['Trip', null, ['Passport', 'Towels']]])
+    expect(one('- Passport\n- Towels\n- Hat')).toEqual([['Passport and 2 more', null, ['Passport', 'Towels', 'Hat']]])
   })
   it('is no list with one thing on it', () => {
     expect(pasted(state(), 'Dishes\n', '', NOW, newId)).toBeNull()

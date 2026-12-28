@@ -81,7 +81,7 @@ describe('the first sync of a device that never synced', () => {
       if (kind === 'all') write(local, one)
       else local.dispatch(({ chore: { type: 'chore/add', title: one.chore }, couch: { type: 'leisure/add', title: one.couch }, market: { type: 'market/add', title: one.market, price: 5 }, rule: { type: 'rule/add', text: one.rule }, event: { type: 'calendar/event-add', title: one.event, start: T0, end: T0 + 3_600_000 } } as const)[kind])
       const account = engine('mac', firstRunState(T0, () => `s${++n}`))
-      write(account, { chore: 'dishes', couch: 'Hades', market: 'Socks', rule: 'Rent goes to Home', event: 'Haircut' })
+      write(account, { chore: 'dishes', couch: 'Hades', market: 'Towels', rule: 'Rent goes to Home', event: 'Haircut' })
       account.dispatch({ type: 'chore/add', title: 'Mop' })
       const pushed: MayorlyState[] = []
       vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: { method?: string; body?: string }) => {

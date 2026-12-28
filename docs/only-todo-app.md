@@ -6,7 +6,7 @@ That is what Mayorly says of itself, so it has to be checked and not only said. 
 
 **Yes, for one person on a Mac or a Windows PC and an iPhone**, alone or with people they share a list with: what they have to do can be written down, planned, timed, rung for, repeated, shared and looked back on here, and nothing in that needs a second app beside it.
 
-It is not yes because it has the longest list. Of the 40 things we could compare in 19 other apps, Mayorly has 31 whole, seven in part and two not at all. TickTick has 34 whole, Todoist 28, OmniFocus 24. What none of the 19 has together is a day that plans itself, a timer that runs it, a way to start and to close that day, and all of it still working with no network.
+It is not yes because it has the longest list. Of the 40 things we could compare in 19 other apps, Mayorly has 32 whole, six in part and two not at all. TickTick has 34 whole, Todoist 28, OmniFocus 24. What none of the 19 has together is a day that plans itself, a timer that runs it, a way to start and to close that day, and all of it still working with no network.
 
 **No, for four kinds of people**, and they are better off elsewhere today:
 
@@ -39,8 +39,8 @@ What each of the 19 was looked at for: Todoist, TickTick, Things, Microsoft To D
 
 | | |
 |---|---|
-| **Here** (31) | Writing in plain words, with days, lengths, tags and how often · one key from any app · tasks that come back, on fixed days or so long after they were done · due days with a time · a day to begin on, apart from the due day · reminders at a time, at a place, again until answered, and as a real alarm · tags · notes with links and pictures · files · templates · views kept under a name · search over everything · changing many at once · undo · a shortcut for every single thing, and one box that does anything · a day planned by itself · time kept for each task · a pomodoro timer · planning the day · closing it, and looking back over the week · statistics · comments · a button in the browser · the share sheet · widgets · Siri and voice · AI help, on the plans one pays for already · bringing tasks in · taking them out · working with no network · an API, and a connector for assistants |
-| **In part** (7) | **Priorities**: up next, or in the order you keep. Not four levels. · **Projects**: nine ledgers, and as many tags as you like. No sections within one. · **Subtasks**: a checklist, one level deep. · **Calendars, both ways**: the plan goes into a Google calendar of its own and comes back from there. What stands in other calendars is read and never changed. · **Habits**: chores and tasks that come back. No chart of how often. · **Sharing**: by a link, a ledger at a time. Whoever has it needs no account and has no app. · **Mail to a task**: by a script in Gmail or any app that can call an address. No address to forward to. |
+| **Here** (32) | Writing in plain words, with days, lengths, tags and how often · priorities, p1 to p3, and Up next above them · one key from any app · tasks that come back, on fixed days or so long after they were done · due days with a time · a day to begin on, apart from the due day · reminders at a time, at a place, again until answered, and as a real alarm · tags · notes with links and pictures · files · templates · views kept under a name · search over everything · changing many at once · undo · a shortcut for every single thing, and one box that does anything · a day planned by itself · time kept for each task · a pomodoro timer · planning the day · closing it, and looking back over the week · statistics · comments · a button in the browser · the share sheet · widgets · Siri and voice · AI help, on the plans one pays for already · bringing tasks in · taking them out · working with no network · an API, and a connector for assistants |
+| **In part** (6) | **Projects**: ledgers with sections in them, and as many tags as you like. Nine ledgers at most. · **Subtasks**: a checklist, one level deep. · **Calendars, both ways**: the plan goes into a Google calendar of its own and comes back from there. What stands in other calendars is read and never changed. · **Habits**: chores and tasks that come back. No chart of how often. · **Sharing**: by a link, a ledger at a time. Whoever has it needs no account and has no app. · **Mail to a task**: by a script in Gmail or any app that can call an address. No address to forward to. |
 | **Not here** (2) | An app for the Apple Watch. End to end encryption. |
 
 The last one is a choice. Siri behind a locked phone, a phone that is told of changes while it is closed, and a list somebody opens by a link all need a server that can read the tasks. The [privacy page](../server/site/privacy.md) says what is kept where.
@@ -49,8 +49,8 @@ The last one is a choice. Siri behind a locked phone, a phone that is told of ch
 
 1. Nineteen apps were looked up by what their makers and stores say of them, 42 things each, two of them where they run and what they cost.
 2. Mayorly was held against them by reading its own code: 221 points on 28 December 2026, of which 22 were fine, 52 half done, 71 missing, 39 broken and 37 a risk.
-3. What was found was built and mended in six rounds, and the 199 points were looked at again in the code between the fifth and the sixth.
-4. Days nobody planned were played through: a Mac, a PC, a phone and an assistant, closed, locked, cut off and coming back in any order, some four thousand of them that week, each held to one account of every minute and coin.
+3. What was found was built and mended in seven rounds, and the 199 points were looked at again in the code between the fifth and the sixth. Levels of priority and sections came last, since they are what somebody from Todoist, TickTick or Things would have missed first.
+4. Days nobody planned were played through: a Mac, a PC, a phone and an assistant, closed, locked, cut off and coming back in any order, more than five thousand of them on that day alone, each held to one account of every minute and coin.
 
 What was not checked by anybody using it: the parts of the iPhone app that ring as an alarm, ring at a place and read its calendars were new on that day and had only been tested in code.
 
@@ -58,7 +58,7 @@ What was not checked by anybody using it: the parts of the iPhone app that ring 
 
 - No app of its own for the Apple Watch, Android, the iPad or Linux. In a browser it runs on all of them but the watch.
 - Every button is in English.
-- Priorities have no levels, a ledger has no sections, and a step has no steps of its own. There are nine ledgers at most.
+- A step has no steps of its own. There are nine ledgers at most.
 - An account is one document that goes over the wire whole when something changed, packed, up to 32 MB. That is many years of one person's tasks, and not a company's.
 - The installer for Windows is not signed, so Windows warns of it. The iPhone app is not in the App Store.
 - The server is one computer at one host, with copies made by hand. Everything goes on without it on the computer or the phone one is at, and is brought together once it is back.

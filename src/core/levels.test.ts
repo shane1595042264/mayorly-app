@@ -55,8 +55,8 @@ describe('how much a task matters', () => {
     expect(s.entries.filter((e) => e.title === 'water the ferns').map((e) => [e.doneAt === null, e.level])).toEqual([[false, 1], [true, 1]])
     s = run(s, NOW, { type: 'entry/reopen', id: pack.id }, { type: 'entry/delete', id: pack.id })
     expect(s.trash[0].level).toBe(2)
-    s = run(s, NOW, { type: 'entry/restore', id: pack.id }, { type: 'entry/duplicate', id: pack.id }, { type: 'entry/update', id: pack.id, patch: { ledgerId: s.ledgers[0].id } }, { type: 'entry/subtask-add', id: pack.id, text: 'socks', subId: 't' }, { type: 'entry/subtask-promote', id: pack.id, subId: 't' })
-    expect(s.entries.filter((e) => e.doneAt === null).map((e) => [e.title, e.level ?? null]).sort()).toEqual([['pack', 2], ['pack', 2], ['socks', null], ['water the ferns', 1]])
+    s = run(s, NOW, { type: 'entry/restore', id: pack.id }, { type: 'entry/duplicate', id: pack.id }, { type: 'entry/update', id: pack.id, patch: { ledgerId: s.ledgers[0].id } }, { type: 'entry/subtask-add', id: pack.id, text: 'towels', subId: 't' }, { type: 'entry/subtask-promote', id: pack.id, subId: 't' })
+    expect(s.entries.filter((e) => e.doneAt === null).map((e) => [e.title, e.level ?? null]).sort()).toEqual([['pack', 2], ['pack', 2], ['towels', null], ['water the ferns', 1]])
     // On the couch there is none, and in the trash it has it still.
     s = run(s, NOW, { type: 'entry/toLeisure', id: pack.id })
     expect([s.leisure[0], s.trash.at(-1)].map((x) => 'level' in x! && x.level)).toEqual([false, 2])
