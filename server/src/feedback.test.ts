@@ -169,6 +169,63 @@ describe('what was sent before the server kept it', () => {
   })
 })
 
+describe('too much of it', () => {
+  const post = (from: string, headers: Record<string, string> = {}, text = 'water the ferns') =>
+    app.request(`${BASE}/feedback`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-real-ip': from, ...headers }, body: JSON.stringify({ text }) })
+  const token = async (email: string) => ({ Authorization: `Bearer ${await issueToken(await makeUser(email), 0)}` })
+  const times = async (n: number, one: (i: number) => Response | Promise<Response>) => {
+    const codes: Record<number, number> = {}
+    for (let i = 0; i < n; i++) {
+      const { status } = await one(i)
+      codes[status] = (codes[status] ?? 0) + 1
+    }
+    return codes
+  }
+
+  it('is by the account, wherever it is sent from, and keeps nobody else out', async () => {
+    const [flood, other] = [await token('flood@example.com'), await token('other@example.com')]
+    expect(await times(30, (i) => post(`203.0.113.${i}`, flood))).toEqual({ 200: 20, 429: 10 })
+    expect(filed).toHaveLength(20)
+    expect((await post('203.0.113.1', other)).status).toBe(200)
+    // The next hour is another one, the day is not.
+    let taken = 0
+    for (let h = 0; h < 5; h++) {
+      vi.setSystemTime(Date.now() + 3_600_001)
+      taken += (await times(20, () => post('203.0.113.1', flood)))[200] ?? 0
+    }
+    // Those that were refused for the hour do not count for the day.
+    expect(20 + taken).toBe(60)
+    vi.setSystemTime(Date.now() + 3_600_001)
+    expect(((await (await post('203.0.113.1', flood)).json()) as { error: string }).error).toContain('one day')
+    vi.setSystemTime(Date.now() + DAY)
+    expect((await post('203.0.113.1', flood)).status).toBe(200)
+  })
+
+  it('is by the address where nobody is signed in, by the one Railway saw', async () => {
+    expect(await times(25, (i) => post('203.0.113.7', { 'x-forwarded-for': `198.51.100.${i}` }))).toEqual({ 200: 20, 429: 5 })
+    expect((await post('203.0.113.8')).status).toBe(200)
+    // Signed in at that same address, it is taken.
+    expect((await post('203.0.113.7', await token('same.house@example.com'))).status).toBe(200)
+  })
+
+  it('is all of those without an account together, and somebody signed in still gets through', async () => {
+    expect(await times(80, (i) => post(`203.0.113.${i}`))).toEqual({ 200: 60, 429: 20 })
+    expect(((await (await post('192.0.2.1')).json()) as { error: string }).error).toContain('Sign in')
+    expect((await post('192.0.2.1', await token('real@example.com'))).status).toBe(200)
+  })
+
+  it('is a picture past what is taken, and says so', async () => {
+    const res = await post('203.0.113.9', {}, 'x'.repeat(13 * 1024 * 1024))
+    expect([res.status, await res.json()]).toEqual([413, { error: 'That is too big to send. Try it without the picture.' }])
+  })
+
+  it('is asked before anything is read of it, and one that says it is private stays so', async () => {
+    await post('203.0.113.10', {}, 'Private: the feed can be read by anybody')
+    await post('203.0.113.10', {}, 'The private ledger is grey')
+    expect(filed.map((f) => f.labels.includes('private'))).toEqual([true, false])
+  })
+})
+
 describe('the history', () => {
   it('wants a session that has not ended', async () => {
     expect((await app.request(`${BASE}/feedback`)).status).toBe(401)

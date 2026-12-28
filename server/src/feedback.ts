@@ -5,6 +5,8 @@ import type { FeedbackHistory, FeedbackItem, FeedbackState } from '../../src/sha
 import { standingOf } from './admin.js'
 import { requireAuth, userById, userFromHeader, type AuthVars } from './auth.js'
 import { pool } from './db.js'
+import { jsonOf } from './document.js'
+import { addressOf, limited, type Counts } from './limits.js'
 
 // Feedback from any Mayorly (desktop, phone, signed in or not) becomes a ticket on the founder's
 // Jira board, with the screenshot attached when one came. The Jira token lives only here, in
@@ -25,17 +27,38 @@ const BASE = `https://${SITE}/rest/api/3`
 /** A screenshot as a data URL is about 1.4 MB for a big Retina window; room for that and the text. */
 const LIMIT = 12 * 1024 * 1024
 const TEXT_MAX = 8000
-const WINDOW_MS = 60 * 60_000
-const PER_HOUR = 20
-const sent = new Map<string, number[]>()
+const HOUR_MS = 60 * 60_000
+const DAY_MS = 24 * HOUR_MS
 
-function tooMany(ip: string): boolean {
-  const now = Date.now()
-  const list = (sent.get(ip) ?? []).filter((t) => now - t < WINDOW_MS)
-  list.push(now)
-  sent.set(ip, list)
-  if (sent.size > 5_000) for (const [k, v] of sent) if (!v.some((t) => now - t < WINDOW_MS)) sent.delete(k)
-  return list.length > PER_HOUR
+// How much is taken. Each of these becomes a ticket on somebody's board, so one script could bury every other. By the
+// account where there is one; by the address where there is none, and all of those together, since addresses are easily
+// had. Nobody who writes by hand comes near any of them, and signed in, somebody else's flood keeps nobody out.
+const PER_HOUR = 20
+const PER_DAY = 60
+/** Signed in or not, from one address: a whole office may sit behind it. */
+const ADDRESS_HOUR = 100
+const UNSIGNED_HOUR = 60
+const UNSIGNED_DAY = 200
+const hours: Counts = new Map()
+const days: Counts = new Map()
+const addresses: Counts = new Map()
+const unsigned: Counts = new Map()
+const unsignedDays: Counts = new Map()
+
+/** Why one more is not taken from this sender, an account or an address; null when it is. */
+function tooMuch(sender: string): string | null {
+  if (limited(sender, hours, PER_HOUR, HOUR_MS)) return 'That is a lot of feedback for one hour. Try again later.'
+  if (limited(sender, days, PER_DAY, DAY_MS)) return 'That is a lot of feedback for one day. Try again tomorrow.'
+  return null
+}
+
+function tooMuchHere(address: string, userId: string | null): string | null {
+  if (limited(address, addresses, ADDRESS_HOUR, HOUR_MS)) return 'That is a lot of feedback from one place. Try again in an hour.'
+  const why = tooMuch(userId ?? address)
+  if (why || userId) return why
+  return limited('all', unsigned, UNSIGNED_HOUR, HOUR_MS) || limited('all', unsignedDays, UNSIGNED_DAY, DAY_MS)
+    ? 'A lot of feedback is coming in just now from people who are not signed in. Sign in and send it again, or try later.'
+    : null
 }
 
 const auth = () => 'Basic ' + Buffer.from(`${EMAIL}:${TOKEN}`).toString('base64')
@@ -69,8 +92,10 @@ const FROM_APP = 'feedback'
 const TITLED = /^\s*\[feedback\]\s*/i
 /** Set by hand on the board: shows a ticket the apps filed to everyone, by its title. */
 const PUBLIC = 'public'
-/** Set by hand on the board: keeps a ticket out of the apps. */
+/** Set by hand on the board, or by whoever begins with the word: keeps a ticket out of the apps. */
 const PRIVATE = 'private'
+/** Somebody found a hole and says so first (SECURITY.md): never shown to others, whatever is done with the board. */
+const SAYS_PRIVATE = /^\s*(?:private|security)\b/i
 
 /** What the client calls itself, as a label; never one of the three that decide who sees a ticket. */
 const platformLabel = (platform: string) => {
@@ -225,8 +250,9 @@ export async function startFeedback(): Promise<void> {
   if (b) console.log('[feedback] the board has', b.tickets.length, 'tickets')
 }
 
-/** For the tests: the next look reads the board afresh. */
+/** For the tests: the next look reads the board afresh, and nobody has sent a thing. */
 export function forgetBoard() {
+  for (const t of [hours, days, addresses, unsigned, unsignedDays]) t.clear()
   board = null
   restUntil = 0
   owed = false
@@ -252,17 +278,17 @@ const titleOf = (text: string) => {
   return first.length > 120 ? cut(first, 117) + '...' : first
 }
 
-/** Words to the makers as a ticket on the board, kept with the account they came from: its key, or null when Jira would not take it. */
 /** Whoever waits for it waits fifteen seconds at most. */
 const JIRA_MS = 10_000
 
+/** Words to the makers as a ticket on the board, kept with the account they came from: its key, or null when Jira would not take it. */
 async function fileIt(text: string, platform: string, version: string, user: { id: string; name: string | null; email: string } | null): Promise<string | null> {
   const summary = `[feedback] ${titleOf(text)}`
   const lines = [text, '', `From: ${user ? `${user.name ?? ''} <${user.email}>`.trim() : 'not signed in'}`, `Platform: ${platform}`, `Version: ${version}`]
   const made = await fetch(`${BASE}/issue`, {
     method: 'POST',
     headers: { Authorization: auth(), 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ fields: { project: { key: PROJECT }, issuetype: { name: ISSUE_TYPE }, summary, description: adf(lines.join('\n')), labels: [FROM_APP, platformLabel(platform)] } }),
+    body: JSON.stringify({ fields: { project: { key: PROJECT }, issuetype: { name: ISSUE_TYPE }, summary, description: adf(lines.join('\n')), labels: [FROM_APP, platformLabel(platform), ...(SAYS_PRIVATE.test(text) ? [PRIVATE] : [])] } }),
     signal: AbortSignal.timeout(JIRA_MS),
   }).catch((err: unknown) => {
     console.error('[feedback] Jira unreachable:', err)
@@ -285,7 +311,7 @@ async function fileIt(text: string, platform: string, version: string, user: { i
 export async function tellMakers(userId: string, said: string): Promise<string | null> {
   const text = str(said, TEXT_MAX).trim()
   if (!SITE || !EMAIL || !TOKEN || !text) return 'feedback is not set up on this server'
-  if (tooMany(userId)) return 'that is a lot of feedback for one hour'
+  if (tooMuch(userId)) return 'that is a lot of feedback for now'
   const user = await userById(userId)
   const key = await fileIt(text, 'iphone', 'by Siri', user)
   if (key) console.log('[feedback]', key, 'iphone', 'by Siri')
@@ -321,17 +347,18 @@ export function mountFeedback(app: Hono<{ Variables: AuthVars }>) {
     return c.json(history)
   })
 
-  app.post('/feedback', bodyLimit({ maxSize: LIMIT }), async (c) => {
+  app.post('/feedback', bodyLimit({ maxSize: LIMIT, onError: (c) => c.json({ error: 'That is too big to send. Try it without the picture.' }, 413) }), async (c) => {
     if (!SITE || !EMAIL || !TOKEN) return c.json({ error: 'Feedback is not set up on this server' }, 503)
-    const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'local'
-    if (tooMany(ip)) return c.json({ error: 'That is a lot of feedback for one hour. Try again later.' }, 429)
-    const body = (await c.req.json().catch(() => null)) as FeedbackBody | null
+    const user = await userFromHeader(c.req.header('Authorization'))
+    // Before the picture is even read.
+    const why = tooMuchHere(addressOf(c), user?.id ?? null)
+    if (why) return c.json({ error: why }, 429)
+    const body = jsonOf(await c.req.text()) as FeedbackBody | null
     const text = str(body?.text, TEXT_MAX).trim()
     if (!text) return c.json({ error: 'Say something first' }, 400)
     const platform = line(body?.platform, 40)
     const version = line(body?.version, 80)
     const shot = str(body?.screenshot, LIMIT)
-    const user = await userFromHeader(c.req.header('Authorization'))
     const key = await fileIt(text, platform, version, user)
     if (!key) return c.json({ error: 'Could not file it just now. Try again shortly.' }, 502)
     const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(shot)

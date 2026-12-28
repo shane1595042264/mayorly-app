@@ -19,5 +19,21 @@ export function limited(address: string, table: Counts, max: number, windowMs = 
   return a.n > max
 }
 
-export const addressOf = (c: { req: { header: (n: string) => string | undefined } }) =>
-  c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip') || 'local'
+/** The hops inside Railway and other addresses no request from outside is from (100.64.0.0/10 and the private ones). */
+const INSIDE = /^(?:10\.|127\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1$|f[cd]|fe80:)/i
+
+/**
+ * Where a request is from, as far as it can be told. Railway's edge writes x-real-ip itself, over whatever was there;
+ * the first of x-forwarded-for may be what the client wrote, so it counts only where the other says nothing. One home
+ * has a whole block of IPv6 addresses to choose from, so of those the block counts.
+ */
+export function addressOf(c: { req: { header: (n: string) => string | undefined } }): string {
+  const real = c.req.header('x-real-ip')?.trim() ?? ''
+  const from = c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? ''
+  const address = (real && !INSIDE.test(real) ? real : from || real) || 'local'
+  if (!address.includes(':') || address.includes('.')) return address.slice(0, 60)
+  const [head, tail] = address.toLowerCase().split('::')
+  const groups = head ? head.split(':') : []
+  if (tail !== undefined) while (groups.length < 8 - (tail ? tail.split(':').length : 0)) groups.push('0')
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::`.slice(0, 60)
+}
