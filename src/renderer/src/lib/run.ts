@@ -39,6 +39,17 @@ function press(tab: Tab, action: string) {
   look()
 }
 
+/** An area of Settings that came up has the keys on its name: the arrows go on along the others, Tab goes into it. */
+function onArea(id: string) {
+  const until = Date.now() + 2500
+  const look = () => {
+    const at = document.querySelector<HTMLElement>(`.settings [data-area-tab="${id}"].on`)
+    if (at) setTimeout(() => at.focus({ preventScroll: true }), 60)
+    else if (Date.now() < until) setTimeout(look, 30)
+  }
+  look()
+}
+
 function goTo(page: Page, open: (m: UiMode) => void) {
   if (page.card === 'feedback') requestFeedback()
   else if (page.card === 'news') requestNews()
@@ -49,6 +60,8 @@ function goTo(page: Page, open: (m: UiMode) => void) {
   else if (page.card === 'welcome') openWelcome()
   else if (page.card === 'keymap') press(page.tab, 'deck.keymap')
   else if (page.press) press(page.tab, page.press)
+  // A section by its name is gone to as a result of the search in Settings is (jumpTo), its first control under the keys.
+  else if (page.area && !page.title && !page.card) onArea(page.area)
 }
 
 let wanted: string | null = null

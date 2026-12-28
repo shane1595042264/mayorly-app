@@ -26,10 +26,13 @@ import { cleanReminders } from './reminders-settings'
 import { cleanViews } from './keptviews'
 import { cleanBy, saidLine, TALK_MOST, talkBack } from './talk'
 import { movedAlong, reminderLine, ringable } from './reminders'
+import { asWritten, cleanAsIs, stillThere } from './aswritten'
+import { asMeant } from './lineparts'
 import { firstFrom, movedOn, nextDays, nextRound, repeatLine, repeatSet, untouchedNext } from './repeats'
 import { dayAt, dayOfDue, epochOf, onItsDay, putOffTo, readLine, whenLine } from './when'
 import { wallClock } from './zone'
 import { dayMeant } from './day'
+import { usualTimes } from './record'
 import { NOTES_MAX, cleanTags, cleanWait, released, tagsIn, waitsInRound } from './facts'
 import { cleanPlace } from './place'
 import { cleanFileName, cleanFiles, filesBack, withFiles } from './files'
@@ -60,7 +63,7 @@ export type Action =
    * `start` puts the new entry on the desk at once: a focus block swaps to it with the clock where it is
    * (and comes off hold), anything else deploys a pomodoro on it.
    */
-  | { type: 'entry/capture'; text: string; filing?: Filing; start?: boolean; /** The day it is for where the line says none: written in today's list. */ day?: string; /** What it is about: the page or the app it was found in, with the address. */ notes?: string; /** Pictures and files that came with the line. */ files?: FileRef[] }
+  | { type: 'entry/capture'; text: string; filing?: Filing; start?: boolean; /** The day it is for where the line says none: written in today's list. */ day?: string; /** What it is about: the page or the app it was found in, with the address. */ notes?: string; /** Pictures and files that came with the line. */ files?: FileRef[]; /** Words of it that are meant as they are written, whatever they could be read as (aswritten.ts). */ asIs?: string[] }
   /** `by`: who added it, where that is somebody the ledger is shared with; `id`: given with it, so that the same line sent twice is one entry. */
   | { type: 'entry/add'; title: string; ledgerId: Id | null; estimateMin: number | null; id?: Id; by?: string }
   /** The quick drawer: notes, a checklist and context switch rules (cues), the same under an entry and a couch item. */
@@ -90,8 +93,8 @@ export type Action =
   | { type: 'entry/cue-delete'; id: Id; index: number }
   /** Watch a stream for this task's rules, or not; null goes back to its rules' words. */
   | { type: 'entry/watch'; id: Id; watch: boolean | null }
-  /** The clerk filed an existing entry (a tray sweep): ledger, an estimate if it had none, and its log line. */
-  | { type: 'entry/file'; id: Id; ledgerId: Id | null; estimateMin: number | null; log: string; model?: string; confidence?: 'sure' | 'unsure'; sessionMin?: number | null }
+  /** The clerk filed an existing entry (a tray sweep): ledger, an estimate if it had none, its log line, and the day its words say where no reader here could make one out. */
+  | { type: 'entry/file'; id: Id; ledgerId: Id | null; estimateMin: number | null; log: string; model?: string; confidence?: 'sure' | 'unsure'; sessionMin?: number | null; due?: Epoch | null; notBefore?: Epoch | null }
   /** You looked at an unsure filing and left it: the question mark goes, no rule is learned. */
   | { type: 'entry/confirm'; id: Id }
   | { type: 'rule/add'; text: string }
@@ -319,6 +322,7 @@ function migrateSync(raw: unknown, local: MayorlyState, now: Epoch): MayorlyStat
   }
   if (calendar?.defaultMin === undefined) incoming.settings.calendar.defaultMin = local.settings.calendar.defaultMin
   if (calendar?.weekBegins === undefined) incoming.settings.calendar.weekBegins = local.settings.calendar.weekBegins
+  if (calendar?.asTaken === undefined) incoming.settings.calendar.asTaken = local.settings.calendar.asTaken
   return incoming
 }
 
@@ -598,10 +602,14 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
 
   switch (action.type) {
     case 'entry/capture': {
-      const text = action.text.trim()
-      if (!text) break
+      const line = action.text.trim()
+      if (!line) break
       const byClerk = !!(action.filing && validFiling(s, action.filing))
-      const filing = byClerk ? action.filing! : clerk.file(text, s.ledgers)
+      // Words meant as they are written are hidden from every reader below, and put back into what is made of the rest.
+      const asIs = cleanAsIs(action.asIs).filter((w) => stillThere(line, w))
+      const kept = asWritten(asIs)
+      const text = kept.hide(line)
+      const filing = byClerk ? (asIs.length ? asMeant(action.filing!, line, asIs, s.ledgers, now, s.settings.calendar.tz, s.settings.reminders.morningMin) : action.filing!) : ((f) => ({ ...f, title: kept.back(f.title), log: kept.back(f.log) }))(clerk.file(text, s.ledgers))
       if (!filing.title) break
       const notes = cut((action.notes ?? '').trim(), 2000)
       const files = cleanFiles(action.files)
@@ -626,7 +634,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       // A chore has no notes: what came with a page or an address stays a task, unless a person said chore. What came with a picture stays one in any case.
       if (filing.chore && !files.length && !(byClerk && notes)) {
         // Read by the clerk, how often is its pick; `chore:` typed by hand is what the line says, and nothing is guessed.
-        const it = byClerk ? { title: filing.title, ...filing.chore } : saidChore(s, filing.title, now)
+        const it = byClerk ? { title: filing.title, ...filing.chore } : ((c) => ({ ...c, title: kept.back(c.title) }))(saidChore(s, kept.hide(filing.title), now))
         if (addChore(s, ctx, it, byClerk) || choreNamed(choresOf(s), choreTitle(it.title))) {
           log(s, now, filing.log)
           break
@@ -634,13 +642,14 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         // The list is full: a task, so the line is kept.
       }
       // When it is to be done, read out of the words: what the clerk calls it may have left them out.
-      const when = byClerk ? readWhen(s, filing.title, text, now) : { ...filing, ...readLine(text, s.ledgers, now, s.settings.calendar.tz, s.settings.reminders.morningMin) }
+      const when = byClerk && !asIs.length ? readWhen(s, filing.title, text, now) : { ...filing, ...readLine(line, s.ledgers, now, s.settings.calendar.tz, s.settings.reminders.morningMin, asIs) }
       // Tags are read off the line itself: the clerk may have left them out of what it calls it.
-      const { rest, tags } = tagsIn(when.title, s.ledgers)
+      const { rest, tags } = ((t) => ({ ...t, rest: kept.back(t.rest) }))(tagsIn(kept.hide(when.title), s.ledgers))
       const words = byClerk ? tagsIn(text, s.ledgers).tags : tags
       const e = addEntry(s, ctx, rest || when.title, filing.ledgerId, filing.estimateMin ?? when.estimateMin)
       if (words.length && rest) e.tags = words
       planPatch(e, { due: when.due, notBefore: when.notBefore, ...(when.remindAt ? { remindAt: when.remindAt } : {}) }, s.settings.calendar.tz)
+      if (byClerk && !when.repeat) clerksDay(e, filing, s.settings.calendar.tz, now)
       if (when.repeat) e.repeat = when.repeat
       if (when.alarm) e.alarm = true
       if (notes) e.notes = notes
@@ -808,6 +817,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (!e || e.doneAt !== null) break
       if (action.ledgerId !== null && !s.ledgers.some((l) => l.id === action.ledgerId)) break
       clerkSession(e, action.sessionMin)
+      // A day that can still be read in its title was left there on purpose: the words were meant as they are written.
+      if (!e.repeat && !readLine(e.title, [], now, s.settings.calendar.tz, s.settings.reminders.morningMin).said) clerksDay(e, action, s.settings.calendar.tz, now)
       if (action.ledgerId === e.ledgerId) break
       e.ledgerId = action.ledgerId
       e.clerkFiled = { ledgerId: action.ledgerId, model: action.model ?? 'clerk', confidence: action.confidence ?? 'sure' }
@@ -2946,6 +2957,7 @@ function sanitiseCalendar(c: Partial<CalendarSettings> | undefined): CalendarSet
     },
     sessionMin,
     sessionMax: Math.max(sessionMin, step5(c?.sessionMax, 5, 480, base.sessionMax)),
+    asTaken: c?.asTaken === true,
     weekBegins: c?.weekBegins === 'sunday' || c?.weekBegins === 'monday' || c?.weekBegins === 'saturday' ? c.weekBegins : 'system',
   }
 }
@@ -3026,6 +3038,14 @@ export function recipeLine(s: MayorlyState, line: string, day: string): string {
 function clerkSession(e: Entry, n: unknown) {
   if (e.maxChunkMin !== undefined || typeof n !== 'number' || !Number.isFinite(n) || n < 5) return
   e.maxChunkMin = Math.min(480, Math.round(n / 5) * 5)
+}
+
+/** The day the AI clerk read in words no reader here knows ("before the end of the quarter"): only where nothing said one, and never a day gone by. */
+function clerksDay(e: Entry, by: { due?: unknown; notBefore?: unknown }, tz: string, now: number) {
+  if (e.due || e.notBefore || e.remindAt) return
+  const ahead = (v: unknown): Epoch | undefined => (typeof v === 'number' && Number.isFinite(v) && v > now ? Math.round(v) : undefined)
+  const [due, notBefore] = [ahead(by.due), ahead(by.notBefore)]
+  if (due || notBefore) planPatch(e, { ...(due ? { due } : {}), ...(notBefore && (!due || notBefore <= due) ? { notBefore } : {}) }, tz)
 }
 
 /** The calendar knobs on an entry, each checked; a bad value is left as it was. */
@@ -3227,10 +3247,12 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
   const sMin = settings.sessionMin
   const sMax = settings.sessionMax
   const session = (n: number | undefined, dflt: number) => Math.min(sMax, Math.max(sMin, n ?? dflt))
+  // What an estimate comes to, where the plan goes by how long things really take: once a plan, for every ledger.
+  const times = settings.asTaken ? usualTimes(state) : null
   for (const e of openFlow(state)) {
     if (e.offCalendar) continue
     // No estimate: one shortest session, so the plan never waits for a number.
-    const estimate = e.estimateMin || sMin
+    const estimate = e.estimateMin ? Math.round(e.estimateMin * (times?.get(e.ledgerId) ?? 1)) : sMin
     if (!e.estimateMin) assumedIds.add(e.id)
     const spentMs = entrySpentMs(state, e.id, now) + (held?.entryId === e.id ? heldMs : 0)
     const spent = Math.floor(spentMs / 60_000)
@@ -3263,7 +3285,7 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
   // A change in how the plan is made (the mode, the session lengths, your hours, the work schedule
   // and the days marked off or on) releases future placements, but keeps the current block and the
   // old blocks below so moved feed items retain their ids and increment their sequences.
-  const plannedWith = JSON.stringify([PLAN_VERSION, settings.mode, sMin, sMax, settings.work, settings.hours, cal.workMarks ?? []])
+  const plannedWith = JSON.stringify([PLAN_VERSION, settings.mode, sMin, sMax, settings.work, settings.hours, cal.workMarks ?? [], ...(settings.asTaken ? ['as taken'] : [])])
   const changed = (cal.plannedMode ?? 'done') !== settings.mode || cal.plannedWith !== plannedWith
   const kept = (b: { start: number; end: number }) => !changed || (b.start < now && now < b.end)
   // Once the desk has left the entry shown at now for its sake (for another task, or standing down),

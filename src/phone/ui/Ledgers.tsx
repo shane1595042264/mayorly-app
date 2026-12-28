@@ -1,12 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { AnimatePresence, motion, type HTMLMotionProps, type Variants } from 'motion/react'
 import { rowIn, soft, spring } from './motion'
 import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowLeft, CaretRight, ChartBar, ClockCounterClockwise, ListNumbers, PencilSimple, Plus, Trash, UsersThree } from '@phosphor-icons/react'
 import {
-  dayStats, deriveCode, parseEstimate, LEDGER_CAP, LEDGER_THEMES, openFlow, span, startOfDay,
+  dayStats, deriveCode, LEDGER_CAP, LEDGER_THEMES, openFlow, span, startOfDay,
   type Ledger, type LedgerTheme,
 } from '@core/index'
 import { Glyph, GLYPH_NAMES, glyphKey, localGlyph } from '../../renderer/src/lib/glyphs'
+import { useLineRead } from '../../renderer/src/lib/lineRead'
+import { PartChips } from '../../renderer/src/lib/PartChips'
 import { distinctTheme, THEME_COLORS } from '../../renderer/src/lib/themes'
 import { Pixel } from '../../renderer/src/lib/Pixel'
 import { OPEN, PAGES } from '../../renderer/src/deck/shelfLayout'
@@ -16,12 +18,14 @@ import { openTask, reopenTask } from '../taskacts'
 import { flowSaid, placeAt } from '../flowlist'
 import { landOn } from '../focus'
 import { justVisited, pageKey, setPage, usePage, type Page } from '../pages'
+import { lineInto, offerOf, oneLine } from '../pastelist'
 import { captured, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { Chores } from './Chores'
 import { Flow } from './Flow'
 import { HoldList } from './HoldList'
 import { Past } from './Past'
+import { PastedList } from './Pasted'
 import { Record } from './Record'
 import { LedgerDot, Sheet, Toggle, TrayArt, useArm, useOpen } from './parts'
 import { faceOf } from './Recent'
@@ -312,6 +316,9 @@ const PUSH: Variants = {
   leave: (d: number) => (d > 0 ? { x: '-28%', opacity: 0, transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] } } : { x: '100%', opacity: 1, transition: pushSpring }),
 }
 
+/** In a ledger's own box no word of the line says which one it goes in. */
+const NO_LEDGERS: Ledger[] = []
+
 function LedgerView({ ledger, back, edit, share, onSearch }: { ledger: Ledger | null; back: () => void; edit: () => void; share: () => void; onSearch?: (ledgerId?: string | null) => void }) {
   const s = useMayorly()
   const now = useNow(10_000)
@@ -320,13 +327,19 @@ function LedgerView({ ledger, back, edit, share, onSearch }: { ledger: Ledger | 
   const entries = openFlow(s).filter((e) => e.ledgerId === id)
   const day = startOfDay(now)
   const cleared = s.entries.filter((e) => e.ledgerId === id && e.doneAt !== null && e.doneAt >= day).sort((a, b) => b.doneAt! - a.doneAt!)
-  const add = () => {
-    if (!title.trim()) return
-    // "~40m" at the end is the estimate, as in Capture.
-    const { rest, minutes } = parseEstimate(title)
-    act({ type: 'entry/add', title: rest.replace(/\s+/g, ' ').trim() || title, ledgerId: id, estimateMin: minutes })
+  // Its day, how long and how often are read as in Capture, and stand under the box the same way.
+  const read = useLineRead({ ...s, ledgers: NO_LEDGERS }, title, `ledger-${id ?? 'tray'}`)
+  // A list pasted here, where there is room for one line: what to make of it is asked under the box.
+  const [list, setList] = useState<string | null>(null)
+  const offers = (text: string) => offerOf(s, text, Date.now(), () => crypto.randomUUID(), { into: id, typed: title })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const offer = useMemo(() => (list === null ? null : offers(list)), [list, title, s.entries, s.leisure, s.chores, s.ledgers])
+  const add = (line = title.trim(), asIs = read.asIs) => {
+    if (!line) return
+    act(lineInto(s, line, id, asIs))
     captured()
     setTitle('')
+    read.clear()
   }
   return (
     <>
@@ -341,7 +354,16 @@ function LedgerView({ ledger, back, edit, share, onSearch }: { ledger: Ledger | 
         {ledger ? <><LedgerDot ledger={ledger} />{ledger.name}<SharedMark ledgerId={ledger.id} size={20} /></> : 'Tray'}
       </h1>
       {ledger?.criterion && <p className="help" style={{ marginTop: -8, marginBottom: 12 }}>{ledger.criterion}</p>}
-      <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => isEnter(e) && add()} placeholder={ledger ? `Add to ${ledger.name}; ~30m sets an estimate` : 'Add to the tray; ~30m sets an estimate'} aria-label="New entry" enterKeyHint="done" />
+      <input
+        className="field" value={title} onChange={(e) => { read.changed(e.target.value, e.target.selectionStart ?? e.target.value.length); setTitle(e.target.value) }}
+        onKeyDown={(e) => { if (!e.nativeEvent.isComposing && !read.key(e) && isEnter(e)) add() }}
+        onPaste={(e) => { const words = e.clipboardData.getData('text'); if (offers(words)) { e.preventDefault(); setList(words) } }}
+        placeholder={ledger ? `Add to ${ledger.name}; ~30m sets an estimate` : 'Add to the tray; ~30m sets an estimate'} aria-label="New entry" enterKeyHint="done"
+      />
+      {!offer && <PartChips line={read} size={16} onPress={tap} />}
+      <AnimatePresence initial={false}>
+        {offer && <PastedList key="pasted" offer={offer} asItIs={() => add(oneLine(`${title} ${list}`), [])} onDone={() => { setList(null); setTitle(''); read.clear() }} onCancel={() => setList(null)} />}
+      </AnimatePresence>
       <div className="ledger-open">
         <HoldList
           ids={entries.map((e) => e.id)}

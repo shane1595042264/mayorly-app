@@ -378,6 +378,8 @@ export interface CalendarSettings {
   /** A planned session's shortest and longest length, minutes. The clerk picks each entry's length between them. */
   sessionMin: number
   sessionMax: number
+  /** An estimate is planned at what the last tasks of its ledger really took of theirs (`usualTimes`): twice as long where they ran to twice as long. */
+  asTaken: boolean
   /** The day a week begins on, for the calendar and the record: as each device's system or region has it, or this one everywhere. */
   weekBegins: WeekBegins
 }

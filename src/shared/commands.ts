@@ -1,6 +1,6 @@
 import {
-  ALARM_TONES, dayAt, dayTime, foldSearch, nearWord, RULE_HOTKEY, RULE_NAME, searchWords,
-  type Action, type AutoSwitchRules, type HotkeyAction, type MayorlyState, type Settings,
+  ALARM_TONES, brief, dayAt, dayTime, foldSearch, initialPlan, lengthSaid, nearWord, peekNext, RULE_HOTKEY, RULE_NAME, searchWords,
+  type Action, type AutoSwitchRules, type Block, type HotkeyAction, type MayorlyState, type Settings,
 } from '../core/index'
 import { IMPACT_MOMENTS, IMPACT_STYLES } from './impact'
 import { WEB_FOR, WEB_FOREVER, webAllOff, webSet, webUntil } from './weboff'
@@ -161,6 +161,7 @@ export const KNOBS: Record<string, Knob> = {
     title: 'Longest session', area: 'calendar', is: number(5, 480, 5, 'min'), words: 'calendar, plan, chunk, block, schedule',
     put: (s, v) => ({ calendar: { ...s.calendar, sessionMax: Number(v), sessionMin: Math.min(Number(v), s.calendar.sessionMin) } }),
   },
+  'calendar.asTaken': { title: 'Plan by how long things really take', area: 'calendar', is: on, words: 'calendar, estimate, usual length, longer than I think, twice as long, realistic, schedule' },
   'calendar.work.usHolidays': { title: 'US holidays off', area: 'calendar', is: on, words: 'calendar, work, federal, days off' },
   birthdays: { title: "Birthdays from this Mac's Contacts", area: 'calendar', is: on, words: 'calendar, contacts, address book', only: 'mac' },
 
@@ -260,6 +261,8 @@ interface Deed {
   sure?: string
   /** What it does to the desk or the lists; words where there is nothing to do. */
   act?: (s: MayorlyState, now: number) => Action | string
+  /** What that comes to right now, small in its line: "5 min", "Water the ferns". Where there is nothing to do, `act` says why. */
+  now?: (s: MayorlyState, now: number) => string
   page?: Page
   shell?: Shell
 }
@@ -269,14 +272,36 @@ const area = (title: string, id: AreaId, words: string, only?: 'app'): Deed => (
 /** A section of Settings that is more than a value: the box opens there. */
 const spot = (title: string, id: AreaId, words: string, only?: 'app' | 'mac'): Deed => ({ title, group: 'Settings', words, page: { tab: 'Settings', area: id, title }, ...(only ? { only } : {}) })
 const running = (s: MayorlyState) => s.desk.status !== 'idle'
+/** What a block or a plan is on, by its name. */
+const onto = (s: MayorlyState, x: { entryId?: string | null; leisureId?: string | null; ledgerId?: string | null }): string =>
+  brief(s.entries.find((e) => e.id === x.entryId)?.title ?? s.leisure.find((l) => l.id === x.leisureId)?.title ?? s.ledgers.find((l) => l.id === x.ledgerId)?.name ?? 'Desk time', 32)
+const blockSaid = (s: MayorlyState, b: Block) => (b.kind === 'rest' ? `Rest${b.durationMs ? `, ${lengthSaid(Math.round(b.durationMs / 60_000))}` : ''}` : onto(s, b))
+/** The rest that comes after the block on the desk, or why none does. One that waits to be started is that rest. */
+function restNow(s: MayorlyState, now: number): Block | string {
+  const { block, status } = s.desk
+  if (!block || status === 'idle') return 'Nothing is running to take a rest from'
+  if (block.kind === 'rest') return status === 'running' ? 'This is a rest already' : block
+  const next = peekNext(s, now)
+  return next?.kind === 'rest' ? next : next ? `No rest comes next here: ${onto(s, next)} does` : 'No rest comes next here: the sitting ends'
+}
+/** What the flow begins with. */
+function flowFrom(s: MayorlyState, now: number, today = false): string {
+  const plan = initialPlan(s, { mode: 'blitz', ...(today ? { today } : {}) }, () => 0.5, now)
+  return plan ? `From ${onto(s, { entryId: plan.anchorEntryId })}` : today ? 'Nothing is for today' : 'Nothing is open in it'
+}
 
 export const DEEDS: Record<string, Deed> = {
-  'do:flow': { title: 'Start the flow', group: 'Desk', words: 'pomodoro, down the list, begin, work, blitz', act: () => ({ type: 'desk/deploy', mode: 'blitz' }) },
-  'do:today': { title: 'Start on today', group: 'Desk', words: 'todays tasks, down the list, begin, work, due', act: () => ({ type: 'desk/deploy', mode: 'blitz', today: true }) },
+  'do:flow': { title: 'Start the flow', group: 'Desk', words: 'pomodoro, go down the list, down the list, begin, start working, work, blitz', act: () => ({ type: 'desk/deploy', mode: 'blitz' }), now: (s, now) => flowFrom(s, now) },
+  'do:today': { title: 'Start on today', group: 'Desk', words: 'todays tasks, down the list, begin, work, due', act: () => ({ type: 'desk/deploy', mode: 'blitz', today: true }), now: (s, now) => flowFrom(s, now, true) },
   'do:pomodoro': { title: 'Start a pomodoro', group: 'Desk', words: 'focus, timer, begin, work', act: () => ({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: null }) },
-  'do:skip': { title: 'Skip to the next block', group: 'Desk', words: 'next, end this block', act: (s) => (running(s) ? { type: 'desk/skip' } : 'Nothing on the desk to skip') },
+  'do:rest': {
+    title: 'Rest now', group: 'Desk', words: 'break, take a break, take five, pause for a rest, breather, short break, stop for a bit',
+    act: (s, now) => { const rest = restNow(s, now); return typeof rest === 'string' ? rest : { type: s.desk.block?.kind === 'rest' ? 'desk/resume' : 'desk/skip' } },
+    now: (s, now) => { const rest = restNow(s, now); return typeof rest === 'string' || !rest.durationMs ? '' : lengthSaid(Math.round(rest.durationMs / 60_000)) },
+  },
+  'do:skip': { title: 'Skip to the next block', group: 'Desk', words: 'next, end this block', act: (s) => (running(s) ? { type: 'desk/skip' } : 'Nothing on the desk to skip'), now: (s, now) => { const next = peekNext(s, now); return next ? blockSaid(s, next) : 'The sitting ends' } },
   'do:back': { title: 'Switch back to the last task', group: 'Desk', words: 'previous, alt tab, swap', act: () => ({ type: 'desk/switch' }) },
-  'do:stand': { title: 'Stand down', group: 'Desk', words: 'stop, end the sitting, finish work, stop the timer', act: (s) => (running(s) ? { type: 'desk/standDown' } : 'The desk is idle already') },
+  'do:stand': { title: 'Stand down', group: 'Desk', words: 'stop, stop working, end the sitting, finish work, stop the timer, done for the day', act: (s) => (running(s) ? { type: 'desk/standDown' } : 'The desk is idle already'), now: (s, now) => { const [since, back] = [s.sittings.find((x) => x.id === s.desk.sittingId)?.startedAt, s.desk.holster]; return back ? `Back to ${onto(s, back.block)}, on hold` : since === undefined ? '' : `Ends the sitting, ${lengthSaid(Math.max(0, Math.floor((now - since) / 60_000)))} in` } },
   'do:dayoff': {
     title: 'Take today off, or work after all', group: 'Desk', words: 'holiday, vacation, sick, day off, work day',
     act: (s, now) => {
@@ -509,6 +534,14 @@ export function stepOf(s: MayorlyState, id: string, o: On, now: number, value?: 
   return typeof action === 'string' ? { do: 'no', why: action } : { do: 'act', action }
 }
 
+/** What doing it comes to right now, or why there is nothing to do; '' where its name says it all. */
+export function nowOf(s: MayorlyState, id: string, now: number): string {
+  const d = Object.hasOwn(DEEDS, id) ? DEEDS[id] : null
+  if (!d?.act || !d.now) return ''
+  const is = d.act(s, now)
+  return typeof is === 'string' ? is : d.now(s, now)
+}
+
 // ---- Finding it ----
 
 /** What was typed, taken apart: "turn off sound", "focus 45", "pet size to 120%", "eye break on". */
@@ -540,6 +573,8 @@ function fit(c: Command, words: string[], q: string): number | null {
   const title = foldSearch(c.title)
   if (title === q) return 0
   if (title.startsWith(q)) return 1
+  // All of what it is called as well: "take a break" is Rest now before it is anything about the eye break.
+  if (c.words.split(', ').some((w) => foldSearch(w) === q)) return 1.5
   if (words.every((w) => starts(title, w))) return 2
   const all = `${title} ${foldSearch(c.group)} ${foldSearch(c.words)}`
   if (words.every((w) => starts(all, w))) return words.some((w) => starts(title, w)) ? 3 : 4

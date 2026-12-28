@@ -3,6 +3,7 @@
 // as well; it is in here all the same, before the big ones.
 import './lib/pixel.css'
 import './styles/find.css'
+import './styles/capture.css'
 import './styles/record.css'
 import './styles/import.css'
 import './styles/welcome.css'

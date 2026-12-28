@@ -817,7 +817,7 @@ function boot() {
   // Everything the pages send is something a person did here.
   ipcMain.handle(IPC.dispatch, (_e, action: Action) => {
     if (action.type === 'entry/capture') {
-      const more = { day: action.day, notes: action.notes, files: action.files }
+      const more = { day: action.day, notes: action.notes, files: action.files, asIs: action.asIs }
       return captureLine(action.text, !!action.start, undefined, undefined, more)
     }
     // You saw the streamer die too and pressed Alt+Q a beat after the rule switched: one switch.

@@ -29,6 +29,14 @@ describe('a list pasted where a task is typed', () => {
     const is = run(after, takenBack({ actions: p.many }, after))
     expect([choresOf(is).length, is.leisure.filter((x) => x.archivedAt === null).length]).toEqual([0, 0])
   })
+  it('keeps the day a line says, how long and how often, as a line typed by itself does', () => {
+    const lines = ['Call the vet Friday', 'Water the ferns every Sunday', 'Book the dentist by Jan 5 at 3pm ~15', 'remind me to turn the oven off at 6pm', 'Fold the towels 20 min', 'Read chapter 3']
+    const day = (t: number | null | undefined) => (t ? new Date(t).toLocaleString('sv', { timeZone: 'America/Chicago' }).slice(0, 16) : null)
+    const made = (as: Action[]) => as.reduce((x, a) => reduce(x, a, { now: NOW, newId, random: () => 0.5, device: 'here' }).state, state()).entries
+      .map((e) => [e.title, day(e.notBefore), day(e.due), e.estimateMin, e.repeat?.every ?? null, day(e.remindAt)])
+    expect(made(paste(lines.map((l) => `- ${l}`).join('\n')).many)).toEqual(made(lines.map((text) => ({ type: 'entry/capture', text }))))
+    expect(tasksIn(paste('- socks\n- passport', 'pack for the trip by Friday').one).map((x) => [x.title, day(x.due), x.checklist.length])).toEqual([['pack for the trip', '2027-01-01 23:59', 2]])
+  })
   it('is new each time, also what is there already', () => {
     const [a, b] = [paste('Dishes\nBins'), paste('Dishes\nBins')].map((p) => tasksIn(p.many).map((x) => x.id))
     expect(new Set([...a, ...b]).size).toBe(4)

@@ -46,6 +46,7 @@ export const settingsShape = {
     days_ahead: min(1, 28).describe('Days the plan covers, today included.'),
     order: z.enum(['done', 'rotate']).optional().describe('done: earliest due first. rotate: one entry per ledger in turn.'),
     plan_past_due: on.describe('Keep planning an entry after its due time, marked late.'),
+    plan_by_real_length: on.describe('An estimate is planned at what the last tasks of that ledger really took of theirs, so 30 minutes where they ran to twice as long is an hour. The estimate itself stays.'),
     session_min: min(5, 480).describe('Shortest planned session, minutes.'), session_max: min(5, 480).describe('Longest planned session, minutes.'),
   }).optional().describe('Hours and how the planner works.'),
   clerk: z.strictObject({

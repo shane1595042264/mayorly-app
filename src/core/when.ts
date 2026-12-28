@@ -1,3 +1,4 @@
+import { asWritten } from './aswritten'
 import { addDays, cleanDay, daysBetween, weekdayOf } from './chores'
 import { WEEKDAYS } from './chorewords'
 import { parseEstimate, prefixClerk, type Filing } from './clerk'
@@ -68,6 +69,7 @@ function nextDate(m: number, d: number, today: string, year?: number): string | 
 /** The Monday of a day's week. */
 const monday = (day: string) => addDays(day, -((weekdayOf(day) + 6) % 7))
 
+const AFTER = /^(a|an|one|two|three|four|five|six|\d{1,2}) (day|week)s? (?:from|after) (?!now$)(.+)$/
 /** Words that say a day and nothing else; null for any others. */
 function dayOf(t: string, today: string): string | null {
   if (/^(?:today|(?:this|the) (?:morning|afternoon|evening)|tonight)$/.test(t)) return today
@@ -78,7 +80,13 @@ function dayOf(t: string, today: string): string | null {
   if (/^(?:this |the |on the )?weekend$/.test(t)) return addDays(today, (6 - weekdayOf(today) + 7) % 7)
   if (t === 'next weekend') return addDays(today, ((6 - weekdayOf(today) + 7) % 7) + 7)
   if (cleanDay(t.replace(/^on /, ''))) return t.replace(/^on /, '')
-  let m = RE.weekday.exec(t)
+  // "A week from thursday" is not from Thursday on.
+  let m = AFTER.exec(t)
+  if (m) {
+    const [n, day] = [num(m[1]), dayOf(m[3], today)]
+    return day && addDays(day, m[2] === 'week' ? 7 * n : n)
+  }
+  m = RE.weekday.exec(t)
   if (m) {
     const ahead = (WEEKDAYS.findIndex((d) => d.slice(0, 3).toLowerCase() === m![2].slice(0, 3)) - weekdayOf(today) + 7) % 7
     // The one of next week: said on a Monday, "next Friday" is not the one that comes in four days.
@@ -207,7 +215,7 @@ const OPEN = /(?:^|\s)(?:for|of|the|a|an|to|with|about|and|or|like|than|not|ever
 /** Of these alone, the day is what it is about: "plan tomorrow". */
 const ABOUT = /^(?:plan|schedule|review|prep|prepare|organi[sz]e|about|what|when)$/i
 /** Days that say when with nothing in front of them. A date in numbers does not: it is as often a name ("QRS 12/7"). */
-const BARE = new RegExp(`^(?:today|tonight|tomorrow|tmrw|tmr|(?:the )?day after tomorrow|(?:this|next) ?(?:week|weekend|month|${DAY})|${DAY}|in .+|eod|eow|eom|end of .+)$`, 'i')
+const BARE = new RegExp(`^(?:today|tonight|tomorrow|tmrw|tmr|(?:the )?day after tomorrow|(?:this|next) ?(?:week|weekend|month|${DAY})|${DAY}|in .+|(?:an?|one|two|three|four|five|six|\\d{1,2}) (?:day|week)s? (?:from|after) .+|eod|eow|eom|end of .+)$`, 'i')
 const trimmed = (x: string) => x.replace(/^[\s,:;\u2013\u2014-]+|[\s,:;(\u2013\u2014-]+$/g, '')
 
 /** The words say a moment, and in a way that is hardly a name. `mark`: what stood in front of them. */
@@ -304,22 +312,52 @@ export function dueOf(text: string, now: Epoch, tz: string): Epoch | null | unde
   return m ? epochOf(m, tz) : undefined
 }
 
-/** A line as it lands with no AI asked: where by its prefix, how long, and when. What every box shows as it is typed. */
-export function readLine(text: string, ledgers: Ledger[], now: Epoch, tz: string, morningMin: number | null = 9 * 60): Filing & { said?: string } {
+/** Tags at the very end of a line, words of it kept as they are written (aswritten.ts), and what ends a sentence: "call the vet friday #errands", "send the form by friday." */
+const TAIL = /(?:\s+(?:#\p{L}[\p{L}\p{N}_-]*|[\ua840-\ua84f]))+\s*$/u
+const ENDED = /[.!]+$/
+/** How long a line without its place says it takes, also right before its tags: "call the vet 20m #errands". */
+export function lengthIn(title: string): { title: string; minutes: number } | null {
+  const tags = TAIL.exec(title)?.[0].trim() ?? ''
+  const est = parseEstimate(title.replace(TAIL, ''))
+  const rest = est.rest.replace(/\s+/g, ' ').trim()
+  return est.minutes && rest ? { title: tags ? `${rest} ${tags}` : rest, minutes: est.minutes } : null
+}
+/** What a line with its place and its estimate taken out says of when, and what is left of it. */
+export function dayIn(text: string, now: Epoch, tz: string, morningMin: number | null): WhenLine & { remindAt?: Epoch | null; alarm?: true } {
+  const read = (line: string): WhenLine & { remindAt?: Epoch | null; alarm?: true } => {
+    const asked = reminderLine(line, now, tz, morningMin)
+    return (asked?.repeat ? null : repeatLine(line, now, tz)) ?? asked ?? whenLine(line, now, tz)
+  }
+  const whole = read(text)
+  if (whole.said) return whole
+  // The day is looked for at the end of a line: what stands behind it and says something else steps aside.
+  const tags = TAIL.exec(text)?.[0].trim() ?? ''
+  const line = text.replace(TAIL, '').trim()
+  for (const l of tags ? [line, line.replace(ENDED, '')] : [line.replace(ENDED, '')]) {
+    const w = l && l !== text ? read(l) : null
+    if (w?.said) return { ...w, title: tags ? `${w.title} ${tags}` : w.title }
+  }
+  return whole
+}
+
+/**
+ * A line as it lands with no AI asked: where by its prefix, how long, and when. What every box shows as it is typed.
+ * `asIs`: the words in it that are meant as they are written.
+ */
+export function readLine(text: string, ledgers: Ledger[], now: Epoch, tz: string, morningMin: number | null = 9 * 60, asIs: readonly string[] = []): Filing & { said?: string } {
+  const kept = asWritten(asIs)
+  const f = readAll(kept.hide(text), ledgers, now, tz, morningMin)
+  return { ...f, title: kept.back(f.title), log: kept.back(f.log) }
+}
+function readAll(text: string, ledgers: Ledger[], now: Epoch, tz: string, morningMin: number | null): Filing & { said?: string } {
   const f = prefixClerk.file(text, ledgers)
   if (f.leisure || f.chore) return f
-  const again = reminderLine(f.title, now, tz, morningMin)?.repeat ? null : repeatLine(f.title, now, tz)
-  if (again) {
-    const est = f.estimateMin === null ? parseEstimate(again.title) : null
-    return { ...f, title: est?.minutes ? est.rest.replace(/\s+/g, ' ').trim() || again.title : again.title, estimateMin: est?.minutes ?? f.estimateMin, due: again.due, notBefore: again.notBefore ?? null, repeat: again.repeat, said: again.said }
-  }
-  const asked = reminderLine(f.title, now, tz, morningMin)
-  const w: WhenLine & { remindAt?: Epoch | null; alarm?: true } = asked ?? whenLine(f.title, now, tz)
-  if (!w.said) return asked ? { ...f, title: w.title } : f
+  const long = f.estimateMin === null ? lengthIn(f.title) : null
+  const w = dayIn(long?.title ?? f.title, now, tz, morningMin)
   // "Send the form 30m by Friday": how long stands at the end once the day is out.
-  const est = f.estimateMin === null ? parseEstimate(w.title) : null
-  const title = est?.minutes ? est.rest.replace(/\s+/g, ' ').trim() || w.title : w.title
-  return { ...f, title, estimateMin: est?.minutes ?? f.estimateMin, due: w.due ?? null, notBefore: w.notBefore ?? null, ...(w.remindAt ? { remindAt: w.remindAt } : {}), ...(w.alarm ? { alarm: true as const } : {}), ...(w.repeat ? { repeat: w.repeat } : {}), said: w.said }
+  const later = w.said && f.estimateMin === null && !long ? lengthIn(w.title) : null
+  const is = { ...f, title: later?.title ?? w.title, estimateMin: f.estimateMin ?? long?.minutes ?? later?.minutes ?? null }
+  return w.said ? { ...is, due: w.due ?? null, notBefore: w.notBefore ?? null, ...(w.remindAt ? { remindAt: w.remindAt } : {}), ...(w.alarm ? { alarm: true as const } : {}), ...(w.repeat ? { repeat: w.repeat } : {}), said: w.said } : is
 }
 
 /** To be done on its very day, not only by then: another due day takes that along. */

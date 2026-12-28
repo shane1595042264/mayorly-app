@@ -13,7 +13,7 @@ describe('a moment in words', () => {
   it.each([
     ['today', '2026-12-28'], ['tomorrow', '2026-12-29'], ['day after tomorrow', '2026-12-30'], ['monday', '2026-12-28'], ['next monday', '2027-01-04'], ['next friday', '2027-01-08'], ['next sunday', '2027-01-10'],
     ['fri', '2027-01-01'], ['Friday', '2027-01-01'], ['on thursday', '2026-12-31'], ['next week', '2027-01-04'], ['next month', '2027-01-01'],
-    ['this weekend', '2027-01-02'], ['in 3 days', '2026-12-31'], ['+3d', '2026-12-31'], ['in two weeks', '2027-01-11'], ['in a month', '2027-01-28'], ['3 weeks from now', '2027-01-18'],
+    ['this weekend', '2027-01-02'], ['in 3 days', '2026-12-31'], ['+3d', '2026-12-31'], ['in two weeks', '2027-01-11'], ['in a month', '2027-01-28'], ['3 weeks from now', '2027-01-18'], ['a week from thursday', '2027-01-07'], ['two days from tomorrow', '2026-12-31'],
     ['end of month', '2026-12-31'], ['end of the week', '2027-01-01'], ['eod', '2026-12-28'], ['eow', '2027-01-01'], ['eoy', '2026-12-31'],
     ['jan 5', '2027-01-05'], ['5 January', '2027-01-05'], ['January 5th, 2028', '2028-01-05'], ['1/5', '2027-01-05'], ['25/1', '2027-01-25'], ['1/5/27', '2027-01-05'], ['2027-02-03', '2027-02-03'], ['the 15th', '2027-01-15'], ['the 31st', '2026-12-31'],
     ['5pm', '2026-12-28 17:00'], ['at 5', '2026-12-28 17:00'], ['at 9', '2026-12-28 21:00'], ['9am', '2026-12-29 9:00'], ['17:45', '2026-12-28 17:45'], ['noon', '2026-12-28 12:00'], ['tonight', '2026-12-28 20:00'], ['this evening', '2026-12-28 18:00'],
@@ -37,6 +37,8 @@ describe('a line that says when', () => {
     expect(line('交报告 周五前')).toEqual(['交报告', at('2027-01-01'), undefined])
   })
   it('is on that day', () => {
+    // Not from Thursday on, with "a week" left in its title.
+    expect(line('chase the refund a week from thursday')).toEqual(['chase the refund', at('2027-01-07'), start('2027-01-07')])
     expect(line('call the plumber tomorrow')).toEqual(['call the plumber', at('2026-12-29'), start('2026-12-29')])
     expect(line('Tomorrow call the plumber')).toEqual(['call the plumber', at('2026-12-29'), start('2026-12-29')])
     expect(line('call the plumber friday at 3')).toEqual(['call the plumber', at('2027-01-01', 15 * 60), start('2027-01-01')])

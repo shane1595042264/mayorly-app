@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agendaOf, comingDays, dayAt, dayEdges, dayPlace, emptyState, epochOf, isTodays, reduce, todayOf, toClose, toPlan, zonedEpoch, type Action, type Entry, type MayorlyState } from './index'
+import { agendaOf, comingDays, dayAt, dayEdges, dayPlace, emptyState, epochOf, isTodays, reduce, todayOf, toClose, toPlan, usualTimesSaid, zonedEpoch, type Action, type Entry, type MayorlyState } from './index'
 import { replanAction } from '../shared/windows'
 import { plan as planOf, type PlanInput, type Placement, type PlanTask } from './schedule'
 
@@ -152,6 +152,56 @@ it('makes the same plan twice at one moment, whatever is wished for and however 
       now += 7 * MIN
     }
   }
+})
+
+describe('a plan by how long things really take', () => {
+  /** Two ledgers, one with five cleared tasks that were said to take half an hour and took `took`, and one open in each. */
+  const s0 = (took: number[], asTaken = true) => {
+    let s = run(world(), NOW, { type: 'ledger/create', name: 'Garden', criterion: '', id: 'garden' } as Action, { type: 'ledger/create', name: 'Home', criterion: '', id: 'home' } as Action)
+    took.forEach((_, i) => { s = run(s, NOW - 9 * DAY, { type: 'entry/capture', text: `Garden: bed ${i} ~30` }) })
+    took.forEach((min, i) => {
+      const from = NOW - (8 - i) * DAY
+      s = run(s, from, { type: 'desk/deploy', mode: 'pomodoro', entryId: id(s, `bed ${i}`) }, { type: 'settings/update', patch: { focusMin: 180 } })
+      s = run(s, from + min * MIN, { type: 'entry/complete', id: id(s, `bed ${i}`) }, { type: 'desk/standDown' })
+    })
+    s = run(s, NOW, { type: 'entry/capture', text: 'Garden: Hedge ~40' }, { type: 'entry/capture', text: 'Home: Attic ~40' }, { type: 'entry/capture', text: 'Garden: Shed' })
+    return run(s, NOW, { type: 'settings/update', patch: { calendar: { ...s.settings.calendar, asTaken } } })
+  }
+  const minutes = (s: MayorlyState, title: string) => s.calendar.blocks.filter((b) => b.entryId === id(s, title)).reduce((sum, b) => sum + (b.end - b.start) / MIN, 0)
+
+  it('gives an estimate what the last ones of its ledger took of theirs, and leaves the number, the other ledgers and what has none', () => {
+    const took = [45, 60, 60, 60, 150]
+    const was = plan(s0(took, false))
+    expect([minutes(was, 'Hedge'), minutes(was, 'Attic'), minutes(was, 'Shed')]).toEqual([40, 40, 30])
+    const s = plan(s0(took))
+    expect([minutes(s, 'Hedge'), minutes(s, 'Attic'), minutes(s, 'Shed')]).toEqual([80, 40, 30])
+    expect(s.entries.find((e) => e.title === 'Hedge')!.estimateMin).toBe(40)
+    expect(usualTimesSaid(s)).toBe('Garden is planned at twice its estimates.')
+  })
+  it('never plans less than half of what was said, nor more than three times that, and says nothing of four', () => {
+    expect(minutes(plan(s0([150, 150, 150, 150, 150])), 'Hedge')).toBe(120)
+    expect(minutes(plan(s0([4, 4, 4, 4, 4])), 'Hedge')).toBe(20)
+    expect(minutes(plan(s0([60, 60, 60, 60])), 'Hedge')).toBe(40)
+    expect(usualTimesSaid(s0([60, 60, 60, 60]))).toMatch(/^For a ledger with five/)
+  })
+  it('makes the same plan twice, and the one there was when it is turned off again', () => {
+    const off = plan(s0([60, 60, 60, 60, 60], false))
+    const turned = (s: MayorlyState, asTaken: boolean) => plan(run(s, NOW, { type: 'settings/update', patch: { calendar: { ...s.settings.calendar, asTaken } } }))
+    const on = turned(off, true)
+    expect(on.calendar).not.toBe(off.calendar)
+    expect(plan(on).calendar).toBe(on.calendar)
+    const times = (s: MayorlyState) => s.calendar.blocks.map((b) => [b.id, b.start, b.end])
+    expect(times(turned(on, false))).toEqual(times(off))
+    // As the desk works on it, minute by minute, what was planned after it stays where it is.
+    let s = run(on, NOW, { type: 'desk/select', entryId: id(on, 'Hedge') })
+    s = plan(s)
+    const attic = s.calendar.blocks.filter((b) => b.entryId === id(s, 'Attic')).map((b) => b.start)
+    for (let k = 1; k <= 30; k++) {
+      s = plan(run(s, NOW + k * MIN, { type: 'desk/tick' }), NOW + k * MIN)
+      expect(plan(s, NOW + k * MIN).calendar).toBe(s.calendar)
+      expect(s.calendar.blocks.filter((b) => b.entryId === id(s, 'Attic')).map((b) => b.start)).toEqual(attic)
+    }
+  })
 })
 
 describe('the flow down today alone', () => {

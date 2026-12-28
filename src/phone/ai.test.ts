@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Filing } from '@core/index'
 
 // Lines typed one after the other, faster than the clerk reads them: each is known by what became of it.
-const asked = vi.hoisted(() => ({ lines: new Map<string, (f: (Partial<Filing> & { eventAsk?: { day: string; minutes: number } }) | null) => void>(), left: new Set<string>(), over: [] as string[] }))
+const asked = vi.hoisted(() => ({ lines: new Map<string, (f: (Partial<Filing> & { eventAsk?: { day: string; minutes: number } }) | null) => void>(), left: new Set<string>(), over: [] as { text: string; asIs?: string[] }[] }))
 vi.mock('@capacitor/app', () => ({ App: { addListener: async () => ({ remove() {} }) } }))
 vi.mock('./platform', () => ({ deviceName: 'Phone', API_URL: '', native: false, web: false, readJson: async () => null, writeJson: async () => {} }))
 vi.mock('./feel', () => ({ afterAct: () => {}, afterEvents: () => {}, beginAct: () => {} }))
@@ -61,8 +61,11 @@ describe('lines captured while the clerk is still reading', () => {
     expect([asked.left.size, current().entries.filter((e) => /dentist/i.test(e.title)).length]).toEqual([0, 1])
   })
   it('those it never answered before the page was ended are in as Mayorly starts', async () => {
-    asked.over = ['garden: mend the fence', 'call the plumber']
+    asked.over = [{ text: 'garden: mend the fence' }, { text: 'call the plumber' }]
     await startClerk(engine)
     expect(current().entries.slice(-2).map((e) => [e.title, current().ledgers.find((l) => l.id === e.ledgerId)?.name ?? null])).toEqual([['mend the fence', 'Garden'], ['call the plumber', null]])
+    asked.over = [{ text: 'mend the friday fence friday', asIs: ['friday'] }]
+    await startClerk(engine)
+    expect(((e) => [e.title, e.due ?? null])(current().entries.at(-1)!)).toEqual(['mend the friday fence friday', null])
   })
 })
