@@ -1305,6 +1305,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       // Only a line nobody has worked on: time on the desk stays with a task.
       if (!e || e.doneAt !== null || !validSpan(action.start, action.end)) break
       if (workedOn(s, e.id)) break
+      // And no event has a picture or a file: with one it stays where those are.
+      if (e.files?.length) break
       putAway(s, e, now)
       s.calendar.events.push({ id: ctx.newId(), title: cut(action.title?.trim(), 160) || e.title, origin: 'user', entryId: null, start: action.start, end: action.end, createdAt: now, ...(e.remindAt ? { remindMin: 0 } : {}), seq: 0 })
       log(s, now, action.log?.trim() || `calendar '${brief(e.title)}': an event, not an entry`)
@@ -1312,7 +1314,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     }
     case 'entry/toChore': {
       const e = s.entries.find((x) => x.id === action.id)
-      if (!e || e.doneAt !== null || workedOn(s, e.id)) break
+      if (!e || e.doneAt !== null || workedOn(s, e.id) || (action.byClerk && e.files?.length)) break
       const said = action.repeat === undefined && action.due === undefined && e.repeat ? { title: action.title || e.title, repeat: e.repeat, due: e.due ? dayAt(e.due, s.settings.calendar.tz) : null } : action.repeat === undefined && action.due === undefined ? saidChore(s, action.title || e.title, now) : { title: action.title || e.title, repeat: action.repeat, due: action.due }
       if (!addChore(s, ctx, { ...said, adds: action.adds }, action.byClerk) && !choreNamed(choresOf(s), choreTitle(said.title))) break
       putAway(s, e, now)

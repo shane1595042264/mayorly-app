@@ -94,6 +94,17 @@ describe('what a file may be', () => {
   })
 })
 
+describe('a task with files and the clerk', () => {
+  it('is made no event and no chore by it, since neither holds a file; a hand may', () => {
+    const s = add(world(), pic(1))
+    const id = task(s).id
+    expect(run(s, { type: 'entry/toEvent', id, start: NOW + 3_600_000, end: NOW + 7_200_000 }).entries.some((e) => e.id === id)).toBe(true)
+    expect(run(s, { type: 'entry/toChore', id, byClerk: true }).entries.some((e) => e.id === id)).toBe(true)
+    const by = run(s, { type: 'entry/toChore', id })
+    expect(names(by.trash[0])).toEqual(['fern 1.jpg'])
+  })
+})
+
 describe('two copies of a task with files', () => {
   const at = (s: MayorlyState) => JSON.parse(JSON.stringify(s)) as MayorlyState
 

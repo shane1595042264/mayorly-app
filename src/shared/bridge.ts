@@ -1,4 +1,5 @@
 import type { ExportKind } from './export'
+import type { FilesHere } from './files'
 import type { ImportFile, PlanAction } from './import'
 import type { Told } from './tell'
 import type { UndoNote } from './undo'
@@ -387,6 +388,8 @@ export interface Bridge {
     save(kind: AlarmKind, name: string, dataUrl: string): Promise<void>
     read(id: string): Promise<string | null>
   }
+  /** The pictures and files on tasks, as this device has them. */
+  files: FilesHere
   getState(): Promise<MayorlyState>
   /** Resolves when the main process has reduced it; rejects when it could not. */
   dispatch(action: Action): Promise<unknown>
@@ -679,6 +682,16 @@ export const IPC = {
   alarmPick: 'mayorly:alarm-pick',
   alarmSave: 'mayorly:alarm-save',
   alarmRead: 'mayorly:alarm-read',
+  filesPick: 'mayorly:files-pick',
+  filesKeep: 'mayorly:files-keep',
+  filesRead: 'mayorly:files-read',
+  filesStands: 'mayorly:files-stands',
+  filesMoved: 'mayorly:files-moved',
+  filesRetry: 'mayorly:files-retry',
+  filesSave: 'mayorly:files-save',
+  filesShow: 'mayorly:files-show',
+  filesOpen: 'mayorly:files-open',
+  filesFolder: 'mayorly:files-folder',
   getState: 'mayorly:get-state',
   dispatch: 'mayorly:dispatch',
   state: 'mayorly:state',

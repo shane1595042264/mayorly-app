@@ -74,7 +74,7 @@ export const openAs = (b: Uint8Array): string | null => ENDING[sniffed(b) ?? (is
 
 /** A name every system can keep a file under: nothing they take for a path, no dot in front, none of Windows' own words. */
 export function safeName(name: string): string {
-  const flat = name.replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').replace(/[. ]+$/, '').trim()
+  const flat = name.replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+/, '').replace(/[. ]+$/, '')
   const ok = flat || 'File'
   return /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(ok) ? `_${ok}` : ok
 }
@@ -205,12 +205,23 @@ export function standsSaid(at: FileStands | undefined, signedIn: boolean): strin
   if (!at) return ''
   if (!at.here) {
     if (at.moving) return 'On its way'
-    return signedIn ? (at.there ? 'Not on this device yet' : 'Not here yet: it comes once the device it was added on has sent it') : 'On another device. Sign in to have it here'
+    return signedIn ? (at.there === false ? 'Not here yet: it comes once the device it was added on has sent it' : 'Not on this device yet') : 'On another device. Sign in to have it here'
   }
   if (!signedIn || at.there) return ''
   if (at.stays === 'big') return `Only on this device: the account takes files up to ${sizeSaid(FILE_MAX)}`
   if (at.stays === 'full') return `Only on this device: the ${sizeSaid(ACCOUNT_MAX)} of the account are used up`
-  return at.moving ? 'Going to your account' : 'Waits to go to your account'
+  return at.moving ? 'Going to your account' : at.there === null ? '' : 'Waits to go to your account'
+}
+
+/**
+ * Whether what was pasted is files and not words. A program that copies words often puts a picture of them beside, and a
+ * box one types in is after the words; a file copied in its folder comes with its name as words, and is meant as a file.
+ */
+export function meantAsFiles(names: string[], text: string, inBox: boolean): boolean {
+  if (!names.length) return false
+  if (!inBox || !text.trim()) return true
+  const lines = text.split(/[\r\n]+/).map((x) => x.trim()).filter(Boolean)
+  return lines.every((x) => names.some((n) => n && (x === n || x.endsWith(`/${n}`) || x.endsWith(`\\${n}`))))
 }
 
 /** Why one is not taken, in words; null for one that is. `most`: what this device keeps. */
@@ -221,6 +232,8 @@ export function refused(f: { name: string; size: number }, most: number): string
 }
 /** What the server says of a file the account has no room for. */
 export const leftOverSaid = (taken: number): string => `The files of an account may come to ${sizeSaid(ACCOUNT_MAX)}, and yours are ${sizeSaid(taken)}.`
+/** Said in an export of everything, which names the files and does not hold them. */
+export const FILES_ELSEWHERE = 'The pictures and files on tasks are only named in here. Each lies in the folder files beside the save, under its id.'
 /** Of so many the task had room for these alone. */
 export const leftOut = (n: number, most: number): string => `A task holds ${most} files, so ${n === 1 ? 'one was' : `${n} were`} left out.`
 
@@ -259,12 +272,18 @@ export interface FilesHere {
   stands(ids: string[]): Promise<{ signedIn: boolean; of: Record<string, FileStands> }>
   /** One of them went somewhere. */
   onStands(fn: () => void): () => void
+  /** The system's own window to choose some, where the page cannot open one itself; null when nothing was chosen. One that is bigger than `most` comes without its bytes. */
+  pick?(): Promise<{ name: string; size: number; bytes: Uint8Array | null }[] | null>
+  /** What waits to go up goes now, whatever it waited for. */
+  retry(): void
   /** A copy where the person says; false when they changed their mind. */
   save?(f: FileRef): Promise<boolean>
   /** Shown in its folder. */
   show?(f: FileRef): Promise<void>
   /** Opened in the program the system has for it; only what `canOpen` says. */
   open?(f: FileRef): Promise<void>
+  /** Where all of them lie, for whoever exports the rest; null where there are none, or no folder. */
+  folder?(): Promise<string | null>
   /** The system's share sheet, on a phone. */
   share?(f: FileRef): Promise<void>
 }

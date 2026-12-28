@@ -1,5 +1,5 @@
 import { filesNamed, type FileRef, type MayorlyState } from '../core/index'
-import { ACCOUNT_MAX, FILE_MAX, tidied, toSend, type FileStands } from './files'
+import { ACCOUNT_MAX, FILE_MAX, tidied, toSend, type FilesHere, type FileStands } from './files'
 
 // The bytes of the pictures and files on tasks, on every platform: kept in a store of the device's own under their
 // sha256, sent to the account by themselves, and fetched when a task that has one is looked at. The document knows
@@ -26,7 +26,7 @@ export interface FileShell {
   state(): MayorlyState
   sha(bytes: Uint8Array): Promise<string>
   /** The server has ended this session. */
-  expired?(token: string): void
+  expired?(): void
   /** One of them went somewhere. */
   changed(): void
   now?(): number
@@ -54,11 +54,15 @@ export class FileSync {
   private listedAt = 0
   private stays = new Map<string, 'big' | 'full'>()
   private moving = new Set<string>()
+  /** Kept in this run: not in the account yet, as long as nobody has said otherwise. */
+  private added = new Set<string>()
   private coming = new Map<string, Promise<Uint8Array>>()
   private timer: ReturnType<typeof setTimeout> | null = null
   private busy = false
   private again = false
   private tries = 0
+  /** Which sign-in this is: an answer to one before counts for nothing. A token that was only renewed is the same one. */
+  private turn = 0
   private named: { of: unknown[]; all: Map<string, FileRef> } = { of: [], all: new Map() }
   /** What is in the store is known. */
   readonly ready: Promise<void>
@@ -78,6 +82,7 @@ export class FileSync {
 
   /** Somebody signed in or out: what is known of the account is of another one. */
   session() {
+    this.turn++
     this.there = null
     this.stays.clear()
     this.tries = 0
@@ -111,7 +116,10 @@ export class FileSync {
   async keep(bytes: Uint8Array): Promise<string> {
     await this.ready
     const id = await this.shell.sha(bytes)
-    if (!this.here.has(id)) await this.shell.store.write(id, bytes)
+    if (!this.here.has(id)) {
+      await this.shell.store.write(id, bytes)
+      this.added.add(id)
+    }
     this.here.add(id)
     this.shell.changed()
     this.look()
@@ -143,7 +151,7 @@ export class FileSync {
   stands(ids: string[]): Record<string, FileStands> {
     const named = this.names()
     return Object.fromEntries(ids.map((id) => {
-      const [here, there] = [this.here.has(id), this.there ? this.there.has(id) : null]
+      const [here, there] = [this.here.has(id), this.there ? this.there.has(id) : this.added.has(id) ? false : null]
       const stays = there ? undefined : (named.get(id)?.size ?? 0) > FILE_MAX ? 'big' as const : this.stays.get(id)
       return [id, { here, there, ...(stays ? { stays } : {}), ...(this.moving.has(id) ? { moving: true } : {}) }]
     }))
@@ -169,10 +177,10 @@ export class FileSync {
     // iOS is handed the request without the signal, and waits ten minutes: given up on here all the same.
     const gaveUp = new Promise<never>((_, no) => stop.signal.addEventListener('abort', () => no(new Error('no answer'))))
     gaveUp.catch(() => {})
-    const token = this.shell.token()
+    const turn = this.turn
     try {
-      const res = await Promise.race([fetch(`${this.shell.api}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, ...init.headers }, signal: stop.signal }), gaveUp])
-      if (res.status === 401 && token && this.shell.token() === token) this.shell.expired?.(token)
+      const res = await Promise.race([fetch(`${this.shell.api}${path}`, { ...init, headers: { Authorization: `Bearer ${this.shell.token()}`, ...init.headers }, signal: stop.signal }), gaveUp])
+      if (res.status === 401 && turn === this.turn) this.shell.expired?.()
       return res
     } finally {
       clearTimeout(timer)
@@ -205,12 +213,12 @@ export class FileSync {
   /** What the account has already, asked once for a sign-in and every few hours. False when it could not be told. */
   private async list(): Promise<boolean> {
     if (this.fresh()) return true
-    const token = this.shell.token()
+    const turn = this.turn
     const res = await this.ask('/files')
     if (res.status === 404) return this.later(NO_ROUTE_MS)
     if (!res.ok) throw new Error(`the server answered ${res.status}`)
     const all = (await res.json()) as { files?: { id: string }[]; bytes?: number }
-    if (this.shell.token() !== token) return false
+    if (turn !== this.turn) return false
     this.there = new Set((all.files ?? []).map((f) => f.id))
     this.bytesThere = all.bytes ?? 0
     this.listedAt = this.now()
@@ -231,15 +239,15 @@ export class FileSync {
     this.busy = true
     try {
       await this.ready
-      const token = this.shell.token()
+      const turn = this.turn
       const waits = () => toSend(this.names(), this.here, this.there ?? new Set())
       const left = () => waits().filter((f) => !this.stays.has(f.id))
       // Of what the account had no room for it is asked again only once that may be otherwise.
-      if (!token || !(this.fresh() ? left() : waits()).length || !(await this.list())) return
-      for (let f = left()[0]; f && this.shell.token() === token; f = left()[0]) {
+      if (!this.shell.token() || !(this.fresh() ? left() : waits()).length || !(await this.list())) return
+      for (let f = left()[0]; f && turn === this.turn; f = left()[0]) {
         // The server makes what room it can, so it has the word; refused once, no other goes there for nothing.
         if (this.stays.size && this.bytesThere + f.size > ACCOUNT_MAX) { this.stays.set(f.id, 'full'); continue }
-        if (!(await this.put(f.id))) return
+        if (!(await this.put(f.id, turn))) return
       }
       this.tries = 0
     } catch (err) {
@@ -256,7 +264,7 @@ export class FileSync {
   }
 
   /** False when nothing more is to be sent now. */
-  private async put(id: string): Promise<boolean> {
+  private async put(id: string, turn: number): Promise<boolean> {
     const bytes = await this.shell.store.read(id)
     // Gone from the folder, or not what it was: the account may have the good one, and what is broken goes nowhere.
     if (!bytes || (await this.shell.sha(bytes)) !== id) {
@@ -269,7 +277,7 @@ export class FileSync {
     try {
       // As a File and nothing else: on the iPhone a request goes by way of iOS, which reads any other bytes as text (sync-client.ts, packed).
       const res = await this.ask(`/files/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: new File([bytes as Uint8Array<ArrayBuffer>], 'file', { type: 'application/octet-stream' }) })
-      if (res.status === 401) return false
+      if (res.status === 401 || turn !== this.turn) return false
       if (res.status === 404) return this.later(NO_ROUTE_MS)
       if (res.status === 413) {
         this.stays.set(id, ((await res.json().catch(() => ({}))) as { full?: boolean }).full ? 'full' : 'big')
@@ -283,6 +291,23 @@ export class FileSync {
       this.moving.delete(id)
       this.shell.changed()
     }
+  }
+}
+
+/** The same for a page that has the store itself, as the phone's and the browser's have: what the shell of a computer does over the wire. */
+export function filesHere(shell: Omit<FileShell, 'changed'>, more: Pick<FilesHere, 'most' | 'pick' | 'save' | 'share' | 'folder'>): { sync: FileSync; here: FilesHere } {
+  const heard = new Set<() => void>()
+  const sync = new FileSync({ ...shell, changed: () => heard.forEach((f) => f()) })
+  return {
+    sync,
+    here: {
+      ...more,
+      keep: (bytes) => sync.keep(bytes),
+      read: (id) => sync.read(id),
+      stands: async (ids) => (await sync.ready, { signedIn: !!shell.api && !!shell.token(), of: sync.stands(ids) }),
+      onStands: (fn) => (heard.add(fn), () => void heard.delete(fn)),
+      retry: () => sync.hurry(),
+    },
   }
 }
 

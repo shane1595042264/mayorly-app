@@ -54,7 +54,7 @@ function device(token: string | null = 'ann', disk = new Map<string, Uint8Array>
     at: (id: string) => d.sync.stands([id])[id],
     sync: null as unknown as FileSync,
   }
-  d.sync = new FileSync({ store, api: 'https://api.test', token: () => d.token, state: () => d.s, sha: async (b) => sha(b), expired: () => { d.ended++; d.token = null }, changed: () => void d.changes++ })
+  d.sync = new FileSync({ store, api: 'https://api.test', token: () => d.token, state: () => d.s, sha: async (b) => sha(b), expired: () => { d.ended++; d.token = null; d.sync.session() }, changed: () => void d.changes++ })
   return d
 }
 
@@ -66,7 +66,9 @@ describe('the bytes of a file', () => {
     const w = server()
     const [mac, phone] = [device(), device()]
     const id = await mac.add('a picture')
-    expect(mac.at(id)).toEqual({ here: true, there: null })
+    expect(mac.at(id)).toEqual({ here: true, there: false })
+    // One that was here before is not said to be waiting while nobody has asked the account.
+    expect(device('ann', new Map([[id, bytes('a picture')]])).at(id)).toEqual({ here: false, there: null })
     await flush(1_500)
     expect([...w.files.keys()]).toEqual([id])
     expect(mac.at(id)).toEqual({ here: true, there: true })

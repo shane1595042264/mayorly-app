@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FileRef } from '../core/index'
-import { bare, canOpen, endedAs, FILE_KEEP_MS, FILE_MAX, fitted, isText, kindOf, leftOut, MB, nameFor, openAs, refused, safeName, sizeSaid, sniffed, standsSaid, tidied, toSend, turnOf, typeOf } from './files'
+import { bare, canOpen, endedAs, FILE_KEEP_MS, FILE_MAX, fitted, isText, kindOf, leftOut, MB, meantAsFiles, nameFor, openAs, refused, safeName, sizeSaid, sniffed, standsSaid, tidied, toSend, turnOf, typeOf } from './files'
 
 const bytes = (...parts: (number[] | string | Uint8Array)[]) => Uint8Array.from(parts.flatMap((p) => (typeof p === 'string' ? [...p].map((c) => c.charCodeAt(0)) : [...p])))
 const text = (b: Uint8Array | null) => String.fromCharCode(...(b ?? []))
@@ -86,6 +86,7 @@ describe('where a file is', () => {
   it('is said only where there is something to say', () => {
     expect(standsSaid({ here: true, there: true }, true)).toBe('')
     expect(standsSaid({ here: true, there: false }, false)).toBe('')
+    expect(standsSaid({ here: true, there: null }, true)).toBe('')
     expect(standsSaid({ here: true, there: false }, true)).toBe('Waits to go to your account')
     expect(standsSaid({ here: true, there: false, stays: 'big' }, true)).toBe('Only on this device: the account takes files up to 10 MB')
     expect(standsSaid({ here: true, there: false, stays: 'full' }, true)).toBe('Only on this device: the 100 MB of the account are used up')
@@ -105,6 +106,14 @@ describe('where a file is', () => {
     expect(tidied([id(1)], new Map([[id(1), 1]]), a.since, 200 * day)).toEqual({ drop: [], since: {} })
     // The clock was far ahead when it was written down.
     expect(tidied([id(1)], new Map(), { [id(1)]: 900 * day }, 100 * day).since).toEqual({ [id(1)]: 100 * day })
+  })
+  it('is told from words that were pasted', () => {
+    expect(meantAsFiles([], 'hello', false)).toBe(false)
+    expect(meantAsFiles(['image.png'], '', true)).toBe(true)
+    // Cells of a sheet, with a picture of them; a file out of its folder, with its name.
+    expect(meantAsFiles(['image.png'], 'ferns\t3', true)).toBe(false)
+    expect(meantAsFiles(['image.png'], 'ferns\t3', false)).toBe(true)
+    expect(meantAsFiles(['a.pdf', 'b.pdf'], 'a.pdf\r\n/tmp/b.pdf', true)).toBe(true)
   })
   it('says why one is not taken', () => {
     expect(refused({ name: 'film.mov', size: 240 * MB }, 100 * MB)).toBe('film.mov is 240 MB. Up to 100 MB can be kept on a task.')

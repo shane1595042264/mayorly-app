@@ -9,6 +9,9 @@ import { isEnter } from '../../../shared/ime'
 import { isList, unmarked } from '../../../shared/lines'
 import { useDialog } from '../lib/a11y'
 import { Linked, LinkStrip } from '../lib/Linked'
+import '../lib/filesDesk'
+import { Files } from '../lib/Files'
+import { FileView } from '../lib/FileView'
 import { useDraft } from '../lib/useDraft'
 import { useLeave } from '../lib/useLeave'
 
@@ -38,6 +41,7 @@ export function Drawer({ s, close, style }: { s: MayorlyState; close: () => void
       className="drawer"
       style={style}
       data-hit
+      data-files-of={leisure?.id ?? entry?.id}
       role="dialog"
       aria-label={`Quick drawer: ${leisure?.title ?? entry?.title ?? v?.block.label ?? 'nothing on the desk'}`}
       tabIndex={-1}
@@ -109,8 +113,8 @@ function SwitchWhen({ task, example }: { task: Pick<Entry, 'id' | 'cues'>; examp
   )
 }
 
-/** Notes and a checklist, the same under an entry and a couch item. */
-export function NotesAndSteps({ task, autoFocus = true }: { task: Pick<Entry, 'id' | 'title' | 'notes' | 'subtasks' | 'next'>; autoFocus?: boolean }) {
+/** Notes, pictures and files, and a checklist, the same under an entry and a couch item. */
+export function NotesAndSteps({ task, autoFocus = true }: { task: Pick<Entry, 'id' | 'title' | 'notes' | 'subtasks' | 'next' | 'files'>; autoFocus?: boolean }) {
   // A couch item is no task: a step of one stays a step.
   const grows = 'ledgerId' in task
   return (
@@ -118,6 +122,7 @@ export function NotesAndSteps({ task, autoFocus = true }: { task: Pick<Entry, 'i
       <NextStep key={`next:${task.id}`} id={task.id} text={task.next ?? ''} />
       <Notes key={`notes:${task.id}`} id={task.id} text={task.notes ?? ''} />
       <LinkStrip of={[task.title, task.notes, ...(task.subtasks ?? []).map((t) => t.text)]} />
+      <Files key={`files:${task.id}`} task={task} View={FileView} />
       <p className="drawer-label caps">Checklist</p>
       <Lines
         key={`steps:${task.id}`}
