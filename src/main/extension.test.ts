@@ -1,5 +1,5 @@
 import { Script } from 'node:vm'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { BACKGROUND, extensionFiles, MANIFEST, POPUP_HTML, POPUP_JS } from './extension'
 import { handedOver } from '../shared/source'
 
@@ -106,14 +106,14 @@ describe('a page added from the browser', () => {
     expect((await b.page()).waiting).toBe(2)
     // The browser is closed and opened again; the button says how many wait before anything is asked.
     const again = browser({ app: 'down', db })
-    await settled()
-    expect(again.badges.at(-1)).toBe('2')
+    await vi.waitFor(() => expect(again.badges.at(-1)).toBe('2'), 5000)
     again.at.app = 'up'
     await again.ping()
     await again.ping()
+    // As long as it takes: a slow computer is a moment longer at it.
+    await vi.waitFor(() => expect([db.rows.size, again.badges.at(-1)]).toEqual([0, '']), 5000)
     await settled()
     expect(again.got.map((x) => x.text)).toEqual(['Ferns indoors', 'Buy a pot'])
-    expect([db.rows.size, again.badges.at(-1)]).toEqual([0, ''])
   })
 
   it('waits for an app too old for it, or one that is still starting, and says which', async () => {
@@ -151,6 +151,7 @@ describe('a page added from the browser', () => {
     const link = 'https://pots.example/clay'
     const b = browser({ opens: true, selected: 'something else', links: { [link]: ' Clay pots,\n all sizes ' } })
     b.heard.menu({ menuItemId: 'link', linkUrl: link, pageUrl: PAGE.url }, PAGE)
+    await vi.waitFor(() => expect(b.boxes()).toBe(1), 5000)
     await settled()
     expect([b.boxes(), b.got.length]).toEqual([1, 0])
     expect((await b.page()).page).toEqual({ text: 'Clay pots, all sizes', own: false, title: '', url: link, quote: '' })
@@ -166,9 +167,8 @@ describe('a page added from the browser', () => {
     for (const opens of [undefined, false]) {
       const b = browser({ opens })
       b.heard.menu({ menuItemId: 'words', selectionText: 'Water the ferns', pageUrl: PAGE.url }, PAGE)
-      await settled()
+      await vi.waitFor(() => expect(b.badges.at(-1)).toBe('+1'), 5000)
       expect(b.got).toMatchObject([{ text: 'Water the ferns', own: true, url: PAGE.url }])
-      expect(b.badges.at(-1)).toBe('+1')
     }
   })
 })

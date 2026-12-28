@@ -19,23 +19,36 @@ function Say-Line([hashtable]$h) {
   [Console]::Out.Flush()
 }
 
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-Add-Type @'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase
+Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition @'
 using System;
+using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows.Automation;
+using System.Windows.Automation.Text;
+
+/** What was found. Asked for from here and not from the script: Windows' readers of the older kinds of boxes are found by who asks first (press.ps1). */
 public static class Seen {
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+  [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO { public int cbSize; public uint flags; public IntPtr hwndActive; public IntPtr hwndFocus; public IntPtr hwndCapture; public IntPtr hwndMenuOwner; public IntPtr hwndMoveSize; public IntPtr hwndCaret; public RECT rcCaret; }
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out uint pid);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int most);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr w, StringBuilder name, int most);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr w, int what);
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] static extern IntPtr Ask(IntPtr w, uint what, IntPtr a, IntPtr b, uint how, uint ms, out IntPtr said);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] static extern IntPtr AskText(IntPtr w, uint what, IntPtr most, StringBuilder text, uint how, uint ms, out IntPtr said);
   [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
   [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
-  public static IntPtr Window() { return GetForegroundWindow(); }
-  public static uint Pid(IntPtr w) { uint pid; GetWindowThreadProcessId(w, out pid); return pid; }
-  public static string Title(IntPtr w) { StringBuilder s = new StringBuilder(512); GetWindowText(w, s, 512); return s.ToString(); }
+
+  public string App; public string Title = ""; public string Text = ""; public string Url; public string No;
+
   /** Whether it runs as administrator while this does not: Windows keeps what is in it to itself then, and says so to nobody. */
-  public static bool Above(uint pid) {
+  static bool Above(uint pid) {
     IntPtr p = OpenProcess(0x1000, false, pid), token;
     if (p == IntPtr.Zero) return Marshal.GetLastWin32Error() == 5;
     try {
@@ -43,54 +56,102 @@ public static class Seen {
       return Marshal.GetLastWin32Error() == 5;
     } finally { CloseHandle(p); }
   }
+  /** "Google Chrome" for chrome, as the program calls itself. */
+  static string NameOf(Process p) {
+    string said = null;
+    try { said = p.MainModule.FileVersionInfo.FileDescription; } catch (Exception) { }
+    return string.IsNullOrWhiteSpace(said) ? p.ProcessName : said.Trim();
+  }
+  static string SelectedIn(AutomationElement e) {
+    object pattern;
+    if (!e.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) return "";
+    StringBuilder all = new StringBuilder();
+    foreach (TextPatternRange r in ((TextPattern)pattern).GetSelection()) all.Append(all.Length > 0 ? "\n" : "").Append(r.GetText(6000));
+    return all.ToString().Trim();
+  }
+
+  /**
+   * A box of the oldest kind, asked in Windows' own way: UI Automation knows of some of them only that they are there.
+   * True for one: then it is known whether it is a password box, whose words are never asked for.
+   */
+  bool Old(uint thread) {
+    GUITHREADINFO g = new GUITHREADINFO();
+    g.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
+    if (!GetGUIThreadInfo(thread, ref g) || g.hwndFocus == IntPtr.Zero) return false;
+    StringBuilder name = new StringBuilder(256);
+    GetClassName(g.hwndFocus, name, 256);
+    string kind = name.ToString().ToUpperInvariant();
+    if (!kind.Contains("EDIT")) return false;
+    if ((GetWindowLong(g.hwndFocus, -16) & 0x20) != 0) { No = "password"; return true; }
+    // A rich one counts its line ends in another way than it writes them out.
+    if (kind.Contains("RICH")) return false;
+    IntPtr marked, length;
+    if (Ask(g.hwndFocus, 0x00B0, IntPtr.Zero, IntPtr.Zero, 2, 400, out marked) == IntPtr.Zero) return false;
+    int begins = (int)(marked.ToInt64() & 0xFFFF), ends = (int)((marked.ToInt64() >> 16) & 0xFFFF);
+    // Past 65,535 letters it cannot say where.
+    if (ends <= begins || ends == 0xFFFF) return false;
+    StringBuilder all = new StringBuilder(ends + 2);
+    if (AskText(g.hwndFocus, 0x000D, new IntPtr(ends + 1), all, 2, 400, out length) == IntPtr.Zero || all.Length < ends) return false;
+    Text = all.ToString(begins, Math.Min(ends - begins, 6000)).Trim();
+    return true;
+  }
+
+  public static Seen Now(int not) {
+    Seen s = new Seen();
+    IntPtr window = GetForegroundWindow();
+    uint id;
+    uint thread = GetWindowThreadProcessId(window, out id);
+    if (id == 0) return s;
+    Process process;
+    try { process = Process.GetProcessById((int)id); } catch (ArgumentException) { return s; }
+    // Every process of Mayorly's has its name.
+    string mine = null;
+    try { if (not != 0) mine = Process.GetProcessById(not).ProcessName; } catch (ArgumentException) { }
+    if (id == not || process.ProcessName == mine) { s.No = "own"; return s; }
+    s.App = NameOf(process);
+    if (Above(id)) { s.No = "admin"; return s; }
+    StringBuilder title = new StringBuilder(512);
+    GetWindowText(window, title, 512);
+    s.Title = title.ToString();
+    if (s.Old(thread)) return s;
+    // The element with the cursor and what it is in: on a page the cursor may be on a link while the words beside it are
+    // what is selected, which the page says and the link does not. The outermost page is the one whose address it is.
+    AutomationElement e = AutomationElement.FocusedElement;
+    for (int i = 0; i < 60 && e != null; i++) {
+      if (e.Current.IsPassword) { s.No = "password"; s.Text = ""; return s; }
+      if (s.Text == "") s.Text = SelectedIn(e);
+      object v;
+      if (e.Current.ControlType == ControlType.Document && e.TryGetCurrentPattern(ValuePattern.Pattern, out v)) {
+        string at = ((ValuePattern)v).Current.Value;
+        if (at != null && (at.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || at.StartsWith("http://", StringComparison.OrdinalIgnoreCase))) s.Url = at;
+      }
+      if (e.Current.NativeWindowHandle == window.ToInt32()) break;
+      e = TreeWalker.ControlViewWalker.GetParent(e);
+    }
+    return s;
+  }
+
+  /** The first look loads what it takes, a second of it on a slow computer; and the readers of the older kinds of boxes. */
+  public static void Warm() {
+    try {
+      AssemblyName with = typeof(AutomationElement).Assembly.GetName();
+      ClientSettings.RegisterClientSideProviderAssembly(new AssemblyName("UIAutomationClientsideProviders, Version=" + with.Version + ", Culture=neutral, PublicKeyToken=31bf3856ad364e35"));
+    } catch (Exception) { }
+    try { if (AutomationElement.FocusedElement == null) return; } catch (Exception) { }
+  }
 }
 '@
 
-$A = [System.Windows.Automation.AutomationElement]
-$T = [System.Windows.Automation.TextPattern]::Pattern
-$V = [System.Windows.Automation.ValuePattern]::Pattern
-$document = [System.Windows.Automation.ControlType]::Document
-$walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
-
-# "Google Chrome" for chrome, as the program calls itself.
-function Name-Of($process) {
-  try { $said = $process.MainModule.FileVersionInfo.FileDescription } catch { $said = '' }
-  if ([string]::IsNullOrWhiteSpace($said)) { $process.ProcessName } else { $said.Trim() }
-}
-function Selected-In($element) {
-  $pattern = $null
-  if (-not $element.TryGetCurrentPattern($T, [ref]$pattern)) { return '' }
-  (@($pattern.GetSelection() | ForEach-Object { $_.GetText(6000) }) -join "`n").Trim()
-}
-
 function Read-Now {
-  $window = [Seen]::Window()
-  $id = [Seen]::Pid($window)
-  if ($id -eq 0) { return @{ text = '' } }
-  $process = Get-Process -Id $id -ErrorAction SilentlyContinue
-  if ($null -eq $process) { return @{ text = '' } }
-  # Every process of Mayorly's has its name.
-  $mine = if ($Not) { Get-Process -Id $Not -ErrorAction SilentlyContinue }
-  if ($id -eq $Not -or ($mine -and $process.ProcessName -eq $mine.ProcessName)) { return @{ no = 'own' } }
-  $name = Name-Of $process
-  if ([Seen]::Above($id)) { return @{ no = 'admin'; app = $name } }
-  $line = @{ text = ''; app = $name; title = [Seen]::Title($window) }
-  # The element with the cursor and what it is in: on a page the cursor may be on a link while the words beside it are what
-  # is selected, which the page says and the link does not. The outermost page is the one whose address it is.
-  $e = $A::FocusedElement
-  for ($i = 0; $i -lt 60 -and $null -ne $e; $i++) {
-    if ($e.Current.IsPassword) { return @{ no = 'password'; app = $name } }
-    if (-not $line.text) { $line.text = [string](Selected-In $e) }
-    if ($e.Current.ControlType -eq $document) {
-      $pattern = $null
-      if ($e.TryGetCurrentPattern($V, [ref]$pattern) -and $pattern.Current.Value -match '^https?://') { $line.url = $pattern.Current.Value }
-    }
-    if ($e.Current.NativeWindowHandle -eq [int]$window) { break }
-    $e = $walker.GetParent($e)
-  }
+  $s = [Seen]::Now($Not)
+  if ($s.No) { $line = @{ no = $s.No }; if ($s.App) { $line.app = $s.App }; return $line }
+  $line = @{ text = $s.Text }
+  if ($s.App) { $line.app = $s.App; $line.title = $s.Title }
+  if ($s.Url) { $line.url = $s.Url }
   $line
 }
 
+[Seen]::Warm()
 Say-Line @{ ready = $true }
 while ($null -ne [Console]::In.ReadLine()) {
   try { Say-Line (Read-Now) }
