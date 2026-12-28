@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowCounterClockwise, ClockCounterClockwise, KeyReturn, MagnifyingGlass, NotePencil, Plus, Repeat, X } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, CalendarBlank, ClockCounterClockwise, KeyReturn, MagnifyingGlass, NotePencil, Plus, Repeat, Trash, X } from '@phosphor-icons/react'
 import {
   findTasks, foldSearch, formatSuperset, oneEdit, parseEstimate, startOfDay, leisureList, matchLedger, onDeskId, openFlow, prefixClerk, recentTasks, tomatoLabel, entryTomatoes,
   type Entry, type FoundTask, type Mode,
@@ -17,9 +17,12 @@ import { EXAMPLES } from '../../shared/words'
 import { visitPage } from '../pages'
 import { setFromLine } from '../supersets'
 import { clearedOnes, withWords } from '../past'
-import { openTask } from '../taskacts'
+import { foundUnder, partOf } from '../under'
+import { openTask, showCalendar } from '../taskacts'
 import { showToast } from '../toast'
 import { titleShown } from '../../shared/links'
+import type { Found } from '@core/search'
+import { dayTimeLabel } from '../calendar'
 
 // Picking what the desk is on: every ledger's open entries, the tray, the couch, the saved
 // supersets, and a search that adds what it cannot find. A pick sends one desk/select: from an
@@ -173,6 +176,8 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
   // Every other one that was cleared, and those that say it only in their notes, are a page away.
   const past = useMemo(() => (words.length ? withWords(s, clearedOnes(s), words.join(' ')).length : 0), [words.join(' '), s.entries, s.leisure, s.ledgers]) // eslint-disable-line react-hooks/exhaustive-deps
   const sets = searching ? s.supersets.filter((x) => holds(x.name)) : []
+  // And what has the words under its title alone, or can only be looked at: below those, as Return never means one of them.
+  const under = useMemo(() => (foldSearch(q).length >= 2 ? foundUnder(s, q, now, new Set([...hits.map(idOf), ...cleared.map((e) => e.id)])) : []), [q, s]) // eslint-disable-line react-hooks/exhaustive-deps
   // What Return starts: the first open task, else a superset or a cleared task by that name, else
   // the task already on the desk, and only when nothing at all matches, a new line.
   const top: FoundTask | null = found?.[0] && idOf(found[0]) !== onDesk ? found[0] : null
@@ -262,17 +267,32 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
     setFlash(go[0])
     setTimeout(go[1], 60)
   }
-  const resultRow = (key: string, i: number, icon: ReactNode, title: string, sub: string, onClick: () => void, opts: { on?: boolean; end?: ReactNode; add?: boolean; more?: string } = {}) => {
+  const resultRow = (key: string, i: number, icon: ReactNode, title: string, sub: string | ReactNode[], onClick: () => void, opts: { on?: boolean; end?: ReactNode; add?: boolean; more?: string | (() => void) } = {}) => {
     const face = <motion.button type="button" key={key} className={`row search-row ${opts.on ? 'on' : ''} ${opts.add ? 'add' : ''} ${flash === key ? 'pressing' : ''} ${opts.end === returnMark ? 'target' : ''}`} onClick={onClick} initial={{ opacity: 0.3, y: 6 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.18, delay: Math.min(i, 8) * 0.02, ease: [0.22, 1, 0.36, 1] } }} whileTap={{ scale: 0.98 }}>
       <span className="glyph">{icon}</span>
       <span className="row-main">
         <span className="row-title">{opts.add ? title : marked(title, words)}</span>
         {/* The subtitle is marked only for a word the title does not show (a ledger name, "tray"). */}
-        <span className="row-sub">{opts.add ? sub : marked(sub, words.filter((w) => w.length >= 2 && !holdsWord(title, w)))}</span>
+        <span className="row-sub">{opts.add || typeof sub !== 'string' ? sub : marked(sub, words.filter((w) => w.length >= 2 && !holdsWord(title, w)))}</span>
       </span>
       {opts.end}
     </motion.button>
-    return opts.more ? <WithMore key={key} id={opts.more} title={title}>{face}</WithMore> : face
+    return opts.more ? <WithMore key={key} id={typeof opts.more === 'string' ? opts.more : ''} open={typeof opts.more === 'string' ? undefined : opts.more} title={title}>{face}</WithMore> : face
+  }
+  /** One that was found under its title: the words that were found, and where. What can be started starts, as the rows above do; an event and what was thrown away open. */
+  const underRow = (f: Found, i: number) => {
+    const l = s.ledgers.find((x) => x.id === f.ledgerId)
+    const where = f.kind === 'event' ? dayTimeLabel(f.at!, s.settings.calendar.tz) : f.kind === 'cleared' ? 'Cleared, reopens it' : f.off ? 'Off the couch list' : f.place
+    const sub = f.hit ? [partOf(f), ...f.hit.pieces.map((p, k) => (p.on ? <b key={k} className="hit">{p.text}</b> : p.text))] : where
+    const icon = f.kind === 'event' ? <CalendarBlank size={18} /> : f.kind === 'trash' ? <Trash size={18} /> : f.kind === 'cleared' ? <ArrowCounterClockwise size={18} /> : f.kind === 'couch' ? <CouchArt size={18} />
+      : l ? <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={l.glyph} size={18} /><LedgerDot ledger={l} /></span> : <TrayArt size={18} />
+    const e = s.entries.find((x) => x.id === f.id)
+    const go = f.kind === 'event' ? () => { tap(); onClose(); showCalendar(f.at!) }
+      : f.kind === 'entry' && e ? () => pickEntry(e)
+      : f.kind === 'cleared' && e ? () => reopen(e)
+      : f.kind === 'couch' && !f.off ? () => pickLeisure(f.id)
+      : () => { tap(); openTask(f.id) }
+    return resultRow(`under-${f.id}`, i, icon, f.title, sub, go, f.kind === 'event' ? {} : { more: f.id, on: f.id === onDesk })
   }
   const returnMark = <span className="return-mark" aria-label="Return picks this"><KeyReturn size={16} /></span>
 
@@ -349,7 +369,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
 
       {found ? (
         <>
-          <h3 className="section-title">{found.length || cleared.length || sets.length ? 'Matches' : past ? 'Only in the history' : 'Nothing matches'}</h3>
+          <h3 className="section-title">{found.length || cleared.length || sets.length ? 'Matches' : under.length ? 'No title has it' : past ? 'Only in the history' : 'Nothing matches'}</h3>
           {couchWord && !hits.length && <p className="empty">The couch list is empty. Add to it with couch: and what you would enjoy, like couch: watch an episode.</p>}
           {!preview.title && !found.length && <p className="empty">Type what the task is, then the estimate: call the notary ~30m.</p>}
           {preview.title && nothing && !namedLedger && !couchWord && foldSearch(q).length < 3 && <p className="empty">Type a few more letters.</p>}
@@ -367,7 +387,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
                 const end = top === f || (target === 'desk' && i === 0) ? returnMark : crop >= 0.1 ? <span className="row-end num row-crop"><Tomato /><b>{tomatoLabel(crop)}</b><span className="sr-only"> {tomatoLabel(crop) === '1' ? 'tomato' : 'tomatoes'}</span></span> : null
                 return resultRow(e.id, i, l ? <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={l.glyph} size={18} /><LedgerDot ledger={l} /></span> : <TrayArt size={18} />, e.title, sub, () => pick(f), { more: e.id, on: e.id === onDesk, end })
               })}
-              {sets.map((x, i) => resultRow(`set-${x.id}`, found.length + i, <Repeat size={18} />, x.name || 'Superset', x.id === runningSet?.id ? 'Superset, running now' : 'Superset, starts at its first slot', () => (x.id === runningSet?.id ? toTimer() : deploySet(x.id)), { end: target === 'set' && i === 0 ? returnMark : null }))}
+              {sets.map((x, i) => resultRow(`set-${x.id}`, found.length + i, <Repeat size={18} />, x.name || 'Superset', x.id === runningSet?.id ? 'Superset, running now' : 'Superset, starts at its first slot', () => (x.id === runningSet?.id ? toTimer() : deploySet(x.id)), { more: () => showSet(x.id), end: target === 'set' && i === 0 ? returnMark : null }))}
               {cleared.map((e, i) => resultRow(`done-${e.id}`, found.length + sets.length + i, <ArrowCounterClockwise size={18} />, e.title, `Cleared ${e.doneAt! >= startOfDay(now) ? 'today' : dayOf(e.doneAt!, now)}, reopens it`, () => reopen(e), { more: e.id, end: target === 'cleared' && i === 0 ? returnMark : null }))}
               {namedLedger && resultRow('lt', found.length + sets.length + cleared.length, <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={namedLedger.glyph} size={18} /><LedgerDot ledger={namedLedger} /></span>, 'Ledger time', `${namedLedger.name}, the time counts to the ledger itself`, () => pickLedger(namedLedger.id), { end: target === 'ledger' ? returnMark : null })}
               {past > cleared.length && resultRow('past', found.length + sets.length + cleared.length + 1, <ClockCounterClockwise size={18} />, 'In the history', `${past} cleared with ${words.length === 1 ? 'this word' : 'these words'}`, () => { tap(); visitPage({ kind: 'past', side: 'cleared', words: words.join(' ') }) }, { add: true })}
@@ -375,6 +395,12 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
           </div>
           {!found.length && !cleared.length && !sets.length && !namedLedger && preview.hint && canAdd && <p className="help" style={{ padding: '10px 4px 0' }}>{preview.hint}</p>}
           {more > 0 && <p className="help" style={{ padding: '10px 4px 0' }}>{found.length} of {ordered.length} shown. Keep typing to narrow it.</p>}
+          {under.length > 0 && (
+            <>
+              <h3 className="section-title">Under a title, and elsewhere</h3>
+              <div className="list">{under.map(underRow)}</div>
+            </>
+          )}
         </>
       ) : mode === 'superset' && !inSuperset ? (
         supersets
@@ -430,10 +456,10 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
 }
 
 /** A row that starts something, with its sheet a tap away at its end. */
-const WithMore = ({ id, title, className = '', children }: { id: string; title: string; className?: string; children: ReactNode }) => (
+const WithMore = ({ id, title, open, className = '', children }: { id: string; title: string; /** What its mark opens, where that is no task's sheet. */ open?: () => void; className?: string; children: ReactNode }) => (
   <div className={`with-more ${className}`}>
     {children}
-    <button type="button" className="row-more" aria-label={`Details of ${title}`} onClick={() => { tap(); openTask(id) }}><NotePencil size={19} /></button>
+    <button type="button" className="row-more" aria-label={`Details of ${title}`} onClick={() => { tap(); if (open) open(); else openTask(id) }}><NotePencil size={19} /></button>
   </div>
 )
 
