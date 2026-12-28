@@ -1,0 +1,58 @@
+/* The iPhone's welcome (ui/Welcome.tsx) and its Help (ui/Help.tsx). The welcome is the whole screen, on the ground of the
+   app: what it says scrolls, and the button that goes on stays under a thumb. Texts count in --px, as all of them do. */
+
+.sheet-layer.welc { position: fixed; inset: 0; z-index: 25; display: grid; grid-template-rows: auto minmax(0, 1fr); padding-top: var(--safe-t); background: var(--ground); overflow: hidden; }
+
+.welc-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 48px; padding: 4px var(--gutter) 0; }
+.welc-back { justify-self: start; display: grid; place-items: center; width: 44px; height: 44px; margin-left: -11px; color: var(--muted); }
+.welc-leave { justify-self: end; min-height: 44px; padding: 0 4px; font-size: calc(15 * var(--px)); color: var(--muted); white-space: nowrap; }
+.welc-steps { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.welc-steps li { width: 22px; height: 4px; border-radius: 2px; background: var(--press); transition: background 200ms; }
+.welc-steps .is-done { background: color-mix(in srgb, var(--accent) 45%, var(--press)); }
+.welc-steps .is-on { background: var(--accent); }
+
+.welc-page { grid-row: 2; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; width: 100%; background: var(--ground); }
+.welc-body { min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 14px var(--gutter) 24px; }
+.welc-body h1 { font-family: var(--display); font-weight: 600; font-size: calc(34 * var(--px)); line-height: 1.08; text-wrap: balance; }
+.welc-body h1:focus { outline: none; }
+.welc-lead { margin: 8px 0 18px; font-size: calc(16 * var(--px)); line-height: 1.42; color: var(--muted); text-wrap: pretty; }
+.welc-note { padding: 10px 4px 0; font-size: calc(14 * var(--px)); line-height: 1.42; color: var(--meta); text-wrap: pretty; }
+.welc-body .section-title + .welc-note { padding-top: 0; }
+.welc-tomato { display: block; width: max-content; margin: 2px 0 12px; }
+
+/* What there is to pick from: a row each, in its own colour once it is picked. */
+.welc-parts { display: grid; gap: 8px; }
+.welc-part { --c: var(--accent); display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 16px; border-radius: var(--r-row); background: var(--surface); text-align: left; transition: background 140ms, transform 120ms; }
+.welc-part > svg:first-child { flex: none; color: var(--c); }
+button.welc-part:active { transform: scale(0.98); background: var(--raised); }
+.welc-part.is-on { background: color-mix(in srgb, var(--c) 20%, var(--surface)); }
+.welc-part.is-there { color: var(--muted); }
+.welc-words { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.welc-words b { font-size: calc(17 * var(--px)); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.welc-words span { font-size: calc(13.5 * var(--px)); line-height: 1.35; color: var(--muted); }
+.welc-tick { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--press); color: #000; transition: background 140ms; }
+.welc-part.is-on .welc-tick { background: var(--c); }
+.welc-own { display: grid; gap: 8px; }
+
+.field.welc-line { height: 58px; font-size: calc(18 * var(--px)); }
+.welc-try { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.welc-try .btn { height: auto; min-height: 44px; padding: 8px 16px; text-align: left; }
+
+.welc-sign { display: grid; gap: 10px; margin-top: 14px; }
+.welc-sign .primary { width: 100%; }
+
+.welc-foot { display: grid; gap: 4px; padding: 10px var(--gutter) calc(var(--safe-b) + 12px); background: linear-gradient(transparent, var(--ground) 10px); }
+.welc-foot .primary { width: 100%; height: auto; min-height: 56px; padding: 8px 20px; }
+.welc-else { min-height: 44px; font-size: calc(15 * var(--px)); color: var(--muted); text-align: center; }
+
+/* ---- Help ---- */
+
+.help-sheet .settings-search { top: -4px; box-shadow: none; }
+.row.help-row { align-items: start; }
+.help-row .row-title { white-space: normal; font-weight: 600; }
+.help-row .row-sub { padding-top: 2px; font-size: calc(14.5 * var(--px)); line-height: 1.42; color: var(--muted); }
+.help-sheet a.row { color: inherit; text-decoration: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .welc-part, .welc-tick, .welc-steps li { transition: none; }
+}

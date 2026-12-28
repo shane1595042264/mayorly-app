@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowRight, Check, Export, GoogleLogo, Plus, X } from '@phosphor-icons/react'
-import { LEDGER_CAP, type HoursWindow, type LedgerTheme, type MayorlyState } from '@core/index'
+import { LEDGER_CAP, type HoursWindow, type MayorlyState } from '@core/index'
 import { isEnter } from '../../../shared/ime'
-import { distinctTheme, THEME_COLORS } from '../../../shared/themes'
-import { firstLine, HOURS, hoursNow, nothingHere, OFFERS, withHours } from '../../../shared/welcome'
+import { THEME_COLORS } from '../../../shared/themes'
+import { firstLine, HOURS, hoursNow, nothingHere, OFFERS, startLedgers, withHours, type Own } from '../../../shared/welcome'
 import { WHAT, WHAT_TOMATO } from '../../../shared/words'
 import { bridge } from '../bridge'
 import { Glyph, localGlyph } from '../lib/glyphs'
@@ -22,7 +22,6 @@ import '../styles/welcome.css'
 // written on the flow (WelcomeCoach, below, which stands beside both). Which step it is at and whether it was seen is
 // lib/welcome.ts; what it offers is shared/welcome.ts, the same as on the phone.
 
-interface Own { name: string; belongs: string }
 /** What was chosen and not yet started, kept while the deck is away: it closes as another app takes the focus. */
 let chosen: { offers: string[]; own: Own[] } = { offers: [], own: [] }
 
@@ -234,18 +233,8 @@ function Ledgers({ s, say }: { s: MayorlyState; say: Say }) {
     return true
   }
   const make = () => {
-    const worn: (LedgerTheme | undefined)[] = s.ledgers.map((l) => l.theme)
-    const mine: Own[] = name.trim() && !has(name) && room > 0 ? [...own, { name: name.trim(), belongs: belongs.trim() }] : own
-    for (const o of offers.filter((x) => on.includes(x.name))) {
-      const theme = worn.includes(o.theme) ? distinctTheme(worn) : o.theme
-      worn.push(theme)
-      dispatch({ type: 'ledger/create', name: o.name, criterion: o.belongs, glyph: o.glyph, theme })
-    }
-    for (const o of mine) {
-      const theme = distinctTheme(worn)
-      worn.push(theme)
-      dispatch({ type: 'ledger/create', name: o.name, criterion: o.belongs, glyph: localGlyph(o.name, o.belongs, s.ledgers.map((l) => l.glyph)) ?? 'book-open', theme })
-    }
+    const mine: Own[] = name.trim() ? [...own, { name, belongs }] : own
+    for (const a of startLedgers(s, on, mine, (o, worn) => localGlyph(o.name, o.belongs, worn) ?? 'book-open')) dispatch(a)
     chosen = { offers: [], own: [] }
   }
   // Every turn: what a digit or Next does goes by what is picked now.

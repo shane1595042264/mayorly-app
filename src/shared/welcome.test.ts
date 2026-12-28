@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { emptyState, firstRunState, LEDGER_THEMES, readLine, reduce, type Action, type Ctx, type MayorlyState } from '../core/index'
+import { emptyState, firstRunState, LEDGER_CAP, LEDGER_THEMES, readLine, reduce, type Action, type Ctx, type MayorlyState } from '../core/index'
 import { GLYPH_NAMES } from './glyph-names'
-import { allThings, firstLine, firstNew, HOURS, hoursNow, nothingHere, OFFERS, welcomeAt, WELCOME_OVER, withHours } from './welcome'
+import { allThings, firstLine, firstNew, HOURS, hoursNow, nothingHere, OFFERS, startLedgers, welcomeAt, WELCOME_OVER, withHours } from './welcome'
 
 const NOW = Date.UTC(2026, 11, 28, 15)
 let n = 0
@@ -19,6 +19,17 @@ describe('the welcome\'s choices', () => {
     expect(s.ledgers).toHaveLength(OFFERS.length)
     expect(new Set(s.ledgers.map((l) => l.code)).size).toBe(OFFERS.length)
     expect(new Set(s.ledgers.map((l) => l.theme)).size).toBe(OFFERS.length)
+  })
+  it('makes ledgers of what was picked, no name twice and none past the last bay', () => {
+    const icon = () => 'plant'
+    const own = [{ name: ' Garden ', belongs: ' Beds and ferns. ' }, { name: 'home', belongs: '' }, { name: ' ', belongs: 'nothing' }]
+    const s = run(withLedgers('Work'), ...startLedgers(withLedgers('Work'), ['Home', 'Work'], own, icon))
+    expect(s.ledgers.map((l) => [l.name, l.criterion])).toEqual([
+      ['Work', OFFERS[0].belongs], ['Home', OFFERS[1].belongs], ['Garden', 'Beds and ferns.'],
+    ])
+    expect(new Set(s.ledgers.map((l) => l.theme)).size).toBe(3)
+    const many = Array.from({ length: 12 }, (_, i) => ({ name: `Part ${i}`, belongs: '' }))
+    expect(startLedgers(s, [], many, icon)).toHaveLength(LEDGER_CAP - 3)
   })
   it('knows somebody who has nothing here yet', () => {
     expect(nothingHere(emptyState())).toBe(true)

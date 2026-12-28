@@ -1,4 +1,5 @@
-import type { HoursWindow, LedgerTheme, MayorlyState, Settings } from '../core/index'
+import { LEDGER_CAP, type Action, type HoursWindow, type LedgerTheme, type MayorlyState, type Settings } from '../core/index'
+import { distinctTheme } from './themes'
 
 // What a first run offers, the same on a computer and on the phone: a few ledgers, hours to plan in, a first line to
 // write, and who is to be shown it at all. Pure; the cards are deck/Welcome.tsx and src/phone/ui/Welcome.tsx, and what
@@ -20,6 +21,28 @@ export const OFFERS: readonly Offer[] = [
   { name: 'Health', belongs: 'Doctors, sport, sleep, food.', glyph: 'heartbeat', theme: 'green', task: 'book the dentist ~15' },
   { name: 'Money', belongs: 'Bills, bank, taxes, anything to pay or to claim.', glyph: 'wallet', theme: 'coral', task: 'pay the phone bill ~10' },
 ]
+
+/** A ledger of somebody's own: its name, and what belongs in it. */
+export interface Own { name: string; belongs: string }
+
+/** What was picked, as ledgers: never a name that is there already, each in a colour of its own, and no more than the shelf has room for. */
+export function startLedgers(s: Pick<MayorlyState, 'ledgers'>, offers: readonly string[], own: readonly Own[], glyph: (o: Own, worn: string[]) => string): Action[] {
+  const names = new Set(s.ledgers.map((l) => l.name.trim().toLowerCase()))
+  const colours: (LedgerTheme | undefined)[] = s.ledgers.map((l) => l.theme)
+  const worn = s.ledgers.map((l) => l.glyph)
+  const out: Action[] = []
+  const start = (o: Own, icon: string, theme: LedgerTheme) => {
+    const key = o.name.trim().toLowerCase()
+    if (!key || names.has(key) || names.size >= LEDGER_CAP) return
+    names.add(key)
+    colours.push(theme)
+    worn.push(icon)
+    out.push({ type: 'ledger/create', name: o.name.trim(), criterion: o.belongs.trim(), glyph: icon, theme })
+  }
+  for (const o of OFFERS) if (offers.includes(o.name)) start(o, o.glyph, colours.includes(o.theme) ? distinctTheme(colours) : o.theme)
+  for (const o of own) start(o, glyph(o, worn), distinctTheme(colours))
+  return out
+}
 
 /** A first line to write, in a ledger they have. */
 export function firstLine(ledgers: readonly { name: string }[]): string {
