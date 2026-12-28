@@ -39,7 +39,7 @@ export async function standingOf(userId: string): Promise<Standing> {
   return { email: row.email, admin, unlimited: admin || row.member }
 }
 
-async function requireAdmin(c: Context<{ Variables: AuthVars }>, next: Next) {
+export async function requireAdmin(c: Context<{ Variables: AuthVars }>, next: Next) {
   const { admin } = await standingOf(c.get('userId'))
   if (!admin) return c.json({ error: 'Admins only' }, 403)
   await next()

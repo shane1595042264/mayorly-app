@@ -10,6 +10,7 @@ vi.mock('./feedback.js', async (real) => ({ ...(await real<typeof import('./feed
 
 const { app } = await import('./app.js')
 const { pool } = await import('./db.js')
+const { STATE_LIMIT } = await import('./document.js')
 const { issueToken } = await import('./auth.js')
 const { BASE, makeUser } = await import('./test/flow.js')
 const { accountCopy, balance, emptyState, onDeskId, reduce, unheld } = await import('./connector/core.js')
@@ -689,5 +690,12 @@ describe('POST /siri', () => {
     expect((await post(command('pause'))).status).toBe(409)
     await pool.query('DELETE FROM states WHERE user_id = $1', [user])
     expect((await post(command('pause'))).status).toBe(409)
+  })
+
+  it('leaves one with no room for more to the app as well, which can say what to do about it', async () => {
+    await pool.query('UPDATE states SET state = $2 WHERE user_id = $1', [user, JSON.stringify({ ...sent(w.mac), ballast: 'x'.repeat(STATE_LIMIT - 200_000) })])
+    const r = await post(command('add water the ferns'))
+    expect([r.status, r.body.error]).toEqual([409, 'Open Mayorly'])
+    expect((await row()).revision).toBe(7)
   })
 })

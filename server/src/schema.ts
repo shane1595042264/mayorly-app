@@ -17,6 +17,21 @@ export const SCHEMA = `
       device text,
       updated_at timestamptz NOT NULL DEFAULT now()
     );
+    -- How long the document is as JSON, written with it, so nobody has to unpack one to know (document.ts).
+    ALTER TABLE states ADD COLUMN IF NOT EXISTS bytes integer;
+    -- What an account's document was at the end of the last days it changed on, packed (history.ts).
+    CREATE TABLE IF NOT EXISTS state_history (
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      revision integer NOT NULL,
+      day date NOT NULL,
+      why text NOT NULL,
+      device text,
+      bytes integer NOT NULL,
+      doc bytea NOT NULL,
+      written_at timestamptz NOT NULL,
+      saved_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, revision)
+    );
     ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version integer NOT NULL DEFAULT 0;
     -- Sign in with Apple (the iPhone app): an account has a Google id, an Apple id, or both, joined
     -- by a verified email the two share.
@@ -132,4 +147,23 @@ export const SCHEMA = `
       created_at timestamptz NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS oauth_tokens_grant ON oauth_tokens (grant_id);
+    -- One row, written to see that the database takes a write (health.ts).
+    CREATE TABLE IF NOT EXISTS heartbeat (
+      id integer PRIMARY KEY,
+      beats bigint NOT NULL,
+      at timestamptz NOT NULL
+    );
+    -- Crashes somebody said yes to sending (crash.ts): where in the code, never whose or about what.
+    CREATE TABLE IF NOT EXISTS crashes (
+      id text PRIMARY KEY,
+      version text NOT NULL,
+      commit_id text,
+      platforms text[] NOT NULL,
+      name text NOT NULL,
+      stack text NOT NULL,
+      count integer NOT NULL DEFAULT 1,
+      first_seen timestamptz NOT NULL DEFAULT now(),
+      last_seen timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS crashes_seen ON crashes (last_seen DESC);
 `

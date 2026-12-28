@@ -22,6 +22,10 @@ import { agentWriter } from './sync-writer'
 // another device or an AI agent writes, so "switch to X" said to Claude is on the desk in about a second.
 // The poll goes on beside it and finds whatever that missed.
 //
+// The server says in its answers what it takes (`takes`): how large a document may be, and whether it may come
+// packed. A long one goes packed to a server that said so, and as it is to any other. One past the limit is not sent
+// at all: this device says how large the account is and what to do, and measures it again every few minutes.
+//
 // One loop for every platform: the desktop's main process and the phone each give it their
 // engine and the few things that differ (a hash, where the mark lives, a name for the device).
 
@@ -38,6 +42,10 @@ const RETRY_MS = [30_000, 60_000, 120_000, 300_000]
 /** A push the server would not take (it can read but not write, or the document is past its limit) sends it all again: further apart each time, whatever the pulls between them say. */
 const REFUSED_MS = [30_000, 120_000, 600_000]
 const TOO_BIG_MS = 3_600_000
+/** One this device can measure itself, the server having said its limit, costs nobody anything: the trash may be empty by now. */
+const MEASURE_MS = 5 * 60_000
+/** A push longer than this goes packed. */
+const PACK_OVER = 64 * 1024
 /** A desk of this device's that the server has otherwise is sent back this often for one claim. Past it somebody else is just as sure (two computers with one id), and it would never end. */
 const SEND_BACK = 3
 /** A pull or a push with no answer by now has lost it. The document is about a megabyte, and a slow line sends more slowly than it reads. */
@@ -69,7 +77,17 @@ export interface SyncStatus {
   at: number | null
   revision: number
   message?: string
+  /** How large the account's document is as it is sent, and the most the server takes, in bytes. Neither is there until it is known; an older server says no limit. */
+  bytes?: number
+  limit?: number
+  /** Since when the server has not taken what is here (`message` says why), across restarts. There only while it does not: what changes here meanwhile reaches no other device. */
+  refusedSince?: number
+  /** When the server ended this device's session. There, with `message`, from then until somebody signs in again; never after a sign-out of one's own. */
+  endedAt?: number
 }
+
+/** What a server says it understands, in every answer about the document. */
+export interface Takes { gzip?: boolean; bytes?: number }
 
 export interface SyncMark {
   revision: number
@@ -81,6 +99,31 @@ export interface SyncMark {
   device: string
   /** What of the last document that is all in here can be edited and deleted: what is different here was done here. Null when there is none to go by. */
   base: SyncBase | null
+  /** SyncStatus.refusedSince and endedAt, kept for the next launch. */
+  refusedSince?: number | null
+  endedAt?: number | null
+}
+
+/** Said until somebody signs in again. */
+export const SIGNED_OUT = 'Signed out. Sign in again to keep your devices in step.'
+
+const MB = 1024 * 1024
+/** 33.1 for a size, 32 for a limit: a whole number needs no point. */
+const megabytes = (bytes: number) => `${Number((bytes / MB).toFixed(1))} MB`
+
+/**
+ * Text as a gzip file, or null where this device cannot make one (an iPhone before iOS 16.4). A File and not its
+ * bytes: on the iPhone a request goes by way of iOS (CapacitorHttp), which takes a File's bytes as they are, and reads
+ * any other kind of bytes as text, which they are not.
+ */
+async function packed(text: string): Promise<File | null> {
+  if (typeof CompressionStream === 'undefined' || typeof File === 'undefined') return null
+  try {
+    const bytes = await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()
+    return new File([new Uint8Array(bytes)], 'state.json.gz', { type: 'application/gzip' })
+  } catch {
+    return null
+  }
 }
 
 /** What the loop needs from the engine that owns the state. */
@@ -142,6 +185,12 @@ export class SyncClient {
   private lost: { force: boolean } | null = null
   /** Pushes the server refused in a row, what it said, and when the next may go. */
   private refused = { times: 0, status: 0, until: 0 }
+  /** What the server said it takes, in its last answer: null of an older one, or before any. */
+  private takes: Takes | null = null
+  /** The document's size as last pushed from here, or as the server has it. */
+  private bytes: number | undefined
+  /** A packed push did not arrive as it was sent: this session goes on without. */
+  private plain = false
   /** How often this claim's desk was sent back. */
   private sentBack = { claim: '', times: 0 }
   private snapshotAt = 0
@@ -175,6 +224,7 @@ export class SyncClient {
     private readonly onStatus: (s: SyncStatus) => void,
   ) {
     this.mark = this.loadMark()
+    this.status = this.whole(this.status)
     engine.on((state) => this.changed(state))
   }
 
@@ -182,9 +232,12 @@ export class SyncClient {
     return this.status
   }
 
-  /** A sign-in or sign-out. */
+  /** A sign-in or sign-out. Why a session ended is still said after the shell has let go of it (`expired`). */
   setSession(token: string | null) {
     this.token = token
+    this.takes = null
+    this.bytes = undefined
+    this.plain = false
     this.session++
     this.request?.stop.abort()
     // The mark tells what the two had in common; that this run's state is the server's, only an answer does.
@@ -196,10 +249,14 @@ export class SyncClient {
     this.clearTimers()
     if (!token) {
       // The next sign-in may be another account: nothing of this one's mark carries over.
-      this.mark = { ...this.mark, revision: 0, syncedAt: null, hash: null, base: null }
+      this.mark = { ...this.mark, revision: 0, syncedAt: null, hash: null, base: null, refusedSince: null }
       this.saveMark()
       this.set({ phase: 'off', at: null, revision: 0 })
       return
+    }
+    if (this.mark.endedAt) {
+      this.mark = { ...this.mark, endedAt: null }
+      this.saveMark()
     }
     this.set({ phase: 'syncing', at: null, revision: this.mark.revision })
     void this.refreshIfNeeded().then(() => this.settled()).then(() => this.pull())
@@ -318,8 +375,42 @@ export class SyncClient {
   }
 
   private set(s: SyncStatus) {
-    this.status = s
-    this.onStatus(s)
+    this.status = this.whole(s)
+    this.onStatus(this.status)
+  }
+
+  /** A status with what stands whatever the loop is at: how large the account is, and what somebody has to do something about. */
+  private whole({ phase, at, revision, message }: SyncStatus): SyncStatus {
+    const { refusedSince, endedAt } = this.mark
+    const ended = !this.token && endedAt ? { message: SIGNED_OUT, endedAt } : null
+    return {
+      phase, at, revision,
+      ...(message !== undefined ? { message } : {}),
+      ...(this.token && this.bytes !== undefined ? { bytes: this.bytes } : {}),
+      ...(this.token && this.takes?.bytes ? { limit: this.takes.bytes } : {}),
+      ...(this.token && refusedSince ? { refusedSince } : {}),
+      ...ended,
+    }
+  }
+
+  /** What an answer says of the server and of the document it has. */
+  private heard(data: { takes?: Takes | null; bytes?: number } | undefined) {
+    if (!data) return
+    const room = this.takes?.bytes
+    this.takes = data.takes ?? null
+    // While it will not take what is here, what is here is the size that matters.
+    if (typeof data.bytes === 'number' && this.refused.status !== 413) this.bytes = data.bytes
+    // It takes more than it did, or says for the first time how much: what was too large may not be any more.
+    if (this.refused.status === 413 && this.takes?.bytes !== room) {
+      this.refused = { ...this.refused, until: 0 }
+      this.look = true
+    }
+  }
+
+  /** The server has what is here: whatever it would not take once is over. */
+  private inStep() {
+    this.refused = { times: 0, status: 0, until: 0 }
+    this.mark.refusedSince = null
   }
 
   private changed(state: MayorlyState) {
@@ -380,6 +471,11 @@ export class SyncClient {
   /** Nothing the server lacks. The plan alone goes from the active device, and not often. */
   private nothingToSend(state: MayorlyState): boolean {
     if (this.hashOf(state) !== this.mark.hash) return false
+    // What it would not take is gone again from here as well.
+    if (this.mark.refusedSince) {
+      this.inStep()
+      this.saveMark()
+    }
     if (planContent(state) === this.planSent) return true
     if (state.desk.device && state.desk.device.id !== this.engine.deviceId) return true
     const wait = this.planPushedAt + PLAN_PUSH_MS - Date.now()
@@ -398,7 +494,7 @@ export class SyncClient {
   }
 
   /** A pull or a push: its status and answer, or null when the session it was for has ended. */
-  private async ask<T>(url: string, init: RequestInit, within: number): Promise<{ status: number; data: T } | null> {
+  private async ask<T extends { takes?: Takes | null; bytes?: number }>(url: string, init: RequestInit, within: number): Promise<{ status: number; data: T } | null> {
     const session = this.session
     const request = (this.request = { stop: new AbortController(), at: Date.now() })
     const timer = setTimeout(() => request.stop.abort(), within)
@@ -406,9 +502,11 @@ export class SyncClient {
     const gaveUp = new Promise<never>((_, no) => request.stop.signal.addEventListener('abort', () => no(new Error('no answer'))))
     gaveUp.catch(() => {})
     try {
-      const res = await Promise.race([fetch(url, { ...init, headers: this.headers(), signal: request.stop.signal }), gaveUp])
-      const data = res.ok || res.status === 409 ? ((await Promise.race([res.json(), gaveUp])) as T) : (undefined as T)
-      return session === this.session ? { status: res.status, data } : null
+      const res = await Promise.race([fetch(url, { ...init, headers: { ...this.headers(), ...init.headers }, signal: request.stop.signal }), gaveUp])
+      const data = res.ok || res.status === 409 ? ((await Promise.race([res.json(), gaveUp])) as T) : (undefined as unknown as T)
+      if (session !== this.session) return null
+      this.heard(data)
+      return { status: res.status, data }
     } catch (err) {
       if (session !== this.session) return null
       throw request.stop.signal.aborted ? new Error('no answer') : err
@@ -423,9 +521,9 @@ export class SyncClient {
     if (!this.token || this.busy || this.blocked) return
     this.busy = true
     try {
-      const res = await this.ask<{ revision: number; state: unknown; unchanged?: boolean; device?: string | null }>(`${this.apiUrl}/sync/state?have=${this.mark.revision}`, {}, PULL_MS)
+      const res = await this.ask<{ revision: number; state: unknown; unchanged?: boolean; device?: string | null; takes?: Takes; bytes?: number }>(`${this.apiUrl}/sync/state?have=${this.mark.revision}`, {}, PULL_MS)
       if (!res) return
-      if (res.status === 401) return this.signedOut()
+      if (res.status === 401) return this.expired()
       if (res.status !== 200) throw new Error(`pull ${res.status}`)
       const data = res.data
       // Whatever became of the push with no answer, this says: it is in the document, or it is still to send.
@@ -480,13 +578,10 @@ export class SyncClient {
     this.sent = [...this.sent.slice(-4), { id, state, at: taken }]
     this.set({ ...this.status, phase: 'syncing' })
     try {
-      const res = await this.ask<{ revision: number; state?: unknown; device?: string | null }>(`${this.apiUrl}/sync/state`, {
-        method: 'PUT',
-        // A desk held here is running somewhere else, and goes out as it runs there.
-        body: JSON.stringify({ baseRevision: this.mark.revision, state: { ...accountCopy(unheld(state)), pushes: { ...state.pushes, ...this.platform.signs?.(), [this.mark.device]: id } }, device: this.mark.device, schema: state.schema }),
-      }, PUT_MS)
+      // A desk held here is running somewhere else, and goes out as it runs there.
+      const res = await this.put(JSON.stringify({ baseRevision: this.mark.revision, state: { ...accountCopy(unheld(state)), pushes: { ...state.pushes, ...this.platform.signs?.(), [this.mark.device]: id } }, device: this.mark.device, schema: state.schema }))
       if (!res) return
-      if (res.status === 401) return this.signedOut()
+      if (res.status === 401) return this.expired()
       if (res.status === 409) {
         // Another device wrote first. Its document and this one's work become one, and that is pushed.
         const data = res.data
@@ -498,11 +593,15 @@ export class SyncClient {
       }
       if (res.status !== 200) {
         const { times } = this.refused
-        this.refused = { times: times + 1, status: res.status, until: Date.now() + (res.status === 413 ? TOO_BIG_MS : REFUSED_MS[Math.min(times, REFUSED_MS.length - 1)]) }
+        const wait = res.status !== 413 ? REFUSED_MS[Math.min(times, REFUSED_MS.length - 1)] : this.takes?.bytes ? MEASURE_MS : TOO_BIG_MS
+        this.refused = { times: times + 1, status: res.status, until: Date.now() + wait }
+        if (!this.mark.refusedSince) {
+          this.mark.refusedSince = taken
+          this.saveMark()
+        }
         this.pushIn(0, force)
         throw new Error(this.refusal())
       }
-      this.refused = { times: 0, status: 0, until: 0 }
       this.mark.revision = res.data.revision
       // As it was when it left: what was done here while it was on the wire is newer, and still to send.
       this.remember(state, taken)
@@ -516,6 +615,26 @@ export class SyncClient {
       this.busy = false
       this.after()
     }
+  }
+
+  /**
+   * One push: packed when it is long and the server reads that, and not sent when it is longer than the server takes,
+   * which is answered here as the server would.
+   */
+  private async put(body: string) {
+    this.bytes = new Blob([body]).size
+    if (this.takes?.bytes && this.bytes > this.takes.bytes) return { status: 413, data: undefined as never }
+    const send = (how: RequestInit) => this.ask<{ revision: number; state?: unknown; device?: string | null; takes?: Takes; bytes?: number }>(`${this.apiUrl}/sync/state`, { method: 'PUT', ...how }, PUT_MS)
+    if (this.bytes <= PACK_OVER || !this.takes?.gzip || this.plain) return send({ body })
+    const session = this.session
+    const file = await packed(body)
+    if (session !== this.session) return null
+    if (!file) return send({ body })
+    const res = await send({ body: file, headers: { 'Content-Encoding': 'gzip' } })
+    // An older server is back since it said so, or something on the way did not leave the packing alone.
+    if (res?.status !== 400 && res?.status !== 415) return res
+    this.plain = true
+    return send({ body })
   }
 
   /** The push of this device's that a document holds, of those with no answer: the server took it after all. */
@@ -596,6 +715,7 @@ export class SyncClient {
 
   /** This device matched the server with this state, as it was at `at`. */
   private remember(state: MayorlyState, at = Date.now()) {
+    this.inStep()
     this.syncedState = this.mark.base = state
     this.sent = []
     this.planSent = planContent(state)
@@ -613,7 +733,7 @@ export class SyncClient {
     try {
       const res = await fetch(`${this.apiUrl}/auth/refresh`, { method: 'POST', headers: this.headers() })
       if (session !== this.session) return
-      if (res.status === 401) return this.signedOut()
+      if (res.status === 401) return this.expired()
       if (!res.ok) return
       const data = (await res.json()) as { token?: string }
       if (typeof data.token === 'string' && session === this.session) {
@@ -636,9 +756,10 @@ export class SyncClient {
 
   private refusal(): string {
     const { status } = this.refused
-    return status === 413
-      ? 'This account has grown past what the server takes. What changes here stays on this device.'
-      : `The server could not save the last changes (${status}). Trying again.`
+    if (status !== 413) return `The server could not save the last changes (${status}). Trying again.`
+    const most = this.takes?.bytes
+    const size = most && this.bytes && this.bytes > most ? `This account is ${megabytes(this.bytes)} and the server takes ${megabytes(most)}` : 'This account has grown past what the server takes'
+    return `${size}, so what changes here stays on this device. On a computer, empty the trash and take off outside calendars you do not need, or tell us with Feedback.`
   }
 
   private fail(err: unknown) {
@@ -653,8 +774,15 @@ export class SyncClient {
     }, wait)
   }
 
-  private signedOut() {
-    this.set({ phase: 'error', at: this.status.at, revision: this.mark.revision, message: 'Signed out by the server. Sign in again.' })
+  /**
+   * The server has ended this session: a sign out everywhere, a month without a word, or the account is gone. It is said
+   * until somebody signs in again, after a restart as well. For the shell too, when another request finds it out.
+   */
+  expired() {
+    if (!this.token) return
+    this.mark.endedAt = Date.now()
+    this.saveMark()
+    this.set({ phase: 'error', at: this.status.at, revision: this.mark.revision, message: SIGNED_OUT })
     this.onExpired?.()
   }
 
@@ -679,6 +807,8 @@ export class SyncClient {
         hash: typeof raw.hash === 'string' ? raw.hash : null,
         device: typeof raw.device === 'string' ? raw.device : fresh.device,
         base: raw.base ?? null,
+        refusedSince: typeof raw.refusedSince === 'number' ? raw.refusedSince : null,
+        endedAt: typeof raw.endedAt === 'number' ? raw.endedAt : null,
       }, raw.base === undefined)
     } catch {
       return fresh

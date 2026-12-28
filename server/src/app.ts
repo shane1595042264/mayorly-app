@@ -13,6 +13,11 @@ import { mountOAuth } from './connector/oauth.js'
 import { mountMcp } from './connector/mcp.js'
 import { mountSiri } from './siri.js'
 import { hold, tell } from './live.js'
+import { answerWith, bodyText, inTurn, jsonOf, STATE_LIMIT, TAKES, writeDocument } from './document.js'
+import { keepDay } from './history.js'
+import { mountHealth } from './health.js'
+import { mountCrash } from './crash.js'
+import { addressOf, limited, type Counts } from './limits.js'
 import { stored } from './stored.js'
 import { withoutTwins } from '../../src/core/accounting'
 import type { Segment } from '../../src/core/model'
@@ -22,9 +27,6 @@ import { issueToken, requireAuth, revokeAll, signInWithApple, signInWithGoogle, 
 // per account and tells a client when its copy is stale. Last writer wins, by
 // revision: a PUT must carry the revision it was based on.
 
-/** The whole state is one JSON document; a year of heavy use is about a megabyte. */
-const STATE_LIMIT = 8 * 1024 * 1024
-
 export const app = new Hono<{ Variables: AuthVars }>()
 
 // No CORS on purpose: the clients are desktop apps calling from their main process. A browser
@@ -32,24 +34,11 @@ export const app = new Hono<{ Variables: AuthVars }>()
 
 // Sign-in attempts per address. Every credential is verified against Google anyway; this keeps
 // a flood off that key set and off the users table.
-const RATE_WINDOW_MS = 10 * 60_000
 const RATE_MAX = 30
-const attempts = new Map<string, { n: number; at: number }>()
+const attempts: Counts = new Map()
 /** Feed reads per address: a subscriber reads every few hours, a guesser would need millions. */
 const FEED_MAX = 120
-const feedReads = new Map<string, { n: number; at: number }>()
-function limited(ip: string, table = attempts, max = RATE_MAX): boolean {
-  const now = Date.now()
-  if (table.size > 10_000) for (const [k, v] of table) if (now - v.at > RATE_WINDOW_MS) table.delete(k)
-  const a = table.get(ip)
-  if (!a || now - a.at > RATE_WINDOW_MS) {
-    table.set(ip, { n: 1, at: now })
-    return false
-  }
-  a.n++
-  return a.n > max
-}
-const addressOf = (c: { req: { header: (n: string) => string | undefined } }) => c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip') || 'local'
+const feedReads: Counts = new Map()
 
 mountSite(app)
 mountFeedback(app)
@@ -59,14 +48,11 @@ mountAdmin(app)
 mountOAuth(app)
 mountMcp(app)
 mountSiri(app)
-
-app.get('/health', async (c) => {
-  await pool.query('SELECT 1')
-  return c.json({ ok: true })
-})
+mountHealth(app)
+mountCrash(app)
 
 app.post('/auth/google', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
-  if (limited(addressOf(c))) return c.json({ error: 'Too many sign-in attempts. Try again in a few minutes.' }, 429)
+  if (limited(addressOf(c), attempts, RATE_MAX)) return c.json({ error: 'Too many sign-in attempts. Try again in a few minutes.' }, 429)
   const body = await c.req.json().catch(() => null) as { credential?: unknown } | null
   const credential = body?.credential
   if (typeof credential !== 'string' || credential.length > 8192) return c.json({ error: 'credential required' }, 400)
@@ -76,7 +62,7 @@ app.post('/auth/google', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
 })
 
 app.post('/auth/apple', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
-  if (limited(addressOf(c))) return c.json({ error: 'Too many sign-in attempts. Try again in a few minutes.' }, 429)
+  if (limited(addressOf(c), attempts, RATE_MAX)) return c.json({ error: 'Too many sign-in attempts. Try again in a few minutes.' }, 429)
   const body = await c.req.json().catch(() => null) as { identityToken?: unknown; nonce?: unknown; name?: unknown } | null
   const token = body?.identityToken
   const nonce = body?.nonce
@@ -116,7 +102,7 @@ app.delete('/account', requireAuth, async (c) => {
 
 const LINK_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const LINK_TTL_MS = 10 * 60_000
-const linkClaims = new Map<string, { n: number; at: number }>()
+const linkClaims: Counts = new Map()
 const hashCode = (code: string) => createHash('sha256').update(code).digest('hex')
 /** What a person types: case and spaces and dashes do not matter. */
 const normalCode = (raw: string) => raw.toUpperCase().replace(/[^A-Z0-9]/g, '')
@@ -149,16 +135,21 @@ app.post('/auth/link/claim', bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
   return c.json({ token: await issueToken(row.user_id, row.token_version), user })
 })
 
-interface StateRow { revision: number; state: unknown; updated_at: Date; device: string | null }
+/** What is known of an account's document without reading it. */
+interface Head { revision: number; updated_at: Date; device: string | null; bytes: number | null }
+const headOf = (row: Head | undefined) => ({ revision: row?.revision ?? 0, updatedAt: row?.updated_at ?? null, device: row?.device ?? null, ...(row?.bytes ? { bytes: row.bytes } : {}) })
 
 app.get('/sync/state', requireAuth, async (c) => {
-  const { rows } = await pool.query<StateRow>('SELECT revision, state, updated_at, device FROM states WHERE user_id = $1', [c.get('userId')])
+  // A client that already has this revision gets a short answer, and the document is not even read for it.
+  const asked = Number(c.req.query('have') ?? -1)
+  const have = Number.isSafeInteger(asked) ? asked : -1
+  const { rows } = await pool.query<Head & { state: string | null }>(
+    'SELECT revision, updated_at, device, bytes, CASE WHEN revision = $2::bigint THEN NULL ELSE state::text END AS state FROM states WHERE user_id = $1',
+    [c.get('userId'), have],
+  )
   const row = rows[0]
-  if (!row) return c.json({ revision: 0, state: null, updatedAt: null, device: null })
-  // A client that already has this revision gets a short answer.
-  const have = Number(c.req.query('have') ?? -1)
-  if (have === row.revision) return c.json({ revision: row.revision, state: undefined, updatedAt: row.updated_at, device: row.device, unchanged: true })
-  return c.json({ revision: row.revision, state: row.state, updatedAt: row.updated_at, device: row.device })
+  if (row && row.revision === have) return c.json({ ...headOf(row), takes: TAKES, unchanged: true })
+  return answerWith(c, 200, headOf(row), row?.state ?? null)
 })
 
 /**
@@ -184,8 +175,12 @@ app.get('/sync/wait', requireAuth, async (c) => {
   }
 })
 
-app.put('/sync/state', requireAuth, bodyLimit({ maxSize: STATE_LIMIT }), async (c) => {
-  const body = await c.req.json().catch(() => null) as { baseRevision?: unknown; state?: unknown; device?: unknown } | null
+const tooLarge = { error: 'too-large', takes: TAKES }
+
+app.put('/sync/state', requireAuth, bodyLimit({ maxSize: STATE_LIMIT, onError: (c) => c.json(tooLarge, 413) }), (c) => inTurn(async () => {
+  const sent = await bodyText(c)
+  if ('error' in sent) return c.json(sent.status === 413 ? tooLarge : { error: sent.error }, sent.status)
+  const body = jsonOf(sent.text) as { baseRevision?: unknown; state?: unknown; device?: unknown } | null
   if (!body || typeof body.baseRevision !== 'number' || !body.state || typeof body.state !== 'object') return c.json({ error: 'baseRevision and state required' }, 400)
   const device = typeof body.device === 'string' ? body.device.slice(0, 80) : null
   const userId = c.get('userId')
@@ -195,39 +190,33 @@ app.put('/sync/state', requireAuth, bodyLimit({ maxSize: STATE_LIMIT }), async (
     // The user row is locked first: a FOR UPDATE on a states row that does not exist yet locks
     // nothing, and two first writes would both pass the revision check.
     await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId])
-    const { rows } = await client.query<StateRow>('SELECT revision, state, updated_at, device FROM states WHERE user_id = $1 FOR UPDATE', [userId])
+    const { rows } = await client.query<Head & { schema: unknown }>(`SELECT revision, updated_at, device, bytes, state->'schema' AS schema FROM states WHERE user_id = $1 FOR UPDATE`, [userId])
     const cur = rows[0]
     const curRev = cur?.revision ?? 0
     // A client on an older build must not replace a document a newer one wrote.
-    const curSchema = (cur?.state as { schema?: unknown } | undefined)?.schema
     const newSchema = (body.state as { schema?: unknown }).schema
-    if (typeof curSchema === 'number' && typeof newSchema === 'number' && newSchema < curSchema) {
-      await client.query('ROLLBACK')
-      return c.json({ error: 'older-schema', revision: curRev, state: cur?.state ?? null, updatedAt: cur?.updated_at ?? null, device: cur?.device ?? null }, 409)
-    }
-    if (curRev !== body.baseRevision) {
+    const older = typeof cur?.schema === 'number' && typeof newSchema === 'number' && newSchema < cur.schema
+    if (older || curRev !== body.baseRevision) {
+      const { rows: won } = await client.query<{ state: string }>('SELECT state::text AS state FROM states WHERE user_id = $1', [userId])
       await client.query('ROLLBACK')
       // Stale: here is the document that won. The client takes it, then pushes again.
-      return c.json({ error: 'stale', revision: curRev, state: cur?.state ?? null, updatedAt: cur?.updated_at ?? null, device: cur?.device ?? null }, 409)
+      return answerWith(c, 409, { error: older ? 'older-schema' : 'stale', ...headOf(cur) }, won[0]?.state ?? null)
     }
     const next = curRev + 1
+    await keepDay(client, userId, cur?.updated_at)
     const { segments } = body.state as { segments?: Segment[] }
-    await client.query(
-      `INSERT INTO states (user_id, revision, state, device, updated_at) VALUES ($1, $2, $3, $4, now())
-       ON CONFLICT (user_id) DO UPDATE SET revision = EXCLUDED.revision, state = EXCLUDED.state, device = EXCLUDED.device, updated_at = now()`,
-      // An older app writes empty twins, and would give them the time on its next read.
-      [userId, next, stored(Array.isArray(segments) ? { ...body.state, segments: withoutTwins(segments) } : body.state), device],
-    )
+    // An older app writes empty twins, and would give them the time on its next read.
+    const bytes = await writeDocument(client, userId, next, stored(Array.isArray(segments) ? { ...body.state, segments: withoutTwins(segments) } : body.state), device)
     await client.query('COMMIT')
     tell(userId, next, device)
-    return c.json({ revision: next, updatedAt: new Date().toISOString() })
+    return c.json({ revision: next, updatedAt: new Date().toISOString(), bytes, takes: TAKES })
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {})
     throw err
   } finally {
     client.release()
   }
-})
+}))
 
 // The key vault: the user's AI keys, sealed on their computers before they arrive. The server
 // keeps blobs it cannot open under ids it cannot reverse, and merges by id: every distinct key

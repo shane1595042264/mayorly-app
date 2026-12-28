@@ -12,6 +12,9 @@ RUN npm run build && npm prune --omit=dev
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
+# Which commit this is, for GET /health. Empty is unknown.
+ARG MAYORLY_COMMIT=""
+ENV MAYORLY_COMMIT=$MAYORLY_COMMIT
 COPY --from=build /repo/server/node_modules ./node_modules
 COPY --from=build /repo/server/dist ./dist
 COPY server/package.json ./

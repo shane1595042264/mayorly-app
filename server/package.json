@@ -10,7 +10,8 @@
     "start": "node --enable-source-maps dist/index.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "deploy": "node scripts/deploy.mjs"
+    "deploy": "node scripts/deploy.mjs",
+    "history": "tsx scripts/history.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.2.0",

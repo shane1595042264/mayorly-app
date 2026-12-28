@@ -5,6 +5,7 @@ vi.mock('../db.js', () => import('../test/db.js'))
 
 const { pool } = await import('../db.js')
 const { app } = await import('../app.js')
+const { STATE_LIMIT } = await import('../document.js')
 const { BASE, makeUser, signedIn } = await import('../test/flow.js')
 const { Client, StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client')
 const { emptyState, reduce, balance } = await import('./core.js')
@@ -242,6 +243,26 @@ describe('the tools', () => {
     expect(cap.isError).toBeFalsy()
     expect((await doc()).state.entries.some((e) => e.title === 'buy milk')).toBe(false)
     expect(balance((await doc()).state)).toBe(0)
+    await c2.close()
+  })
+
+  it('says that an account is full, and changes nothing, rather than carry it past what its devices may send', async () => {
+    const other = await makeUser()
+    let full = { ...emptyState(), ballast: 'x'.repeat(STATE_LIMIT - 200_000) } as MayorlyState
+    for (const text of ['water the ferns', 'call the dentist']) full = reduce(full, { type: 'entry/capture', text }, ctx()).state
+    full = reduce(full, { type: 'entry/delete', id: full.entries.find((e) => e.title === 'call the dentist')!.id }, ctx()).state
+    await pool.query(`INSERT INTO states (user_id, revision, state) VALUES ($1, 1, $2)`, [other, JSON.stringify(full)])
+    const s = await signedIn(other)
+    const c2 = new Client({ name: 'test3', version: '1.0.0' })
+    await c2.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: async (url, init) => app.request(String(url), init), requestInit: { headers: { authorization: `Bearer ${s.access}` } } }))
+    const refused = await c2.callTool({ name: 'mayorly_capture', arguments: { text: 'buy milk' } })
+    expect(refused.isError).toBe(true)
+    expect((refused.content as { text: string }[])[0].text).toMatch(/^This account is full: it is 31\.8 MB and Mayorly's server takes 32 MB\. Nothing was changed\./)
+    const revision = async () => (await pool.query<{ revision: number }>('SELECT revision FROM states WHERE user_id = $1', [other])).rows[0].revision
+    expect(await revision()).toBe(1)
+    // The way out is open.
+    expect((await c2.callTool({ name: 'mayorly_empty_trash', arguments: { everything: true } })).isError).toBeFalsy()
+    expect(await revision()).toBe(2)
     await c2.close()
   })
 })

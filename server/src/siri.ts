@@ -14,7 +14,7 @@ import { deskStays } from './connector/edit.js'
 import { requireAuth, type AuthVars } from './auth.js'
 import { tellMakers } from './feedback.js'
 import { askMore, understand } from './reader.js'
-import { writeNext, type Written } from './write.js'
+import { AccountFull, writeNext, type Written } from './write.js'
 
 // "Hey Siri, switch to the dishes in Mayorly", with the phone locked on the counter (MAYOR-83). iOS runs the app's
 // native part for that and no page, and the rules are in the page. So the words come here, and the same step the app
@@ -333,6 +333,8 @@ export function mountSiri(app: Hono<{ Variables: AuthVars }>) {
       return r ? c.json(r) : c.json({ error: 'Open Mayorly' }, 409)
     } catch (err) {
       if (answers.get(userId)?.answer === kept.answer) answers.delete(userId)
+      // The phone has the room, and says in Settings what to do about it.
+      if (err instanceof AccountFull) return c.json({ error: 'Open Mayorly' }, 409)
       console.error('[siri]', err)
       return c.json({ error: 'Try again shortly' }, 503)
     }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { firstRunState, migrate, reduce, syncContent, type Action, type MayorlyState } from '../core/index'
-import { SyncClient, type SyncEngine, type SyncMark } from './sync-client'
+import { SIGNED_OUT, SyncClient, type SyncEngine, type SyncMark, type SyncStatus, type Takes } from './sync-client'
 
 const T0 = new Date('2026-12-19T12:00:00Z').getTime()
 
@@ -362,20 +362,21 @@ describe('a desk moved here', () => {
 /**
  * A server with the account's document, and one computer that matched it: `launch` starts its loop, as many
  * times as it is started. `put` and `get` say what becomes of the next requests: taken and answered (ok),
- * taken but the answer lost (lost), refused (down), past what it takes (big), never there (off), left on the
- * wire until let go (hang), or left there by a system that does not listen when it is called off (deaf).
+ * taken but the answer lost (lost), refused (down), past what it takes (big), of a session that is over (over), never
+ * there (off), left on the wire until let go (hang), or left there by a system that does not listen when it is called
+ * off (deaf). `takes`: what a server of today says it does, with the size of what it has.
  */
 function wire({ live = false }: { live?: boolean } = {}) {
-  type Fate = 'ok' | 'lost' | 'down' | 'big' | 'off' | 'hang' | 'deaf'
+  type Fate = 'ok' | 'lost' | 'down' | 'big' | 'over' | 'off' | 'hang' | 'deaf'
   let n = 0
   const at = (s: MayorlyState, a: Action, device = 'mac', now = Date.now()) => reduce(s, a, { now, newId: () => `w${++n}`, random: () => 0.5, device }).state
   let doc = firstRunState(T0, () => `w${++n}`)
   for (const a of [{ type: 'desk/claim', name: 'Mac' }, { type: 'entry/capture', text: 'two' }, { type: 'entry/capture', text: 'one', start: true }] as Action[]) doc = at(doc, a)
-  const server = { revision: 1, state: doc, writer: 'mac-sync', put: 'ok' as Fate, get: 'ok' as Fate, wait: null as (() => Response) | null }
+  const server = { revision: 1, state: doc, writer: 'mac-sync', put: 'ok' as Fate, get: 'ok' as Fate, wait: null as (() => Response) | null, takes: undefined as Takes | undefined }
   const puts: { at: number; base: number; state: MayorlyState }[] = []
   const urls: string[] = []
   const hung: { go: () => void; dead: boolean }[] = []
-  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+  const json = (body: object, status = 200) => new Response(JSON.stringify(server.takes ? { ...body, takes: server.takes, bytes: JSON.stringify(server.state).length } : body), { status })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string; signal?: AbortSignal }) => {
     const to = new URL(url)
     urls.push(`${init?.method ?? 'GET'} ${to.pathname}${to.search}`)
@@ -395,6 +396,7 @@ function wire({ live = false }: { live?: boolean } = {}) {
     const fate = init?.method === 'PUT' ? server.put : server.get
     if (fate === 'down') return new Response('', { status: 502 })
     if (fate === 'big') return new Response('', { status: 413 })
+    if (fate === 'over') return new Response('', { status: 401 })
     if (fate === 'off') throw new Error('no network')
     if (fate === 'deaf') return new Promise<Response>(() => {})
     if (fate === 'lost') {
@@ -413,6 +415,7 @@ function wire({ live = false }: { live?: boolean } = {}) {
   }))
   let mark: unknown = null
   const backups: string[] = []
+  const said: SyncStatus[] = []
   const mac = engine('mac', firstRunState(T0, () => `w${++n}`))
   mac.snapshot = (why: string) => void backups.push(why)
   const seen: Action[] = []
@@ -422,7 +425,7 @@ function wire({ live = false }: { live?: boolean } = {}) {
   const open = () => {
     const raw = JSON.parse(JSON.stringify(mac.state)) as MayorlyState
     const state = (mac.state = migrate(JSON.parse(JSON.stringify(raw)))!)
-    const c = new SyncClient(mac, 'http://api.test', { hash: (t) => t, loadMark: () => mark, loadSave: () => ({ raw, state }), saveMark: (m) => void (mark = JSON.parse(JSON.stringify(m))), newDevice: () => 'mac-sync', live }, () => {})
+    const c = new SyncClient(mac, 'http://api.test', { hash: (t) => t, loadMark: () => mark, loadSave: () => ({ raw, state }), saveMark: (m) => void (mark = JSON.parse(JSON.stringify(m))), newDevice: () => 'mac-sync', live }, (x) => void said.push(x))
     clients.push(c)
     return c
   }
@@ -443,7 +446,7 @@ function wire({ live = false }: { live?: boolean } = {}) {
   const id = (title: string) => mac.state.entries.find((e) => e.title === title)!.id
   const names = (s: MayorlyState) => s.entries.map((e) => e.title).sort()
   return {
-    server, puts, urls, hung, backups, seen, mac, open, launch, quit, at, names,
+    server, puts, urls, hung, backups, said, seen, mac, open, launch, quit, at, names,
     mark: () => mark as SyncMark,
     /** The mark as an app from before there was a base left it, for the state as it is. */
     olderMark(s = mac.state) {
@@ -1269,5 +1272,257 @@ describe('what a computer keeps and tells', () => {
       expect(first).toMatchObject({ computer: live })
       for (const c of clients.splice(0)) c.setSession(null)
     }
+  })
+})
+
+describe('what the server takes', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(T0)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+  const MB = 1024 * 1024
+
+  it('is said beside how large the account is, from the first answer on, and as large as the last push was after it', async () => {
+    const w = wire()
+    w.server.takes = { gzip: true, bytes: 32 * MB }
+    const c = await w.launch()
+    expect(c.current()).toEqual({ phase: 'idle', at: expect.any(Number), revision: 1, bytes: JSON.stringify(w.server.state).length, limit: 32 * MB })
+    const before = c.current().bytes!
+    w.act({ type: 'entry/capture', text: 'water the ferns' })
+    await vi.advanceTimersByTimeAsync(25_000)
+    expect(w.puts).toHaveLength(1)
+    expect(c.current().bytes).toBeGreaterThan(before)
+    c.setSession(null)
+    expect(c.current()).toEqual({ phase: 'off', at: null, revision: 0 })
+  })
+
+  it('is nothing to an older server, and nothing is made up for it', async () => {
+    const w = wire()
+    const c = await w.launch()
+    expect(c.current()).toEqual({ phase: 'idle', at: expect.any(Number), revision: 1 })
+    // One that is put back to an older version says no limit any more, and gets what it always got.
+    w.server.takes = { gzip: true, bytes: 10 }
+    w.act({ type: 'entry/capture', text: 'dishes' })
+    await vi.advanceTimersByTimeAsync(25_000)
+    w.server.takes = undefined
+    w.act({ type: 'entry/capture', text: 'ferns' })
+    await vi.advanceTimersByTimeAsync(400_000)
+    expect(c.current()).not.toHaveProperty('limit')
+    expect(w.names(w.server.state)).toContain('ferns')
+  })
+
+  it('and one too large for it is not sent, says what to do and since when, and goes once it is small enough', async () => {
+    const w = wire()
+    const c = await w.launch()
+    const size = JSON.stringify(w.server.state).length
+    w.server.takes = { gzip: true, bytes: size + 1_500 }
+    await vi.advanceTimersByTimeAsync(61_000)
+    const long = 'x'.repeat(1_900)
+    w.act({ type: 'entry/note', id: w.id('one'), text: long })
+    const since = Date.now()
+    await vi.advanceTimersByTimeAsync(61_000)
+    expect(w.puts).toHaveLength(0)
+    const is = c.current()
+    expect(is).toMatchObject({ phase: 'error', limit: size + 1_500, message: expect.stringContaining('On a computer, empty the trash and take off outside calendars you do not need, or tell us with Feedback.') })
+    expect(is.bytes).toBeGreaterThan(is.limit!)
+    expect(is.refusedSince! - since).toBeLessThan(25_000)
+    // A restart does not make it younger, and still nothing is sent.
+    w.quit()
+    const again = await w.launch()
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    expect(again.current()).toMatchObject({ phase: 'error', refusedSince: is.refusedSince })
+    expect(w.puts).toHaveLength(0)
+    // The note is cut: within minutes the server has it, and nothing is said any more.
+    w.act({ type: 'entry/note', id: w.id('one'), text: 'short' })
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 30_000)
+    expect(w.server.state.entries.find((e) => e.title === 'one')!.notes).toBe('short')
+    expect(again.current()).toMatchObject({ phase: 'idle' })
+    expect(again.current()).not.toHaveProperty('refusedSince')
+    expect(w.mark().refusedSince ?? null).toBeNull()
+  })
+
+  it('and goes at once when the server takes more than it did', async () => {
+    const w = wire()
+    w.server.takes = { gzip: true, bytes: 100 }
+    const c = await w.launch()
+    w.act({ type: 'entry/capture', text: 'ferns' })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(c.current().message).toMatch(/^This account is 0 MB|^This account is 0\.\d MB and the server takes 0 MB, so what changes here stays on this device\./)
+    expect(w.puts).toHaveLength(0)
+    w.server.takes = { gzip: true, bytes: 32 * MB }
+    await vi.advanceTimersByTimeAsync(61_000)
+    expect(w.puts).toHaveLength(1)
+    expect(c.current()).toMatchObject({ phase: 'idle', limit: 32 * MB })
+  })
+
+  it('and one it only cannot save just now is refused since then too, until it can', async () => {
+    const w = wire()
+    const c = await w.launch()
+    w.server.put = 'down'
+    w.act({ type: 'entry/capture', text: 'ferns' })
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    expect(Date.now() - c.current().refusedSince!).toBeGreaterThan(3_500_000)
+    w.server.put = 'ok'
+    await vi.advanceTimersByTimeAsync(11 * 60_000)
+    expect(c.current()).not.toHaveProperty('refusedSince')
+    expect(w.names(w.server.state)).toContain('ferns')
+  })
+
+  it('forgets a refusal when what it was about is gone from here as well', async () => {
+    const w = wire()
+    const c = await w.launch()
+    const size = JSON.stringify(w.server.state).length
+    w.server.takes = { bytes: size + 1_500 }
+    await vi.advanceTimersByTimeAsync(61_000)
+    const was = w.mac.state
+    w.act({ type: 'entry/note', id: w.id('one'), text: 'x'.repeat(1_900) })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(c.current().refusedSince).toBeDefined()
+    w.mac.state = { ...was }
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(c.current()).toMatchObject({ phase: 'idle' })
+    expect(c.current()).not.toHaveProperty('refusedSince')
+    expect(w.puts).toHaveLength(0)
+  })
+})
+
+describe('a session the server ended', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(T0)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+  const ended = { phase: 'off', at: null, revision: 0, message: SIGNED_OUT, endedAt: expect.any(Number) }
+
+  it('is said to the shell once, and stands until somebody signs in again, over a restart too', async () => {
+    const w = wire()
+    const c = await w.launch()
+    const told = vi.fn(() => c.setSession(null))
+    c.onExpired = told
+    w.server.get = 'over'
+    await vi.advanceTimersByTimeAsync(61_000)
+    expect(told).toHaveBeenCalledOnce()
+    expect(c.current()).toEqual(ended)
+    expect(w.said.at(-1)).toEqual(ended)
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    expect(told).toHaveBeenCalledOnce()
+    w.quit()
+    const next = w.open()
+    expect(next.current()).toEqual(ended)
+    // Signed in again it is over, and what was done meanwhile goes up.
+    w.act({ type: 'entry/capture', text: 'ferns' })
+    w.server.get = 'ok'
+    next.setSession('another')
+    expect(next.current()).toEqual({ phase: 'syncing', at: null, revision: 0 })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(next.current().phase).toBe('idle')
+    expect(w.names(w.server.state)).toContain('ferns')
+    next.setSession(null)
+    expect(next.current()).toEqual({ phase: 'off', at: null, revision: 0 })
+  })
+
+  it('is one too when a push finds it out, or another request of the shell\'s', async () => {
+    const w = wire()
+    const c = await w.launch()
+    c.onExpired = () => c.setSession(null)
+    w.server.put = 'over'
+    w.act({ type: 'entry/capture', text: 'ferns' })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(c.current()).toEqual(ended)
+    w.server.put = 'ok'
+    c.setSession('another')
+    await vi.advanceTimersByTimeAsync(3_000)
+    c.expired()
+    expect(c.current()).toEqual(ended)
+    // Nobody is signed in: there is nothing to end.
+    const at = c.current().endedAt
+    await vi.advanceTimersByTimeAsync(1_000)
+    c.expired()
+    expect(c.current().endedAt).toBe(at)
+  })
+
+  it('is none when a person signs out', async () => {
+    const w = wire()
+    const c = await w.launch()
+    c.setSession(null)
+    expect(c.current()).toEqual({ phase: 'off', at: null, revision: 0 })
+    w.quit()
+    expect(w.open().current()).toEqual({ phase: 'off', at: null, revision: 0 })
+  })
+})
+
+describe('a long document', () => {
+  /** One device with a long note, and a server that keeps what it is sent as it came. */
+  const long = async (takes: Takes | undefined, answer: (body: unknown, times: number) => Response = () => new Response(JSON.stringify({ revision: 2, takes }))) => {
+    const local = engine('mac', firstRunState(T0, () => crypto.randomUUID()))
+    for (let i = 0; i < 40; i++) {
+      local.dispatch({ type: 'entry/capture', text: `洗碗 🪴 ${i}` })
+      local.dispatch({ type: 'entry/note', id: local.state.entries[i].id, text: '花 '.repeat(900) })
+    }
+    const puts: { body: unknown; headers: Headers }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return new Response(JSON.stringify(puts.length ? { revision: 2, unchanged: true, takes } : { revision: 0, state: null, takes }))
+      puts.push({ body: init.body, headers: new Headers(init.headers) })
+      return answer(init.body, puts.length)
+    }))
+    const c = new SyncClient(local, 'http://api.test', platform, () => {})
+    clients.push(c)
+    c.setSession('token')
+    await vi.waitFor(() => expect(c.current()).toMatchObject({ phase: 'idle', revision: 2 }), { timeout: 5_000 })
+    return { local, c, puts }
+  }
+  const unpacked = async (file: File) => new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text()
+
+  it('goes packed to a server that reads that, as a file, which an iPhone hands on as it is', async () => {
+    const { local, c, puts } = await long({ gzip: true, bytes: 32 * 1024 * 1024 })
+    expect(puts).toHaveLength(1)
+    const [{ body, headers }] = puts
+    expect(body).toBeInstanceOf(File)
+    expect([headers.get('content-encoding'), headers.get('content-type'), headers.get('authorization')]).toEqual(['gzip', 'application/json', 'Bearer token'])
+    const text = await unpacked(body as File)
+    expect((body as File).size).toBeLessThan(20_000)
+    expect((JSON.parse(text) as { state: MayorlyState }).state.entries.map((e) => [e.title, e.notes])).toEqual(local.state.entries.map((e) => [e.title, e.notes]))
+    // The size is of the document as it is, in bytes and not in letters.
+    expect(c.current().bytes).toBe(new TextEncoder().encode(text).length)
+  })
+
+  it('goes as it is to one that never said so, and where nothing here can pack it', async () => {
+    expect(typeof (await long(undefined)).puts[0].body).toBe('string')
+    vi.stubGlobal('CompressionStream', undefined)
+    const { puts } = await long({ gzip: true })
+    expect([typeof puts[0].body, puts[0].headers.get('content-encoding')]).toEqual(['string', null])
+  })
+
+  it('goes again as it is when it does not arrive as it was sent, and from then on', async () => {
+    for (const status of [400, 415]) {
+      const { local, c, puts } = await long({ gzip: true }, (body) => (typeof body === 'string' ? new Response(JSON.stringify({ revision: 2 })) : new Response('', { status })))
+      expect(puts.map((p) => typeof p.body)).toEqual(['object', 'string'])
+      expect(c.current()).not.toHaveProperty('refusedSince')
+      // The server says once more that it reads it, as it does in every answer.
+      await c.fresh(1_000)
+      local.dispatch({ type: 'entry/capture', text: 'ferns' })
+      await c.flush()
+      expect(puts.map((p) => typeof p.body)).toEqual(['object', 'string', 'string'])
+    }
+  })
+
+  it('is let go of when somebody signs out while it is being packed', async () => {
+    const { local, c, puts } = await long({ gzip: true })
+    local.dispatch({ type: 'entry/capture', text: 'ferns' })
+    const going = c.flush()
+    c.setSession(null)
+    await going
+    await new Promise((r) => setTimeout(r, 50))
+    expect(puts).toHaveLength(1)
+    expect(c.current()).toEqual({ phase: 'off', at: null, revision: 0 })
   })
 })
