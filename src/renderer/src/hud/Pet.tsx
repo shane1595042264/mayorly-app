@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ArrowRight, MicrophoneSlash } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion, type TransformProperties } from 'motion/react'
-import { afterRest, blockView, clock, dayStats, nextBlock, startOfDay, switchTarget, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
+import { afterRest, blockView, clock, dayStats, DEFAULT_HOTKEYS, nextBlock, startOfDay, switchTarget, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
 import type { UiMode, VoiceLight } from '../../../shared/bridge'
 import type { EyeRing } from '../../../shared/eyes'
 import { INSET, anchorInBox, captionBox, dragScale, lineBox, petBox, petFoot, type Point, type Rect } from '../../../shared/pet'
@@ -197,6 +197,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   const nextAt = next ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: s.settings.calendar.tz || undefined }).format(Math.max(next.start, now)) : ''
   // How gaming mode is left and whose desk this is come first; voice's not hearing has its mark as well.
   const key = (a: 'plus' | 'gaming' | 'switch') => hotkeyLabel(s.settings.hotkeys[a])
+  // Gaming mode is never without its key, or nobody could leave it: the shell holds the usual one then.
+  const leave = key('gaming') || hotkeyLabel(DEFAULT_HOTKEYS.gaming)
   const click = onTomato && (!compact || !!carryPet)
   // How one starts something: by its key, by a click on the tomato, or by the sign, which is always there.
   const starts = click ? `Click for the deck${key('plus') ? `, ${key('plus')} to deploy` : ''}.` : key('plus') ? `${key('plus')} to deploy.` : 'The sign starts something.'
@@ -204,8 +206,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
     ? barWords(bar, minute)
     : gaming
     ? eye?.waits && !s.settings.eyes.force
-      ? `Gaming mode: the eye break waits. ${key('gaming') || 'Settings'} ends it.`
-      : `Gaming mode: shortcuts off. ${key('gaming') || 'Settings'} turns them on.`
+      ? `Gaming mode: the eye break waits. ${leave} ends it.`
+      : `Gaming mode: shortcuts off. ${leave} turns them on.`
     : v && s.desk.heldAt !== null && s.desk.device && s.desk.device.id !== here
     ? `${thereNow(s, now)?.over ? 'Ended on' : 'Running on'} ${s.desk.device.name}. Anything you do here takes it over.`
     : eye?.waits

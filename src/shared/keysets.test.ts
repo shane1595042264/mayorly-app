@@ -23,8 +23,8 @@ describe('the sets', () => {
       for (const a of Object.keys(DEFAULT_HOTKEYS) as HotkeyAction[]) expect(!!set('control', mac)[a], a).toBe(!!DEFAULT_HOTKEYS[a])
     }
   })
-  it('keeps the essentials to four, the box with everything among them', () => {
-    for (const mac of BOTH) expect(Object.entries(set('few', mac)).filter(([, k]) => k).map(([a]) => a).sort()).toEqual(['capture', 'deck', 'palette', 'pause'])
+  it('keeps the essentials to five: the box with everything among them, and the way out of gaming mode', () => {
+    for (const mac of BOTH) expect(Object.entries(set('few', mac)).filter(([, k]) => k).map(([a]) => a).sort()).toEqual(['capture', 'deck', 'gaming', 'palette', 'pause'])
   })
   it('puts nothing beside a password box out of reach on a Mac', () => {
     // Control is in each already, so none needs a twin.

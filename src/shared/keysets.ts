@@ -49,8 +49,11 @@ const CONTROL_PC: Hotkeys = {
   ruleAiPrompt: 'Ctrl+Alt+Shift+P',
 }
 
-/** Four keys, none of which types a letter on the keyboards below. J is for jot: Option+N is Polish ń, and the way to ñ on most Macs. */
-const FEW: Hotkeys = { ...none(), palette: 'Alt+K', capture: 'Alt+J', deck: 'Alt+M', pause: 'Alt+P' }
+/**
+ * Five keys, none of which types a letter on the keyboards below. J is for jot: Option+N is Polish ń, and the way to ñ on
+ * most Macs. Gaming mode keeps its own, since every other key is off in it: with none there would be no way back.
+ */
+const FEW: Hotkeys = { ...none(), palette: 'Alt+K', capture: 'Alt+J', deck: 'Alt+M', pause: 'Alt+P', gaming: DEFAULT_HOTKEYS.gaming }
 
 export interface KeySet {
   id: KeySetId
@@ -66,7 +69,7 @@ export function keySets(mac: boolean): KeySet[] {
   return [
     { id: 'option', title: `${alt} and a letter`, keys: { ...DEFAULT_HOTKEYS }, says: mac ? 'What Mayorly comes with, the quickest under the hand. While it runs, these letters type nothing else with Option.' : 'What Mayorly comes with, the quickest under the hand. A menu another app opens with one of these letters stays shut while it runs.' },
     { id: 'control', title: mac ? 'Control, Option and a letter' : 'Ctrl, Alt and a letter', keys: { ...(mac ? CONTROL_MAC : CONTROL_PC) }, says: mac ? 'The same letters with Control held as well, so every letter types again. Rectangle, Magnet and VoiceOver use some of these themselves.' : 'Letters no German, Polish, French, Spanish, Italian, Nordic, Turkish or British keyboard types with AltGr.' },
-    { id: 'few', title: 'Only the essentials', keys: { ...FEW }, says: `Four keys: capture, the deck, start or pause, and the box with everything else in it (${alt}+K). Any line there can be given a key of its own.` },
+    { id: 'few', title: 'Only the essentials', keys: { ...FEW }, says: `Capture, the deck, start or pause, gaming mode, and the box with everything else in it (${alt}+K). Any line there can be given a key of its own.` },
   ]
 }
 
