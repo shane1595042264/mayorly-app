@@ -44,6 +44,21 @@ export function recordOf(s: MayorlyState, { start, end, days }: Stretch, now: nu
   }
 }
 
+/** Focus by ledger with what one would like each to have, as the deck's Record has it: of a week only, the ones that had none of it yet at the end. */
+export function aimedOf(s: MayorlyState, span: Span, r: Rec): (Rec['byLedger'][number] & { aimMs: number })[] {
+  const aim = new Map(span === 'week' ? s.ledgers.map((l) => [l.id as string | null, (l.aimMin ?? 0) * 60_000] as const) : [])
+  const none = s.ledgers.filter((l) => aim.get(l.id) && !r.byLedger.some((b) => b.ledgerId === l.id))
+  return [...r.byLedger, ...none.map((l) => ({ ledgerId: l.id, focusMs: 0, cleared: 0 }))].map((b) => ({ ...b, aimMs: aim.get(b.ledgerId) ?? 0 }))
+}
+
+/** Hours as somebody types them, in minutes: null for none, undefined for what is no number of hours. A comma is a point, as half the world writes it. */
+export function hoursTyped(text: string): number | null | undefined {
+  const said = text.trim().replace(',', '.')
+  if (said === '') return null
+  const hours = /^\d*\.?\d*$/.test(said) ? parseFloat(said) : NaN
+  return Number.isNaN(hours) || hours > 100 ? undefined : Math.round(hours * 60) || null
+}
+
 const say = (t: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, o).format(t)
 
 /** "Today", "This week", "Dec 13 to Dec 19", "November 2026": which one is looked at. */
