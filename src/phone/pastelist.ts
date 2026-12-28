@@ -23,7 +23,7 @@ export function offerOf(s: MayorlyState, text: string, now: Epoch, newId: () => 
   if (!p) return null
   const seen = new Set([...openFlow(s).map((e) => e.title), ...s.leisure.filter((x) => x.archivedAt === null).map((x) => x.title)].map(foldSearch))
   const chores = new Set(choresOf(s).map((c) => foldSearch(c.title)))
-  // One under a heading no ledger has is called by both: "Trip: Socks" is there when Socks is.
+  // One under a heading no ledger has is called by both: "Trip: Towel" is there when Towel is.
   const over = [...new Set(listOf(text).flatMap((x) => (x.group ? [`${x.group}: `] : [])))]
   const fresh = (title: string, there = seen) => {
     const names = [title, ...over.filter((g) => title.startsWith(g)).map((g) => title.slice(g.length))].map(foldSearch)

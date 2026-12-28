@@ -137,7 +137,7 @@ set a budget for the trip
 set the clocks back
 make 45 cupcakes
 make a dentist appointment
-make the bed
+water the plants
 make dinner for 6
 make an app for twitch chat overlay
 make the garden bigger

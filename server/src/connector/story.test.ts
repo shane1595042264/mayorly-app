@@ -26,7 +26,7 @@ const MIN = 60 * SEC
 const { SEED, FROM, STORIES } = process.env
 const [FIRST, COUNT] = SEED ? [Number(SEED), 1] : [Number(FROM ?? 1), Number(STORIES ?? 12)]
 /** Days that once went wrong, one for each rule they led to: always played, unless others are asked for. */
-const HARD = SEED || FROM || STORIES ? [] : [19, 123, 141, 225, 369, 964, 969, 3507, 3664, 3929, 3992, 4295, 4751, 4790, 5674, 5917, 6360, 6835, 8592, 20398, 20572, 21100]
+const HARD = SEED || FROM || STORIES ? [] : [19, 123, 141, 225, 369, 964, 969, 3507, 3664, 3929, 3992, 4295, 4751, 4790, 5674, 5917, 6219, 6360, 6835, 8592, 20398, 20572, 21100]
 /** And days that went wrong with Siri once: a pause of hers left the run it stopped counting on. */
 const HARD_TALK = SEED || FROM || STORIES ? [] : [257, 571, 877]
 
@@ -244,6 +244,7 @@ async function story(seed: number) {
     while (Date.now() < until) {
       await vi.advanceTimersByTimeAsync(Math.min(ms > 10 * MIN ? MIN : 10 * SEC, until - Date.now()))
       for (const d of all) d.heartbeat()
+      joined()
     }
     await vi.advanceTimersByTimeAsync(0)
   }
@@ -288,6 +289,12 @@ async function story(seed: number) {
   /** A computer that runs the desk itself, closed or not, and has not heard that another device was used since, only that. */
   const runs = (o: Device) => o.computer && (o.up || going(o)) && !o.astray && o.state.desk.status === 'running' && o.state.desk.heldAt === null && o.state.desk.device!.id === o.deviceId && !unheard(o, false)
   const latest = () => told.reduce((a, b) => (b.at >= a.at ? b : a))
+  /** Or one that was closed as that device was used, and has the desk go on once somebody opens it, still without a word of it. */
+  const joined = () => {
+    if (!told.length) return
+    const t = latest()
+    if (t.bare && !t.beside) t.beside = all.find((x) => x.deviceId !== t.on && !x.heard.has(t) && runs(x))?.state
+  }
   tell_(mac, mac.deviceId, mac.state)
   for (const d of all) {
     d.sync.setSession(d.deviceId)
@@ -422,7 +429,14 @@ async function story(seed: number) {
     /** One put back or filed elsewhere is what it is there now, its place in the flow included. */
     const asThere = (id: string) => (c: MayorlyState): MayorlyState => {
       const [there, here] = [after, c].map((x) => x.entries.find((e) => e.id === id))
-      return there ? { ...c, entries: here ? c.entries.map((e) => (e === here ? { ...e, doneAt: there.doneAt, ledgerId: there.ledgerId, order: there.order } : e)) : [...c.entries, structuredClone(there)] } : c
+      if (!there) return c
+      // Its slots come back with it: a superset that runs has it again on its turn.
+      const supersets = c.supersets.map((ss) => {
+        const slots = [...ss.slots]
+        after.supersets.find((x) => x.id === ss.id)?.slots.forEach((slot, i) => { if (slot.target.kind === 'entry' && slot.target.entryId === id && !slots.some((x) => x.id === slot.id)) slots.splice(i, 0, slot) })
+        return { ...ss, slots }
+      })
+      return { ...c, supersets, entries: here ? c.entries.map((e) => (e === here ? { ...e, doneAt: there.doneAt, ledgerId: there.ledgerId, order: there.order } : e)) : [...c.entries, structuredClone(there)] }
     }
     const asks: Ask[] = [
       ...[...open(s), ...list(s)].map((x): Ask => [`start ${x.title}`, () => startTask(doc, x.id, now)]),
@@ -763,10 +777,11 @@ async function story(seed: number) {
   const before: MayorlyState['segments'] = []
   told.sort((a, b) => a.at - b.at)
   told.forEach((t, i) => {
-    if (t.state.desk.status !== 'running') return
+    const still = t.state.desk.status !== 'running'
+    if (still && !t.beside) return
     const until = told[i + 1]?.at ?? now
     let stop = Math.min(until, t.stop ?? until)
-    if (t.away && awaySince(t.state.desk) === null) {
+    if (t.away && !still && awaySince(t.state.desk) === null) {
       // Asked for a computer that was not there and had not said so: its block runs out, and what comes after waits for it. One of an older app may have no end.
       const { runStartedAt, block, bankMs } = t.state.desk
       const left = (block!.durationMs ?? 0) - bankMs - (t.at - runStartedAt!)
@@ -802,6 +817,11 @@ async function story(seed: number) {
       }
       if (process.env.PEEK) log.push(`   told ${clock(t.at)} by ${t.by}${t.bare ? ', bare' : ''}${t.away ? ', away' : ''}${t.gone.map((g) => ` ${clock(g.at)} ${g.a.type.slice(5)}`).join('')}, until ${clock(until)}, stop ${clock(stop)}: ${c.segments.filter((x) => x.kind !== 'rest' && (x.end ?? stop) > t.at).map((x) => `${nameOf(c, id(x))} (${id(x)}) ${clock(Math.max(x.start, t.at))}-${clock(x.end ?? stop)}`).join('; ')}`)
       return { on, runs: c.segments.filter((x) => x.start >= t.at && x.start < stop).map((x) => ({ ...x, end: Math.min(x.end ?? stop, stop) })) }
+    }
+    // It stands on the device that was used, and goes on where another had it running and heard nothing of that.
+    if (still) {
+      for (const [k, ms] of run(() => Infinity, false, false, t.beside).on) loose(k, ms)
+      return
     }
     const { on: ran, runs } = run(() => Infinity)
     const { on: thought } = run(() => Infinity, true)
