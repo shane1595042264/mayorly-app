@@ -1,17 +1,17 @@
 # Is it the only to-do app you will ever need?
 
-That is what Mayorly says of itself, so it has to be checked and not only said. This page asks the question the way somebody who does not believe it would, says what the answer rests on, and says where the answer is no. Asked last on 28 December 2026.
+That is what Mayorly says of itself, so it has to be checked and not only said. This page asks the question the way somebody who does not believe it would, says what the answer rests on, and says where the answer is no. Asked last on 29 December 2026.
 
 ## The short answer
 
-**Yes, for one person on a Mac or a Windows PC and an iPhone**, alone or with people they share a list with: what they have to do can be written down, planned, timed, rung for, repeated, shared and looked back on here, and nothing in that needs a second app beside it.
+**Yes, for one person on a Mac, a Windows PC or Linux, and an iPhone**, alone or with people they share a list with: what they have to do can be written down, planned, timed, rung for, repeated, shared and looked back on here, and nothing in that needs a second app beside it.
 
 It is not yes because it has the longest list. Of the 40 things we could compare in 19 other apps, Mayorly has 32 whole, six in part and two not at all. TickTick has 34 whole, Todoist 28, OmniFocus 24. What none of the 19 has together is a day that plans itself, a timer that runs it, a way to start and to close that day, and all of it still working with no network.
 
 **No, for four kinds of people**, and they are better off elsewhere today:
 
 - **A team that runs projects**: boards, roles, approvals, a comment that has to be answered. A list can be shared by a link here, a task taken and written about, and that is where it ends. Asana, Linear, Jira.
-- **Somebody who lives on an Apple Watch or an Android phone.** There is no app of its own for either. The iPhone's reminders and their buttons reach a watch, and Mayorly runs in Android's browser, where it can ring and be put on the home screen. That is not the same. Todoist, TickTick.
+- **Somebody who lives on an Apple Watch or an Android phone.** There is an app for each since 29 December 2026, built and checked with every release, but neither is in a store yet and nobody has worn or carried one. Until then the iPhone's reminders and their buttons reach a watch, and Mayorly runs in Android's browser, where it can ring and be put on the home screen. That is not the same. Todoist, TickTick.
 - **Somebody whose list nobody else may ever be able to read**, not even whoever runs the server. Only the AI keys are kept that way here, and not even those from the server's owner. OmniFocus, Lunatask.
 - **Somebody who does not read English.** Lines can be written in any language, and dates in Chinese are read, but every button is in English.
 
@@ -39,9 +39,9 @@ What each of the 19 was looked at for: Todoist, TickTick, Things, Microsoft To D
 
 | | |
 |---|---|
-| **Here** (32) | Writing in plain words, with days, lengths, tags and how often · priorities, p1 to p3, and Up next above them · one key from any app · tasks that come back, on fixed days or so long after they were done · due days with a time · a day to begin on, apart from the due day · reminders at a time, at a place, again until answered, and as a real alarm · tags · notes with links and pictures · files · templates · views kept under a name · search over everything · changing many at once · undo · a shortcut for every single thing, and one box that does anything · a day planned by itself · time kept for each task · a pomodoro timer · planning the day · closing it, and looking back over the week · statistics · comments · a button in the browser · the share sheet · widgets · Siri and voice · AI help, on the plans one pays for already · bringing tasks in · taking them out · working with no network · an API, and a connector for assistants |
+| **Here** (32) | Writing in plain words, with days, lengths, tags and how often · priorities, p1 to p3, and Up next above them · one key from any app · tasks that come back, on fixed days or so long after they were done · due days with a time · a day to begin on, apart from the due day · reminders at a time, at a place, again until answered, and as a real alarm · tags · notes with links and pictures · files · templates · views kept under a name · search over everything · changing many at once · undo · a shortcut for every single thing, and one box that does anything · a day planned by itself · time kept for each task · a pomodoro timer · planning the day · closing it, and looking back over the week · statistics · comments · a button in the browser · the share sheet · widgets · Siri and voice · AI help, on the plans one pays for already · bringing tasks in, from some twenty other apps and on a computer right out of theirs · taking them out · working with no network · an API, and a connector for assistants |
 | **In part** (6) | **Projects**: ledgers with sections in them, and as many tags as you like. Nine ledgers at most. · **Subtasks**: a checklist, one level deep. · **Calendars, both ways**: the plan goes into a Google calendar of its own and comes back from there. What stands in other calendars is read and never changed. · **Habits**: chores and tasks that come back. No chart of how often. · **Sharing**: by a link, a ledger at a time. Whoever has it needs no account and has no app. · **Mail to a task**: by a script in Gmail or any app that can call an address. No address to forward to. |
-| **Not here** (2) | An app for the Apple Watch. End to end encryption. |
+| **Not here** (2) | An app for the Apple Watch that one can get: it is built, and in no store. End to end encryption. |
 
 The last one is a choice. Siri behind a locked phone, a phone that is told of changes while it is closed, and a list somebody opens by a link all need a server that can read the tasks. The [privacy page](../server/site/privacy.md) says what is kept where.
 
@@ -56,7 +56,8 @@ What was not checked by anybody using it: the parts of the iPhone app that ring 
 
 ## What is still open
 
-- No app of its own for the Apple Watch, Android, the iPad or Linux. In a browser it runs on all of them but the watch.
+- The apps for Apple Watch, Vision Pro and Android are built with every release and in no store, and have not been used on a real one of either. There is none of its own for the iPad. In a browser it runs on all of them but the watch.
+- Moving in was built against the files and databases other apps are known to write, and tried with made-up ones. Sign-ins are ready for Todoist and TickTick, and for Google Tasks and Microsoft To Do once their makers have been asked for one.
 - Every button is in English.
 - A step has no steps of its own. There are nine ledgers at most.
 - An account is one document that goes over the wire whole when something changed, packed, up to 32 MB. That is many years of one person's tasks, and not a company's.

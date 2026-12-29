@@ -1,0 +1,95 @@
+# Mayorly on every platform
+
+One list, one timer and one account, on whatever somebody has at hand. This page is for whoever builds Mayorly: what there is on each platform and what there is not, what the browser version is meant to be, and the pipeline each of them has.
+
+## What there is
+
+| | What it is | Where it comes from today |
+|---|---|---|
+| **Mac**, **Windows** | the whole of Mayorly, with the tomato over every app | GitHub releases, and it updates itself |
+| **Linux** | the same app; [linux.md](linux.md) has what a Linux desktop cannot do | GitHub releases (deb and AppImage), and it updates itself |
+| **iPhone** | an app of its own around the same rules, with widgets, the lock screen, Siri and alarms; [phone.md](phone.md) | `npm run ship:ios`; its page updates over the air |
+| **iPhone Duo** | the iPhone app, which goes by the width it is given | the same |
+| **Android** | the iPhone app's page in an Android app, with widgets and alarms; [android.md](android.md) | built and opened on every release, and signed once there is a key; in no store |
+| **Browser** | the same page with nothing to install; below | live on the server, and it opens with no network |
+| **Apple Watch** | the desk, the first tasks of the flow, a chore, a line to add, four faces; [apple.md](apple.md) | built on every release; in no store |
+| **Apple Vision Pro** | the desk, today, a line to add, and a clock to leave in the room; [apple.md](apple.md) | built on every release; in no store |
+
+| | Mac | Windows | Linux | iPhone | Android | Browser | Watch | Vision Pro |
+|---|---|---|---|---|---|---|---|---|
+| Tasks, ledgers, sections, chores, the couch, the market | yes | yes | yes | yes | yes | yes | tasks and the rest's chore | tasks and the rest's chore |
+| The timer, by itself and with no network | yes | yes | yes | yes | yes | yes | shows the desk another device runs | shows it as well |
+| The calendar and the plan | yes | yes | yes | yes | yes | yes | no | today |
+| Reminders that ring with it closed | while it runs | while it runs | while it runs | yes | yes | yes, where the browser has notifications | the iPhone's | no |
+| Moving in from another app | also what is found on the disk | also what is found on the disk | also what is found on the disk | files, sign-ins, Reminders | files, sign-ins | files, sign-ins | no | no |
+| Premium's AI | yes | yes | yes | yes | yes | yes | no | no |
+| One's own Claude and ChatGPT plans | yes | yes | yes | no | no | no | no | no |
+| Shortcuts in every app, the tomato on the screen | yes | yes | X11, or the desktop's own shortcuts | no | no | no | no | no |
+| The switch at an AI prompt | yes | yes | the extension and the hooks | no | no | no | no | no |
+| The switch at a stream or a game | yes | yes | streams | no | no | no | no | no |
+| Voice heard in the room | yes | yes | yes | Siri | no | no | no | no |
+| Eye breaks | black screens | black screens | black screens | notifications, and in the app | notifications, and in the app | in the page, and notifications | no | no |
+
+## The browser version
+
+It is the one for on the go: a computer that is not yours, a Chromebook, a phone with no app, a look at the list from work. So it has everything one does with a list and leaves out everything that needs the computer itself.
+
+**In it**: tasks, ledgers and sections, the flow and its views, the calendar and its plan, the timer with its rests, chores, the couch and the market, the record, reminders, sharing, pictures and files, moving in and out, undo, all of the account's settings, and Premium with a way to pay for it. It takes keys, installs like an app where the browser offers that, opens with no network, and rings with no page open.
+
+**Not in it, on purpose**: shortcuts over other apps, the tomato on the screen, the switch at an AI prompt, a stream or a game, voice, black screens over everything, what is left of the AI plans, one's own AI plans and keys. A browser may do none of that, or it should not hold it: no AI key is ever in a browser.
+
+**Light**: a first visit is about 610 KB in all, and nothing after that but what is new. What is not needed to open comes when it is asked for: the layer that understands sentences (`src/phone/told.ts`), Siri (`src/phone/siri.ts`), Anthropic's library, the words the search in Settings goes by. Of the icons only the weights Mayorly draws are in a build (`vite.icons.ts`). `src/phone/weight.test.ts` names whoever brings a heavy part back into the first script, and the pipeline stops at 720 KB (`scripts/web-look.mjs`).
+
+It is the iPhone's page (`src/phone`), built with `MAYORLY_WEB=1` and served by mayorly-api at `/app/` (`server/src/webapp.ts`). So what the phone learns the browser knows too, and there is no second app to keep.
+
+### Its own address
+
+`mayorly.app`, beside the server's own address, which stays: the apps, the connector, Google and Stripe go by that one (`PUBLIC_URL`), and `WEB_URL` is the one people type (`server/src/hosts.ts`). A sign-in begun at either comes back to where it began, so nothing has to be changed at Google. A list shared by a link and the way back from paying carry the new address from then on, and links from before go on working. The home page is what somebody new sees, and it goes straight to the tasks where they are in that browser already (`/?about` shows it all the same).
+
+To put it there:
+
+1. Register `mayorly.app` (some 15 dollars a year) wherever your other domains are.
+2. Railway, project **mayorly**, service **mayorly-api**, **Settings**, **Networking**, **Custom Domain**: `mayorly.app`. It shows two records.
+3. Where the domain's DNS is, add both as they are shown. For the one without a name in front some places call the type ALIAS or ANAME, not CNAME. An address in `.app` opens by https alone, and Railway gets the certificate by itself within the hour.
+4. Railway, **mayorly-api**, **Variables**: `WEB_URL` = `https://mayorly.app`, then **Deploy**.
+5. Open https://mayorly.app in a private window: the home page, **Open it in this browser**, then sign in with Google in Settings. It has to end at mayorly.app, signed in.
+6. In `src/shared/words.ts` let `BROWSER_AT` say the new address, and in the README, with the next release.
+
+## A pipeline for each
+
+Each platform has a workflow of its own, green or red by itself, that can be run by hand: GitHub, **Actions**, its name, **Run workflow**. Each is given only its own secrets.
+
+| Workflow | What it does | By itself on | What comes of it |
+|---|---|---|---|
+| `mac.yml` | tests, signs, notarizes, starts the finished app once | every release | `release-mac`: dmg and zip for both processors, `latest-mac.yml` |
+| `windows.yml` | tests, starts the finished app once | every release | `release-windows`: installer, portable exe, `latest.yml` |
+| `linux.yml` | on x64 and arm64: tests, looks into both packages, starts the app | every release, and branches that touch the desktop app | `release-linux-*`: deb, AppImage, `latest-linux*.yml` |
+| `iphone.yml` | the page for phones, and the app for the simulator | every release, and branches that touch the phone | `release-iphone`: the page with its manifest |
+| `android.yml` | tests, lint, both packages, opened on an emulator | every release, and branches that touch the phone | `release-android` where there is a key, else `android-test-build` |
+| `watch.yml` | the shared Swift's tests, the watch app and its faces | every release, and branches that touch it | the simulator's app |
+| `vision.yml` | the same for Vision Pro | every release, and branches that touch it | the simulator's app |
+| `web.yml` | the server's image beside an empty database, opened in Chrome as a first visit and again with the server gone; on main it goes live | every release, and pushes that touch the server or the phone | the live server, and pictures of the pages |
+| `extension.yml` | the Chrome extension's two zips | every release, and branches that touch it | `release-extension`, which the release hands to the store |
+
+Beside them: `ci.yml` checks every push of every branch, `checks.yml` waits until it has passed on a commit, `apple.yml` is what the three Apple builds share, `uptime.yml` asks every 15 minutes whether the server is up, and `voice-models.yml` makes the voice's models by hand.
+
+**A release** is `dist.yml`. Every push to `main` that touches the app starts it: it works out the version, has all of the above build it at the same time, and publishes once the checks have passed. The Mac, Windows and the iPhone's page have to be in it, since people have those and an app looks for its update there. Linux, Android, the extension and the web go along where theirs passed, and the release says what it went out without. The watch and Vision Pro are built and hold nothing back. [release.md](release.md) has the rest: what stops one, and how one is taken back.
+
+**The web goes live by itself** once the repository has the secret `RAILWAY_API_TOKEN`:
+
+1. In Terminal, in the folder of this repository, this puts the token there is into the clipboard and shows nothing:
+
+   ```bash
+   grep '^RAILWAY_API_TOKEN=' .env.local | cut -d= -f2- | tr -d '\n"' | pbcopy
+   ```
+
+2. GitHub, this repository, **Settings**, **Secrets and variables**, **Actions**, **New repository secret**. Name `RAILWAY_API_TOKEN`, paste, **Add secret**.
+3. Copy anything else, so that it does not stay in the clipboard.
+
+It then runs `npm run deploy` with everything that command checks, only from `main`, only what passed, and never something older than what is live. Without the secret the workflow checks the same and says that it did not put it up; `npm run deploy` in `server/` does that by hand, as before.
+
+## Another platform
+
+1. Whatever has a rule stays in `src/core`. A platform is a shell around it: where the save lies, who rings, who asks the system.
+2. A workflow of its own beside the others, with `version` and `source` as they have, its own secrets by name, and an artifact that begins with `release-` if a release is to carry it. Then a job in `dist.yml` that calls it. `server/src/workflows.test.ts` holds what every workflow has to be.
+3. A row in both tables above, and a line in the README under Install.

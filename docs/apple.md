@@ -114,16 +114,16 @@ The founder's `scripts/ios-force.mjs` strips both small apps, their schemes and 
 from `Force.xcodeproj`. The phone's WatchPlugin stays part of its native shell. Watch, widget
 and Vision source files do not change the phone OTA shell id.
 
-The GitHub workflow `.github/workflows/apple.yml` runs on the `xcode-27` runner label. It accepts
-`version` and `source` through workflow_call or manual dispatch, and runs for relevant changes
-on non-main branches. Set the repository variable `MAIN_VITE_API_URL`. The runner needs Xcode
-with watchOS, visionOS and iOS platform support. It runs Swift tests, builds all three simulator
-apps without signing, and uploads the zip as `apple-simulator`. It uploads nothing to Apple.
-It is intentionally not connected to `dist.yml` or `ci.yml`.
+On GitHub `watch.yml` and `vision.yml` build them, each by itself: on every release, on branches that
+touch them, and by hand (Actions, Apple Watch or Apple Vision Pro, Run workflow). Both call `apple.yml`,
+which runs on the `xcode-27` runner label with Xcode's platforms for all three systems, takes the API's
+address from the repository variable `MAIN_VITE_API_URL`, builds one scheme for the simulator without
+signing and keeps the app as `simulator-<scheme>`. The watch's also runs the shared Swift's own tests.
+Nothing is uploaded to Apple, and a release waits for neither ([platforms.md](platforms.md)).
 
 ## Shipping to the App Store later
 
-This is a separate, manual release task. No signing credentials or upload workflow are added.
+This is a release of its own, by hand: no workflow has a signing credential for it or uploads anything.
 
 1. Deploy the server with schema step 7 and `/small` before distributing a client. Confirm the
    existing Google `/phone/signin` flow on a development account.

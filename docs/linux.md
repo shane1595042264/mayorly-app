@@ -22,4 +22,4 @@ Voice can listen locally. Narration, typing in other apps, grabbing a selection 
 
 Installed copies check GitHub releases at startup and every half hour. The AppImage replaces itself. For the deb, choose Update now and approve the system prompt. An unpacked copy does not update itself.
 
-The Linux workflow builds natively on each architecture with Node 22, npm ci, the main tests, npm run build and electron-builder. It uses patchelf for the voice libraries, checks both packages and runs the unpacked app under Xvfb and a session bus. The release workflow must call it with source and version, pass the Google client secret and publish both release-linux artifacts, including latest-linux.yml and latest-linux-arm64.yml.
+`linux.yml` builds on a machine of each processor: the tests, the voice's libraries with their paths set by patchelf, both packages taken apart and looked at, and the app started under Xvfb with a session bus of its own. Every release has it built and takes both along, with `latest-linux.yml` and `latest-linux-arm64.yml`, where an installed copy looks for its update ([platforms.md](platforms.md)).

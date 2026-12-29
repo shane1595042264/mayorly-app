@@ -6,9 +6,9 @@ For whoever runs mayorly-api: what runs where, how to see whether it is up, what
 
 | What | Where | If it is gone |
 |---|---|---|
-| mayorly-api, one instance | Railway, project `mayorly`, service `mayorly-api`, deployed from `server/` with `npm run deploy` | the apps go on with the copy each has and send what changed once it is back; signing in, the connector, Siri behind a locked phone and feedback do not work meanwhile |
+| mayorly-api, one instance | Railway, project `mayorly`, service `mayorly-api`, deployed from `server/` with `npm run deploy`, by hand or by `web.yml` ([platforms.md](platforms.md)) | the apps go on with the copy each has and send what changed once it is back; signing in, the connector, Siri behind a locked phone and feedback do not work meanwhile |
 | Postgres | the same project, its own service with a volume | the same, and nothing is lost that a device has |
-| The apps' updates | GitHub releases (`.github/workflows/dist.yml`) | the apps run on as they are |
+| The apps' updates | GitHub releases (`.github/workflows/dist.yml` and a workflow for each platform) | the apps run on as they are |
 | The Chrome extension | the Chrome Web Store | what is installed goes on |
 | Google sign-in | Google | nobody new gets in; who is signed in stays in |
 

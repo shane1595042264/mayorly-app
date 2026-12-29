@@ -194,7 +194,7 @@ What is known of Apple's side is thin (its pages give no number for the shortest
 ## The pipeline
 
 1. **Install once:** `npm run ship:ios` with the phone unlocked on the same Wi-Fi (or a cable).
-2. **Every push to main after that** builds the web layer in `dist.yml` (the `phone` job), zips it
+2. **Every push to main after that** builds the web layer in `iphone.yml`, which the release calls, zips it
    with a manifest (`mayorly-phone.json`: version, commit, shell, sha256, build time) and attaches
    both to the release. The app reads the manifest after launch and every half hour on screen,
    downloads a newer bundle, checks the sha256 and unpacks it where Capacitor serves live bundles

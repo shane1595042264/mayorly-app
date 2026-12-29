@@ -2,11 +2,11 @@
 
 **The only to-do app you will ever need.**
 
-Mayorly is a list of everything you have to do, and one timer that runs it. It lives on Windows and macOS as a small tomato in the corner of your screen, over whatever you are doing, and on the iPhone as an app of its own. Everything can be done from the keys.
+Mayorly is a list of everything you have to do, and one timer that runs it. It lives on Windows, macOS and Linux as a small tomato in the corner of your screen, over whatever you are doing, on the iPhone as an app of its own, and in any browser with nothing to install. Everything can be done from the keys.
 
 ![The tomato with its timer and the task it runs](docs/screenshots/field.jpg)
 
-This repository is the whole product: the rules as a pure core, the desktop app, the iPhone app and the server that keeps them in step. The product's own rules come from [mayorly-design](https://github.com/shane1595042264/mayorly-design), and the drawings are made by hand in [mayorly-assets](https://github.com/shane1595042264/mayorly-assets).
+This repository is the whole product: the rules as a pure core, the desktop app, the phone app, the small ones for Apple Watch and Vision Pro, and the server that keeps them in step. [docs/platforms.md](docs/platforms.md) says what there is on each platform. The product's own rules come from [mayorly-design](https://github.com/shane1595042264/mayorly-design), and the drawings are made by hand in [mayorly-assets](https://github.com/shane1595042264/mayorly-assets).
 
 ## The words
 
@@ -30,14 +30,14 @@ Help in the app (`i` in the deck, or the tray menu) has all of them. These are e
 - **A calendar that plans itself.** Tasks get their place in the hours you choose, around your events and those of other calendars, and are placed again when the day goes another way.
 - **Coins.** One for each tomato, paid when the task is cleared. An hour on the couch costs what an hour at the desk earns, rests are free, and the market sells whatever treats you put a price on. No streaks, no penalties, nothing decays.
 - **Chores in the rests.** A rest can ask for a small job from a list of your own: the dishes, the ferns on Saturdays.
-- **Files by itself, if you like.** With an AI of yours the clerk picks the ledger, the length and the day, and learns from every correction.
-- **In any browser too**, for Linux, a Chromebook, Android or a computer that is not yours: [open it](https://mayorly-api-production.up.railway.app/app/), or [try it with sample tasks](https://mayorly-api-production.up.railway.app/app/?demo).
+- **Files by itself, if you like.** With an AI of yours the clerk picks the ledger, the length and the day, fills in how much it matters and where it belongs, and learns from every correction.
+- **In any browser too**, for a Chromebook, Android or a computer that is not yours: [open it](https://mayorly-api-production.up.railway.app/app/), or [try it with sample tasks](https://mayorly-api-production.up.railway.app/app/?demo).
 - **Share a list by a link**: the groceries, seen and helped with by whoever you send it to, in any browser, with no account.
 - **Pictures and files on a task**, pasted, dropped or taken with the phone.
 - **Rings when it should**: at a time you say, before something is due, before an event, and again until you answer if you want it to, on every device you have.
 - **Views of your own.** Search the flow for a tag, a ledger, `-word` for without it or `~15` for what is short, and keep it under a name.
 - **Undo for everything done by hand**, a trash that keeps thirty days, and a history of what was cleared.
-- **Bring your tasks along.** Settings reads files from Todoist, TickTick, Microsoft To Do, Things, Google Tasks and Reminders, or any CSV, JSON, ICS, Markdown or text file, and shows what comes in before anything is made. What is in Mayorly can be written out again as JSON, CSV or Markdown.
+- **Bring your tasks along.** The first start asks. On a computer Mayorly sees which to-do apps are there and, on your yes, takes the tasks out of Things, Reminders, Microsoft To Do, TickTick and Obsidian. Others come by signing in, by the file they write or by a pasted list, some twenty of them, and any CSV, JSON, ICS, Markdown or text file does: [docs/moving-in.md](docs/moving-in.md). You see what comes in before anything is made. What is in Mayorly can be written out again as JSON, CSV or Markdown.
 - **More, all of it off until you turn it on**: spoken commands heard on the computer itself, and a break for your eyes every twenty minutes.
 
 ![The shelf: a ledger lies open beside the bookshelf, the sofa and the desk](docs/screenshots/deck-shelf.jpg)
@@ -116,17 +116,23 @@ What runs with nobody there, such as a mail label, a form or a script, has a web
 
 **macOS 13 or later.** Download `Mayorly-<version>-arm64.dmg` (Apple silicon) or `Mayorly-<version>-x64.dmg` (Intel) from the same page, drag Mayorly to Applications and open it. Since December 2026 releases are signed with a Developer ID and sent to Apple to be notarized. When Apple cannot be reached a release goes out signed only, and macOS then refuses the first launch: System Settings, Privacy & Security, Open Anyway.
 
+**Linux.** Download the deb or the AppImage for your processor (`x64` for Intel and AMD, `arm64`) from the same page. [docs/linux.md](docs/linux.md) has the two lines to type, and what a Linux desktop cannot do.
+
 **iPhone.** Not in the App Store yet. With a Mac, Xcode and a phone paired to it, `npm run ship:ios` builds the app and installs it; [docs/phone.md](docs/phone.md) has the details.
+
+**Android, Apple Watch, Apple Vision Pro.** Built with every release and in no store yet: [docs/android.md](docs/android.md), [docs/apple.md](docs/apple.md). On Android the browser version installs like an app until then.
 
 The first start shows you round in about a minute: a few ledgers, your hours, and a first task on the timer. Help brings it back. Updates come by themselves, and the app asks before it restarts.
 
 ## Your data
 
-Everything is one file on your computer, written whole each time: `%APPDATA%\Mayorly\mayorly.json` on Windows, `~/Library/Application Support/Mayorly/mayorly.json` on a Mac. Beside it, `backups/` has a copy of each of the last fourteen days it ran, and one from before a sync or an import replaced anything. The tray menu opens the folder. No account is needed.
+Everything is one file on your computer, written whole each time: `%APPDATA%\Mayorly\mayorly.json` on Windows, `~/Library/Application Support/Mayorly/mayorly.json` on a Mac, `~/.config/Mayorly/mayorly.json` on Linux. Beside it, `backups/` has a copy of each of the last fourteen days it ran, and one from before a sync or an import replaced anything. The tray menu opens the folder. No account is needed.
 
 **Signed in** (Google, or Apple on the iPhone) the same list is on every device. What two devices changed at the same time is put together field by field, and one of them at a time runs the timer: start something elsewhere and it goes on there. Settings that belong to one computer, such as its shortcuts, stay with it unless you make them the same everywhere. Delete account in Settings removes everything from the server at once and leaves what is on your computer.
 
 **The clerk** reads the lines you write with an AI of yours: a plan you pay for already, through Claude Code or the ChatGPT app on the computer, or a key from Anthropic, OpenAI, Google or xAI. Signed in without either, the first ten lines are read by ours. Without any of them a task goes where the word in front of it says, or waits in the tray. Keys are sealed on the computer and go, sealed, to your other devices when you are signed in.
+
+**What it costs.** Nothing. What has an AI in it is marked Premium and will be about five dollars a month one day, with Mayorly's own AI in it for whoever has none; it is not sold yet, and until then everybody has it. All the rest is free and stays so, the connector for Claude and ChatGPT among it: [docs/premium.md](docs/premium.md).
 
 What goes where, in full, is the [privacy policy](server/site/privacy.md), which the app's Help links to as well.
 

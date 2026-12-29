@@ -4,6 +4,15 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## 0.4 Bring your tasks along
+
+- Bring your tasks from another app: the first start asks, and Settings, Your data has it at any time. Sign in to Todoist or TickTick, choose the file that another app writes, or paste a list. You see what comes in before any of it is made, and Undo takes it back. <!-- phone: Bring your tasks from another app: Settings, Bring tasks in. Sign in to Todoist or TickTick, choose the file that another app writes, or paste a list. You see what comes in before any of it is made, and Undo takes it back. -->
+- On a computer Mayorly sees which to-do apps you have, and on your yes takes the tasks right out of them: Things and Reminders on a Mac, Microsoft To Do and TickTick on Windows, Obsidian on both.
+- Mayorly runs on Linux: an AppImage or a deb, for Intel, AMD and Arm. It updates itself there too.
+- What has an AI in it says Premium in Settings. Nothing is sold yet, so everybody has all of it; one day it will be about five dollars a month. All the rest stays free, and so does connecting Claude or ChatGPT. <!-- phone -->
+- Nobody needs an AI key, so the box for one is folded away in Settings, Clerk. A Claude or ChatGPT plan you pay for answers by itself, and a key of your own still works under Use a key of my own.
+- In a browser Mayorly opens with a third less to load, and its first screens fit a computer's window.
+
 ## 0.3 The AI sets your tasks up
 
 - A new task is filled in by the AI: how much it matters, its section, your own tags, how long it takes. Only what your line leaves out, on any device, with whichever of your AIs files. <!-- phone: A new task is filled in by the AI: how much it matters, its section, your own tags, how long it takes. Only what your line leaves out. -->
