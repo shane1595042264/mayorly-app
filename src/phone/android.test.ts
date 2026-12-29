@@ -76,14 +76,17 @@ it('keeps the notification permissions and automatic expiry on the right Android
   expect(manifest).toContain('android:allowBackup="false"')
   expect(manifest).toContain('android:windowSoftInputMode="adjustResize"')
   const live = java('LiveActivity')
-  expect(live).toMatch(/SDK_INT >= 36[\s\S]*Notification.ProgressStyle[\s\S]*setRequestPromotedOngoing\(true\)/)
+  expect(live).toMatch(/SDK_INT >= 36[\s\S]*Notification.ProgressStyle/)
+  // The builder has a method for it only from 36.1 on; the extra behind it is known to every Android 16.
+  expect(live).toContain('"android.requestPromotedOngoing", true')
   expect(live).toContain('setTimeoutAfter(end - now)')
   expect(live).toContain('setChronometerCountDown(end != 0)')
   expect(live).not.toContain('RemoteViews')
 })
 
 it('builds both packages and checks the packaged APK before uploading, with the same actions as dist', () => {
-  const workflow = read('.github/workflows/android.yml')
+  // The emulator's part is a script of its own, run in between.
+  const workflow = read('.github/workflows/android.yml').replace(/run: node scripts\/aloud\.mjs bash (scripts\/android-open\.sh).*/, (_, script: string) => read(script))
   for (const [, action] of workflow.matchAll(/uses: (\S+)/g)) expect(read('.github/workflows/dist.yml')).toContain(`uses: ${action}`)
   expect(workflow).toMatch(/:app:testReleaseUnitTest[\s\S]*:app:lintRelease[\s\S]*assembleRelease[\s\S]*bundleRelease[\s\S]*adb install[\s\S]*uiautomator[\s\S]*sleep 30[\s\S]*upload-artifact/)
   expect(workflow).toContain('artifact=android-test-build')
