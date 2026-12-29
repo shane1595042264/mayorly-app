@@ -145,15 +145,17 @@ look_at() {
   fi
   # Once more, as it is by now.
   shoot || true
-  [ "$system" != iOS ] || echo "::notice title=$name::$(grep -o -m 1 'all up after.*' "$log" || echo 'drawn, and not all of it up yet')"
+  if [ "$system" = iOS ]; then
+    said=$((said + 1))
+    echo "::notice title=$name::$(grep -o -m 1 'all up after.*' "$log" || echo 'drawn, and not all of it up yet')"
+  fi
 }
 # What there is to see and to hear of it, for whoever is not signed in to GitHub.
 show() {
   [ -n "${TELL:-}" ] || return 0
   [ ! -f "$picture" ] || tell "$picture" "$name"
   if [ "$system" = iOS ]; then
-    # Those two, and what look_at said.
-    said=$((said + 3))
+    said=$((said + 2))
     echo "::notice title=said first by $name::$(heard head -45)"
     echo "::notice title=said last by $name::$(heard tail -45)"
   fi
