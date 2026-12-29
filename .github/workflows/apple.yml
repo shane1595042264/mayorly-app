@@ -1,55 +1,46 @@
-name: Apple small apps
+# One of Mayorly's apps for Apple's smaller and larger screens, built for its simulator with nothing signed, by the workflow
+# that is called after it (iphone.yml, watch.yml, vision.yml). What only a signed build can do, and how to make one, is in
+# docs/apple.md and docs/phone.md; nothing here goes to Apple.
+name: Apple
 on:
   workflow_call:
     inputs:
       version:
-        required: true
+        required: false
         type: string
       source:
         required: true
         type: string
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Version, or leave empty to count from the release notes
+      scheme:
+        required: true
         type: string
-      source:
-        description: Commit, or leave empty for the chosen branch
+      sdk:
+        required: true
         type: string
-  push:
-    branches-ignore: [main]
-    paths:
-      - 'mobile/apple/**'
-      - 'mobile/vision/**'
-      - 'mobile/ios/**'
-      - 'src/phone/**'
-      - 'src/core/**'
-      - 'src/shared/**'
-      - 'src/renderer/src/**'
-      - 'build/tomato@1x.png'
-      - 'build-info.ts'
-      - 'capacitor.config.json'
-      - 'package*.json'
-      - 'vite.phone.config.ts'
-      - 'scripts/make-icon.mjs'
-      - 'scripts/phone-chimes.mjs'
-      - 'scripts/aloud.mjs'
-      - 'scripts/version.mjs'
-      - 'NOTES.md'
-      - '.github/workflows/apple.yml'
+      # As xcodebuild names it: watchOS, visionOS, iOS.
+      system:
+        required: true
+        type: string
+      # Also the shared Swift's own tests (mobile/apple).
+      tests:
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
-  apple:
+  build:
+    # The Xcode with the SDKs of iOS, watchOS and visionOS 27.
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 45
     env:
       MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
       MAYORLY_VERSION: ${{ inputs.version }}
+      SCHEME: ${{ inputs.scheme }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.source || github.sha }}
+          ref: ${{ inputs.source }}
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -64,36 +55,20 @@ jobs:
       - run: npm ci
       - run: npm run phone:build
       - run: npx cap sync ios
-      - name: Test shared Swift
+      - name: Test the shared Swift
+        if: inputs.tests
         working-directory: mobile/apple
         run: node ../../scripts/aloud.mjs swift test
-      - name: Watch simulator
+      - name: Build
         run: >-
           node scripts/aloud.mjs xcodebuild -project mobile/ios/App/App.xcodeproj
-          -scheme MayorlyWatch -configuration Debug -sdk watchsimulator
-          -destination 'generic/platform=watchOS Simulator' -derivedDataPath .scratch/dd
+          -scheme "$SCHEME" -configuration Debug -sdk ${{ inputs.sdk }}
+          -destination 'generic/platform=${{ inputs.system }} Simulator' -derivedDataPath .scratch/dd
           CODE_SIGNING_ALLOWED=NO MAIN_VITE_API_URL="$MAIN_VITE_API_URL" MARKETING_VERSION="$MAYORLY_VERSION" build
-      - name: Vision simulator
-        run: >-
-          node scripts/aloud.mjs xcodebuild -project mobile/ios/App/App.xcodeproj
-          -scheme MayorlyVision -configuration Debug -sdk xrsimulator
-          -destination 'generic/platform=visionOS Simulator' -derivedDataPath .scratch/dd
-          CODE_SIGNING_ALLOWED=NO MAIN_VITE_API_URL="$MAIN_VITE_API_URL" MARKETING_VERSION="$MAYORLY_VERSION" build
-      - name: iPhone simulator
-        run: >-
-          node scripts/aloud.mjs xcodebuild -project mobile/ios/App/App.xcodeproj
-          -scheme App -configuration Debug -sdk iphonesimulator
-          -destination 'generic/platform=iOS Simulator' -derivedDataPath .scratch/dd
-          CODE_SIGNING_ALLOWED=NO MAIN_VITE_API_URL="$MAIN_VITE_API_URL" MARKETING_VERSION="$MAYORLY_VERSION" build
-      - name: Collect apps
-        run: |
-          mkdir -p dist/apple-simulator
-          cp -R .scratch/dd/Build/Products/Debug-watchsimulator/MayorlyWatch.app dist/apple-simulator/
-          cp -R .scratch/dd/Build/Products/Debug-xrsimulator/MayorlyVision.app dist/apple-simulator/
-          cp -R .scratch/dd/Build/Products/Debug-iphonesimulator/App.app dist/apple-simulator/
-          ditto -c -k --keepParent dist/apple-simulator dist/apple-simulator.zip
+      - name: Pack
+        run: ditto -c -k --keepParent ".scratch/dd/Build/Products/Debug-${{ inputs.sdk }}/$SCHEME.app" "$SCHEME.zip"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: apple-simulator
-          path: dist/apple-simulator.zip
+          name: simulator-${{ inputs.scheme }}
+          path: ${{ inputs.scheme }}.zip
           if-no-files-found: error

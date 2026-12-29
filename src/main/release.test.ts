@@ -11,7 +11,7 @@ import { faults, wholeSave } from '../../scripts/smoke.mjs'
 import { after, topVersion, versionOf } from '../../scripts/version.mjs'
 
 // What stands between a push and every installed app (.github/workflows/dist.yml): ci.yml passed on the same commit
-// (scripts/ci-passed.mjs), and the packaged app came up (scripts/smoke.mjs). And the number it goes out under
+// (.github/workflows/checks.yml, scripts/ci-passed.mjs), and the packaged app came up (scripts/smoke.mjs). And the number it goes out under
 // (scripts/version.mjs).
 
 const job = (name: string, conclusion: string | null = null) => ({ name, status: conclusion ? 'completed' : 'in_progress', conclusion })
@@ -51,7 +51,7 @@ describe('whether ci has passed', () => {
     // Windows checks these out with line ends of its own.
     const read = (f: string) => readFileSync(f, 'utf8').replaceAll('\r', '')
     const jobs = [...read('.github/workflows/ci.yml').split('\njobs:\n')[1].matchAll(/^ {2}([\w-]+):$/gm)].map((m) => m[1])
-    const may = /MAY_FAIL: (.*)/.exec(read('.github/workflows/dist.yml'))![1].split(/\s+/).filter(Boolean)
+    const may = /MAY_FAIL: (.*)/.exec(read('.github/workflows/checks.yml'))![1].split(/\s+/).filter(Boolean)
     expect(jobs).toContain('app')
     expect(jobs).toEqual(expect.arrayContaining(may))
     // A job with a name of its own, or one that waits for another, is not what verdict() takes a job to be.

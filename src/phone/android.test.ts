@@ -8,8 +8,8 @@ const deps = JSON.parse(read('package.json')).devDependencies
 it('keeps the installed iPhone compatible when Android is added or upgraded', () => {
   const { '@capacitor/android': version, ...before } = deps
   expect(version).toBeTruthy()
-  expect(shell('ios', before)).toBe('8ed09c75822f')
   expect(shell()).toBe(shell('ios', before))
+  expect(shell()).toBe(shell('ios', { ...deps, '@capacitor/android': 'new' }))
   expect(shell('android')).not.toBe(shell('android', before))
   expect(shell('android')).toBe(shell('android', { ...deps, '@capacitor/ios': 'new' }))
 })
@@ -84,10 +84,9 @@ it('keeps the notification permissions and automatic expiry on the right Android
   expect(live).not.toContain('RemoteViews')
 })
 
-it('builds both packages and checks the packaged APK before uploading, with the same actions as dist', () => {
+it('builds both packages and checks the packaged APK before uploading', () => {
   // The emulator's part is a script of its own, run in between.
   const workflow = read('.github/workflows/android.yml').replace(/run: node scripts\/aloud\.mjs bash (scripts\/android-open\.sh).*/, (_, script: string) => read(script))
-  for (const [, action] of workflow.matchAll(/uses: (\S+)/g)) expect(read('.github/workflows/dist.yml')).toContain(`uses: ${action}`)
   expect(workflow).toMatch(/:app:testReleaseUnitTest[\s\S]*:app:lintRelease[\s\S]*assembleRelease[\s\S]*bundleRelease[\s\S]*adb install[\s\S]*uiautomator[\s\S]*sleep 30[\s\S]*upload-artifact/)
   expect(workflow).toContain('artifact=android-test-build')
   expect(workflow).toContain('artifact=release-android')

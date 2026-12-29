@@ -1,0 +1,36 @@
+# Whether ci.yml has passed on a commit, waited for (scripts/ci-passed.mjs). What reaches people asks this first: the
+# release (dist.yml) and the server going live (web.yml). ci.yml runs on every push by itself and is not called from
+# here, so nothing runs twice; a push with [skip ci] skips all of it. ci.yml takes some 8 minutes and the Mac's build 12.
+name: Checks passed
+on:
+  workflow_call:
+    inputs:
+      source:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  passed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # The gate as main has it, also for an earlier commit.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci-passed.mjs
+          sparse-checkout-cone-mode: false
+      - name: ci.yml passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ inputs.source }}
+          # The one place for a job of ci.yml that is known to fail for reasons of its own, by its name, more with spaces
+          # between: it is not waited for, and a release goes out with a warning. Take it out again once it is mended.
+          # talk: somebody speaking into a sound card that is only software, stopped a moment late on a busy runner.
+          # audit: known holes in packages, which warns and holds nothing back.
+          MAY_FAIL: talk audit
+        run: node scripts/ci-passed.mjs "$SOURCE"

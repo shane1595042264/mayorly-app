@@ -1,0 +1,35 @@
+# Mayorly on Apple Watch, with its complications (docs/apple.md): the shared Swift tested, the app and its widgets built.
+name: Apple Watch
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      source:
+        required: true
+        type: string
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'mobile/ios/App/Watch/**'
+      - 'mobile/ios/App/WatchWidget/**'
+      - 'mobile/apple/**'
+      - 'mobile/ios/App/App.xcodeproj/**'
+      - 'build/tomato@1x.png'
+      - 'scripts/aloud.mjs'
+      - '.github/workflows/apple.yml'
+      - '.github/workflows/watch.yml'
+permissions:
+  contents: read
+jobs:
+  watch:
+    uses: ./.github/workflows/apple.yml
+    with:
+      version: ${{ inputs.version }}
+      source: ${{ inputs.source || github.sha }}
+      scheme: MayorlyWatch
+      sdk: watchsimulator
+      system: watchOS
+      tests: true

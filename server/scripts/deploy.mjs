@@ -13,6 +13,7 @@
 // (MAYORLY_COMMIT), /health says it, and this waits for that: Railway keeps the server from before when the new one
 // never answers, and an upload that went well would look like a deploy.
 // Usage: npm run deploy [-- --dry-run | -- --settings] (the dry run checks, plans and stages, and uploads nothing)
+//        node scripts/deploy.mjs --image <folder>       only what would be uploaded, for docker build (.github/workflows/web.yml)
 import { build } from 'esbuild'
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
@@ -24,6 +25,7 @@ const server = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const repo = resolve(server, '..')
 const dry = process.argv.includes('--dry-run')
 const settings = process.argv.includes('--settings')
+const image = process.argv.includes('--image') ? resolve(process.argv[process.argv.indexOf('--image') + 1]) : null
 /** Where it runs, and how long a new one may take: Railway builds the image for a minute or two first. */
 const HEALTH = `${process.env.MAYORLY_API_URL || 'https://mayorly-api-production.up.railway.app'}/health`
 const LIVE_MS = 5 * 60_000
@@ -73,6 +75,12 @@ if (page.status !== 0 || !existsSync(join(stage, 'server', 'web', 'index.html'))
 // In the image and not among the service's variables, so that one Railway goes back to says its own.
 appendFileSync(join(stage, 'Dockerfile'), `\nENV MAYORLY_COMMIT=${commit}\n`)
 say(`staged server/ and ${outside.length} files of src/ as in ${commit.slice(0, 7)} in ${stage}`)
+if (image) {
+  cpSync(stage, image, { recursive: true })
+  rmSync(stage, { recursive: true, force: true })
+  say(`it is in ${image}. Railway was asked nothing`)
+  process.exit(0)
+}
 
 const env = { ...process.env }
 if (!env.RAILWAY_API_TOKEN && !env.RAILWAY_TOKEN && existsSync(join(repo, '.env.local'))) {

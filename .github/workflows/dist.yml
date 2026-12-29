@@ -1,17 +1,15 @@
-# Every push to main that touches the app becomes a release the installed apps update from.
-# A Mac can only be built on macOS, so each platform gets its own runner; the release goes out
-# only if the tests and both builds pass, the app of each starts, and ci.yml has passed on the
-# same commit, so every version exists for every platform and none goes out that a check says is
-# broken. Signing happens when the secrets exist (docs/release.md); without them the Mac build is
-# ad-hoc signed and the Windows build unsigned. The Apple certificate is scoped to the Mac steps:
-# electron-builder's Windows signer falls back to CSC_LINK, and an Authenticode signature from
-# a Developer ID would be refused by Windows and by the updater.
-name: dist
+# The release. Every push to main that touches the app becomes one the installed apps update from: this asks which version it
+# is, has each platform's own workflow build it (mac.yml, windows.yml, linux.yml, iphone.yml, android.yml, watch.yml,
+# vision.yml, web.yml, extension.yml), waits for ci.yml on the same commit, and publishes what came of it. Each of those can
+# be run by hand too, and has its own green or red (docs/platforms.md).
+#
+# Signing happens when the secrets exist (docs/release.md), and each workflow is given its own and no other's.
+name: Release
 on:
   push:
     branches: [main]
-    # What never ships in the app: the server, the docs, and the CI-only end-to-end checks.
-    paths-ignore: ['server/**', 'docs/**', 'CLAUDE.md', 'README.md', 'scripts/e2e-*', '.github/workflows/ci.yml', '.github/workflows/voice-models.yml', '.github/workflows/uptime.yml']
+    # What never ships in the app: the server, the docs, the CI-only end-to-end checks, and what only builds to look.
+    paths-ignore: ['server/**', 'docs/**', 'CLAUDE.md', 'README.md', 'scripts/e2e-*', 'mobile/apple/**', 'mobile/vision/**', '.github/workflows/ci.yml', '.github/workflows/voice-models.yml', '.github/workflows/uptime.yml', '.github/workflows/web.yml', '.github/workflows/watch.yml', '.github/workflows/vision.yml']
   # By hand, for main as it is, or to take a bad release back: the app as it was at an earlier commit, under a new and
   # higher version, since no installed app goes to a lower one (docs/release.md, Taking a release back).
   workflow_dispatch:
@@ -38,6 +36,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       is: ${{ steps.version.outputs.is }}
+      source: ${{ steps.version.outputs.source }}
     steps:
       # The script as main has it, also for an earlier commit, and the whole history, to count in.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -51,187 +50,107 @@ jobs:
           out=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           is=$(node scripts/version.mjs --commit "$SOURCE" --after "$out")
           echo "$out is out, this is $is"
-          echo "is=$is" >> "$GITHUB_OUTPUT"
-  # ci.yml on the same commit, waited for beside the builds. It runs there on every push and is not called from here, so
-  # nothing runs twice; a push with [skip ci] skips both. ci.yml takes some 8 minutes and the Mac's build 12.
+          { echo "is=$is"; echo "source=$SOURCE"; } >> "$GITHUB_OUTPUT"
   checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    needs: version
     permissions:
       contents: read
       actions: read
-    steps:
-      # The gate as main has it, also for an earlier commit.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/ci-passed.mjs
-          sparse-checkout-cone-mode: false
-      - name: ci.yml passed
-        env:
-          GH_TOKEN: ${{ github.token }}
-          # The one place for a job of ci.yml that is known to fail for reasons of its own, by its name, more with spaces
-          # between: it is not waited for, and a release goes out with a warning. Take it out again once it is mended.
-          # talk: somebody speaking into a sound card that is only software, stopped a moment late on a busy runner.
-          # audit: known holes in packages, which warns and holds nothing back.
-          MAY_FAIL: talk audit
-        run: node scripts/ci-passed.mjs "$SOURCE"
-  dist:
+    uses: ./.github/workflows/checks.yml
+    with:
+      source: ${{ needs.version.outputs.source }}
+  mac:
     needs: version
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - os: windows-latest
-          - os: macos-latest
-    runs-on: ${{ matrix.os }}
-    # Accounts: set these as repository variables (the id and url are public) and a secret.
-    env:
-      MAYORLY_VERSION: ${{ needs.version.outputs.is }}
-      MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
-      MAIN_VITE_GOOGLE_CLIENT_ID: ${{ vars.MAIN_VITE_GOOGLE_CLIENT_ID }}
+    uses: ./.github/workflows/mac.yml
+    with:
+      version: ${{ needs.version.outputs.is }}
+      source: ${{ needs.version.outputs.source }}
+    secrets:
       MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_SECRET }}
-      MAC_SIGNED: ${{ secrets.CSC_LINK != '' }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ env.SOURCE }}
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run typecheck
-      - run: npm run build
-      # This runner builds the Intel Mac's app too, and npm fetched voice's engine for its own processor only.
-      - name: Voice engine for the other Mac
-        if: runner.os == 'macOS'
-        run: node scripts/voice-engine.mjs darwin-x64
-      # No buildVersion here: on Windows it becomes the exe's FileVersion, which should stay the app's.
-      # Authenticode signing happens when a Windows certificate is set; an empty WIN_CSC_LINK means none.
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
-        # Bash, not the runner's default PowerShell, which splits -c.extraMetadata at the dot.
-        shell: bash
-        env:
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: npx electron-builder --win --publish never -c.extraMetadata.version=$MAYORLY_VERSION
-      # Mac signing and notarization: a base64 .p12 of the Developer ID Application certificate,
-      # its password, and an App Store Connect app-specific password for the Apple ID. The build
-      # number (CFBundleVersion) is the run number, so every build is higher than the last.
-      - name: Package (macOS, signed and notarized)
-        if: runner.os == 'macOS' && env.MAC_SIGNED == 'true'
-        # The certificate goes into a keychain of our own: electron-builder 26 unlocks its own
-        # keychain with the .p12's password instead of the keychain's (set-key-partition-list -k),
-        # which macOS refuses ("SecKeychainUnlock: The user name or passphrase you entered is not
-        # correct"), so it gets the identity by name and no CSC_LINK.
-        env:
-          P12: ${{ secrets.CSC_LINK }}
-          P12_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          KC="$RUNNER_TEMP/signing.keychain-db"
-          KC_PASSWORD=$(openssl rand -hex 24)
-          security create-keychain -p "$KC_PASSWORD" "$KC"
-          security set-keychain-settings -lut 21600 "$KC"
-          security unlock-keychain -p "$KC_PASSWORD" "$KC"
-          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/devid.p12"
-          security import "$RUNNER_TEMP/devid.p12" -k "$KC" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
-          rm -f "$RUNNER_TEMP/devid.p12"
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASSWORD" "$KC" >/dev/null
-          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
-          IDENTITY=$(security find-identity -v -p codesigning "$KC" | sed -n 's/.*"Developer ID Application: \(.*\)".*/\1/p' | head -1)
-          [ -n "$IDENTITY" ] || { echo "no Developer ID Application identity in the .p12"; exit 1; }
-          # Apple refusing to notarize (an app-specific password revoked by an Apple ID password
-          # change: from December 3 to 10 every build failed so, behind a failing test) must not
-          # hold back the release, the phone's web layer and Windows with it. The build is then
-          # signed with the Developer ID but not notarized: an installed Mac still updates to it,
-          # and only a first download from the release page meets Gatekeeper's warning.
-          if ! CSC_NAME="$IDENTITY" npx electron-builder --mac --publish never -c.mac.hardenedRuntime=true -c.mac.notarize=true -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=$MAYORLY_VERSION; then
-            echo "::warning title=Not notarized::Apple refused to notarize this build, so it is signed but not notarized. Renew the APPLE_APP_SPECIFIC_PASSWORD secret (docs/release.md)."
-            rm -rf dist/mac dist/mac-arm64 dist/mac-universal dist/*.dmg dist/*.zip dist/*.blockmap dist/latest-mac.yml
-            CSC_NAME="$IDENTITY" npx electron-builder --mac --publish never -c.mac.hardenedRuntime=true -c.mac.notarize=false -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=$MAYORLY_VERSION
-          fi
-          # The commit, so a Mac already on it (a ship:mac ahead of CI) is not offered it (updates.ts).
-          echo "commit: ${SOURCE::7}" >> dist/latest-mac.yml
-      # Squirrel refuses an ad-hoc build, so its feed is renamed out of electron-updater's way:
-      # the app's own updater (src/main/macupdate.ts) reads mayorly-mac.yml, stamped with the
-      # commit so a Mac already on that commit is not offered it again.
-      - name: Package (macOS, ad-hoc)
-        if: runner.os == 'macOS' && env.MAC_SIGNED != 'true'
-        run: |
-          npx electron-builder --mac --publish never -c.mac.identity=- -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=$MAYORLY_VERSION
-          mv dist/latest-mac.yml dist/mayorly-mac.yml
-          echo "commit: ${SOURCE::7}" >> dist/mayorly-mac.yml
-      # The very app that goes out, started as somebody new would: nothing before this has. Not in a commit from before
-      # the script was there.
-      - name: It starts
-        if: hashFiles('scripts/smoke.mjs') != ''
-        timeout-minutes: 8
-        run: node scripts/smoke.mjs
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: mayorly-${{ matrix.os }}
-          path: |
-            dist/*.exe
-            dist/*.dmg
-            dist/*.zip
-            dist/*.blockmap
-            dist/latest*.yml
-            dist/mayorly-mac.yml
-  # The phone's web layer, for the iPhone app to take over the air (src/phone/updater.ts): the
-  # built bundle zipped, and a manifest with its commit, the native shell it needs and its sha256.
-  phone:
+      CSC_LINK: ${{ secrets.CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+  windows:
     needs: version
-    runs-on: ubuntu-latest
-    env:
-      MAYORLY_VERSION: ${{ needs.version.outputs.is }}
-      MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ env.SOURCE }}
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: npm
-      # What is built here goes to every phone, so none of the packages' own install scripts run (ci.yml, job app).
-      - run: npm ci --ignore-scripts
-      - run: npm run phone:build
-      - name: Bundle and manifest
-        run: |
-          mkdir -p dist
-          export SHORT=${SOURCE::7}
-          (cd mobile/www && zip -qr -X "../../dist/mayorly-phone-$SHORT.zip" .)
-          node -e '
-            const fs = require("fs"), crypto = require("crypto")
-            const meta = JSON.parse(fs.readFileSync("mobile/www/phone.json", "utf8"))
-            const file = `mayorly-phone-${process.env.SHORT}.zip`
-            const sha256 = crypto.createHash("sha256").update(fs.readFileSync(`dist/${file}`)).digest("hex")
-            const m = { version: process.env.MAYORLY_VERSION, commit: process.env.SHORT, shell: meta.shell, file, sha256, builtAt: meta.builtAt }
-            fs.writeFileSync("dist/mayorly-phone.json", JSON.stringify(m, null, 2))
-            console.log(m)
-          '
-      # The Chrome extension with no token, for shanejli.com/mayorly: it pairs with the app at /pair.
-      # Its flat copy for the Chrome Web Store has the version in its name.
-      - name: Chrome extension
-        run: node --experimental-strip-types scripts/extension-zip.mts dist/mayorly-chrome-extension.zip
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: mayorly-phone
-          path: |
-            dist/mayorly-phone-*.zip
-            dist/mayorly-phone.json
-            dist/mayorly-chrome-extension.zip
-            dist/mayorly-chrome-extension-store-*.zip
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ needs.version.outputs.is }}
+      source: ${{ needs.version.outputs.source }}
+    secrets:
+      MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_SECRET }}
+      WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+  linux:
+    needs: version
+    uses: ./.github/workflows/linux.yml
+    with:
+      version: ${{ needs.version.outputs.is }}
+      source: ${{ needs.version.outputs.source }}
+    secrets:
+      MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_SECRET }}
+  iphone:
+    needs: version
+    uses: ./.github/workflows/iphone.yml
+    with:
+      version: ${{ needs.version.outputs.is }}
+      source: ${{ needs.version.outputs.source }}
+  android:
+    needs: version
+    uses: ./.github/workflows/android.yml
+    with:
+      version: ${{ needs.version.outputs.is }}
+      source: ${{ needs.version.outputs.source }}
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+  extension:
+    needs: version
+    uses: ./.github/workflows/extension.yml
+    with:
+      version: ${{ needs.version.outputs.is }}
+      source: ${{ needs.version.outputs.source }}
+  # The server goes first: an app may ask it for something new.
+  web:
+    needs: version
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/web.yml
+    with:
+      version: ${{ needs.version.outputs.is }}
+      source: ${{ needs.version.outputs.source }}
+    secrets:
+      RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
+  # What is only built to see that it still does: nothing of these three is in a release, and publish does not wait for them.
+  shell:
+    needs: version
+    uses: ./.github/workflows/apple.yml
+    with:
+      version: ${{ needs.version.outputs.is }}
+      source: ${{ needs.version.outputs.source }}
+      scheme: App
+      sdk: iphonesimulator
+      system: iOS
+  watch:
+    needs: version
+    uses: ./.github/workflows/watch.yml
+    with:
+      version: ${{ needs.version.outputs.is }}
+      source: ${{ needs.version.outputs.source }}
+  vision:
+    needs: version
+    uses: ./.github/workflows/vision.yml
+    with:
+      version: ${{ needs.version.outputs.is }}
+      source: ${{ needs.version.outputs.source }}
   publish:
-    needs: [version, dist, phone, checks]
+    needs: [version, checks, mac, windows, linux, iphone, android, extension, web]
+    # Not whether every one of them went well but whether what has to be in a release is there: the first step says.
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.checks.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       MAYORLY_VERSION: ${{ needs.version.outputs.is }}
@@ -241,8 +160,19 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
+          pattern: release-*
           path: release
           merge-multiple: true
+      # A Mac, a PC and an iPhone read these three to find their update, and people have those, so a release without one of
+      # them is none. The newer platforms go along where theirs passed, and never hold the others back.
+      - name: What there is
+        env:
+          WENT: ${{ toJSON(needs) }}
+        run: |
+          went=$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key) (\(.value.result))"' <<< "$WENT" | paste -sd, - | sed 's/,/, /g')
+          ls -l release
+          { ls release/latest-mac.yml || ls release/mayorly-mac.yml; } && ls release/latest.yml release/mayorly-phone.json || { echo "::error title=Not released::The Mac, Windows and the iPhone have to be in it. Not through: ${went:-none}."; exit 1; }
+          [ -z "$went" ] || echo "::warning title=Released without::$went"
       # A draft until every file is up, so no app ever reads a half-uploaded release.
       - name: Publish the release
         env:
@@ -278,4 +208,5 @@ jobs:
           CWS_SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT }}
           CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
           CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
-        run: node src/scripts/cws-publish.mjs release/mayorly-chrome-extension-store-*.zip
+        run: |
+          zip=$(ls release/mayorly-chrome-extension-store-*.zip) && node src/scripts/cws-publish.mjs "$zip"

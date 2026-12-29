@@ -1,0 +1,37 @@
+# The Mayorly extension for Chrome, in its two zips: the one to download, and the one for the Chrome Web Store, with the
+# version in its name. The release calls this (dist.yml), and hands a new version to the store once it is out.
+name: Chrome extension
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      source:
+        required: true
+        type: string
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: ['src/main/extension.ts', 'src/main/stream-eye.js', 'build/extension/**', 'scripts/extension-zip.mts', '.github/workflows/extension.yml']
+permissions:
+  contents: read
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # With no token: it pairs with the app on its own computer, at /pair.
+      - run: node --experimental-strip-types scripts/extension-zip.mts dist/mayorly-chrome-extension.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-extension
+          if-no-files-found: error
+          path: dist/mayorly-chrome-extension*.zip

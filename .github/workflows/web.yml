@@ -1,0 +1,107 @@
+# Mayorly in a browser, and the server that it and every device talk to. The image is made as a deploy makes it, run beside
+# an empty database, and the page is opened in a real browser at the size of a phone and of a computer (scripts/web-open.sh).
+#
+# On main it then goes live by itself, once ci.yml has passed on the same commit, where the secret RAILWAY_API_TOKEN is set
+# (docs/platforms.md). Without it, it goes live by hand as ever: npm run deploy in server/.
+name: Web
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      source:
+        required: true
+        type: string
+    secrets:
+      RAILWAY_API_TOKEN:
+        required: false
+  workflow_dispatch:
+  # On main a push that touches the app comes from the release (dist.yml), and one of the server alone from here. One of both
+  # comes twice, and the second time finds it live.
+  push:
+    paths: ['server/**', 'src/phone/**', 'vite.phone.config.ts', 'build/web/**', 'scripts/web-open.sh', '.github/workflows/web.yml']
+permissions:
+  contents: read
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SOURCE: ${{ inputs.source || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
+        working-directory: server
+      - name: The image, as a deploy makes it
+        run: |
+          node server/scripts/deploy.mjs --image "$RUNNER_TEMP/image"
+          docker build --quiet --tag mayorly-api "$RUNNER_TEMP/image"
+      - name: It opens
+        timeout-minutes: 8
+        run: node scripts/aloud.mjs bash scripts/web-open.sh mayorly-api
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: web-pages
+          path: dist/web-pages
+          if-no-files-found: ignore
+  checks:
+    if: github.ref == 'refs/heads/main' && (inputs.source == '' || inputs.source == github.sha)
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/checks.yml
+    with:
+      source: ${{ github.sha }}
+  live:
+    needs: [open, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One after the other, and never one cut off in the middle.
+    concurrency:
+      group: web-live
+      cancel-in-progress: false
+    env:
+      RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
+      API: ${{ vars.MAIN_VITE_API_URL }}
+    steps:
+      - name: Whether there is anything to do
+        id: due
+        run: |
+          if [ -z "$RAILWAY_API_TOKEN" ]; then
+            echo "::notice title=Checked, not live::There is no secret RAILWAY_API_TOKEN, so npm run deploy in server/ puts this up (docs/platforms.md)."
+            exit 0
+          fi
+          at=$(curl -fsS -m 20 "$API/health" | jq -r '.commit // ""') || at=
+          if [ -n "$at" ] && [ "${GITHUB_SHA#"$at"}" != "$GITHUB_SHA" ]; then echo "$at is live already"; exit 0; fi
+          # Something newer is on main by now, and brings all of this with it.
+          tip=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
+          if [ "$tip" != "$GITHUB_SHA" ]; then echo "main is at $tip by now"; exit 0; fi
+          echo 'go=yes' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.due.outputs.go == 'yes'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.due.outputs.go == 'yes'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Live
+        if: steps.due.outputs.go == 'yes'
+        run: |
+          npm ci --ignore-scripts
+          cd server
+          npm ci --ignore-scripts
+          MAYORLY_API_URL="$API" npm run deploy

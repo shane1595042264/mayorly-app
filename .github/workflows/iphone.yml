@@ -1,0 +1,87 @@
+# Mayorly on the iPhone, the folding one among them (docs/phone.md), in its two halves. The layer is the page itself, zipped
+# with a manifest that has its commit, the native shell it needs and its sha256: every installed iPhone app takes it over
+# the air (src/phone/updater.ts), so it goes out with each release. The shell is the native part, which is built here for the
+# simulator only: it is installed with npm run ship:ios.
+name: iPhone
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      source:
+        required: true
+        type: string
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'mobile/ios/**'
+      - 'src/phone/**'
+      - 'src/core/**'
+      - 'src/shared/**'
+      - 'src/renderer/src/**'
+      - 'build-info.ts'
+      - 'capacitor.config.json'
+      - 'package*.json'
+      - 'vite.phone.config.ts'
+      - 'NOTES.md'
+      - '.github/workflows/apple.yml'
+      - '.github/workflows/iphone.yml'
+permissions:
+  contents: read
+jobs:
+  layer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SOURCE: ${{ inputs.source || github.sha }}
+      MAYORLY_VERSION: ${{ inputs.version }}
+      MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Version of a build made by hand
+        if: inputs.version == ''
+        run: echo "MAYORLY_VERSION=$(node scripts/version.mjs)" >> "$GITHUB_ENV"
+      # What is built here goes to every phone, so none of the packages' own install scripts run (ci.yml, job app).
+      - run: npm ci --ignore-scripts
+      - run: npm run phone:build
+      - name: Bundle and manifest
+        run: |
+          mkdir -p dist
+          export SHORT=${SOURCE::7}
+          (cd mobile/www && zip -qr -X "../../dist/mayorly-phone-$SHORT.zip" .)
+          node -e '
+            const fs = require("fs"), crypto = require("crypto")
+            const meta = JSON.parse(fs.readFileSync("mobile/www/phone.json", "utf8"))
+            const file = `mayorly-phone-${process.env.SHORT}.zip`
+            const sha256 = crypto.createHash("sha256").update(fs.readFileSync(`dist/${file}`)).digest("hex")
+            const m = { version: process.env.MAYORLY_VERSION, commit: process.env.SHORT, shell: meta.shell, file, sha256, builtAt: meta.builtAt }
+            fs.writeFileSync("dist/mayorly-phone.json", JSON.stringify(m, null, 2))
+            console.log(m)
+          '
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-iphone
+          if-no-files-found: error
+          path: |
+            dist/mayorly-phone-*.zip
+            dist/mayorly-phone.json
+  # The release has it built beside, so that it never waits for it (dist.yml, shell).
+  shell:
+    if: inputs.version == ''
+    uses: ./.github/workflows/apple.yml
+    with:
+      version: ${{ inputs.version }}
+      source: ${{ inputs.source || github.sha }}
+      scheme: App
+      sdk: iphonesimulator
+      system: iOS

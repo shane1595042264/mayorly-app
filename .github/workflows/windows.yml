@@ -1,0 +1,74 @@
+# Mayorly for Windows: tested, built, packed as an installer and a portable exe, and started once. The release calls this
+# (dist.yml). By hand it makes a build of the chosen branch to try, as the run's artifact.
+#
+# Authenticode signing happens when a Windows certificate is set (docs/release.md); an empty WIN_CSC_LINK means none.
+name: Windows
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      source:
+        required: true
+        type: string
+    secrets:
+      MAIN_VITE_GOOGLE_CLIENT_SECRET:
+        required: false
+      WIN_CSC_LINK:
+        required: false
+      WIN_CSC_KEY_PASSWORD:
+        required: false
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      SOURCE: ${{ inputs.source || github.sha }}
+      MAYORLY_VERSION: ${{ inputs.version }}
+      MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
+      MAIN_VITE_GOOGLE_CLIENT_ID: ${{ vars.MAIN_VITE_GOOGLE_CLIENT_ID }}
+      MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Version of a build made by hand
+        if: inputs.version == ''
+        shell: bash
+        run: echo "MAYORLY_VERSION=$(node scripts/version.mjs)" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+      # No buildVersion here: it becomes the exe's FileVersion, which should stay the app's.
+      - name: Package
+        # Bash, not the runner's default PowerShell, which splits -c.extraMetadata at the dot.
+        shell: bash
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: npx electron-builder --win --publish never -c.extraMetadata.version=$MAYORLY_VERSION
+      # The very app that goes out, started as somebody new would: nothing before this has. Not in a commit from before
+      # the script was there.
+      - name: It starts
+        if: hashFiles('scripts/smoke.mjs') != ''
+        timeout-minutes: 8
+        run: node scripts/smoke.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-windows
+          if-no-files-found: error
+          path: |
+            dist/*.exe
+            dist/*.blockmap
+            dist/latest.yml

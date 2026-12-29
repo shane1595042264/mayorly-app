@@ -34,7 +34,47 @@ describe('the workflows', () => {
 
   it('never hold a release back for a hole somebody found in a package', () => {
     expect(of('ci.yml')).toMatch(/^ {2}audit:$/m)
-    expect(/MAY_FAIL: (.*)/.exec(of('dist.yml'))![1].split(' ')).toContain('audit')
+    expect(/MAY_FAIL: (.*)/.exec(of('checks.yml'))![1].split(' ')).toContain('audit')
+  })
+
+  it('give each platform one of its own, which the release calls with what it is and nothing it need not know', () => {
+    const PLATFORMS = ['mac', 'windows', 'linux', 'iphone', 'android', 'watch', 'vision', 'web', 'extension']
+    const release = of('dist.yml')
+    for (const p of PLATFORMS) {
+      const text = of(`${p}.yml`)
+      // By hand too, and on its own.
+      expect(text, p).toMatch(/^ {2}workflow_call:$/m)
+      expect(text, p).toMatch(/^ {2}workflow_dispatch:/m)
+      const call = new RegExp(`^ {2}${p}:\\n((?: {4}.*\\n)+)`, 'm').exec(release)![1]
+      expect(call, p).toContain(`uses: ./.github/workflows/${p}.yml`)
+      expect(call, p).toContain('version: ${{ needs.version.outputs.is }}')
+      expect(call, p).toContain('source: ${{ needs.version.outputs.source }}')
+      // What it asks for it is given, and nobody is given everything.
+      const asks = [...(/^ {4}secrets:\n((?: {6}.*\n)+)/m.exec(text)?.[1] ?? '').matchAll(/^ {6}(\w+):$/gm)].map((m) => m[1])
+      const given = [...call.matchAll(/^ {6}(\w+): \$\{\{ secrets\.(\w+) \}\}$/gm)].map((m) => { expect(m[1]).toBe(m[2]); return m[1] })
+      expect(given.sort(), p).toEqual(asks.sort())
+    }
+    for (const { f, text } of files) expect(text, f).not.toContain('secrets: inherit')
+  })
+
+  it('publish what a release has to have, whatever became of the newer platforms, and wait for none that gives it nothing', () => {
+    const publish = of('dist.yml').split('\n  publish:\n')[1]
+    expect(publish).toContain('pattern: release-*')
+    for (const file of ['latest.yml', 'latest-mac.yml', 'mayorly-phone.json']) expect(publish.split('Publish the release')[0]).toContain(`release/${file}`)
+    const waits = /needs: \[(.*)\]/.exec(publish)![1].split(', ')
+    for (const p of ['checks', 'mac', 'windows', 'linux', 'iphone', 'android', 'extension', 'web']) expect(waits).toContain(p)
+    for (const p of ['shell', 'watch', 'vision']) expect(waits).not.toContain(p)
+    // What goes into it is named so, and nothing else is.
+    for (const p of ['mac', 'windows', 'linux', 'iphone', 'android', 'extension']) expect(of(`${p}.yml`), p).toMatch(/release-/)
+    for (const p of ['apple', 'web']) expect(of(`${p}.yml`), p).not.toMatch(/name: release-/)
+  })
+
+  it('put the server up from main alone, once its commit has passed, one after the other', () => {
+    const text = of('web.yml')
+    expect(/^ {2}checks:\n((?: {4}.*\n)+)/m.exec(text)![1]).toMatch(/if: github\.ref == 'refs\/heads\/main'[\s\S]*uses: \.\/\.github\/workflows\/checks\.yml/)
+    const live = text.split('\n  live:\n')[1]
+    expect(live).toMatch(/needs: \[open, checks\][\s\S]*group: web-live\n\s+cancel-in-progress: false/)
+    expect(text.split('\n  live:\n')[0]).not.toContain('secrets.RAILWAY_API_TOKEN')
   })
 
   it('ask from outside whether the server is up, with no secret, and make no release by that', () => {
@@ -43,15 +83,15 @@ describe('the workflows', () => {
     expect(text).not.toMatch(/secrets\.|github\.token/)
     expect(of('dist.yml')).toContain("'.github/workflows/uptime.yml'")
   })
-  it('builds the three Apple simulators without signing and annotates compiler failures', () => {
+  it('build the iPhone, the watch and Vision Pro for their simulators, with nothing signed, and say what a compiler said', () => {
     const text = of('apple.yml')
     expect(text).toContain('runs-on: xcode-27')
     expect(text).toContain('node ../../scripts/aloud.mjs swift test')
-    for (const scheme of ['MayorlyWatch', 'MayorlyVision', 'App']) expect(text).toContain(`-scheme ${scheme} -configuration Debug`)
-    expect(text.match(/node scripts\/aloud.mjs xcodebuild/g)).toHaveLength(3)
-    expect(text.match(/CODE_SIGNING_ALLOWED=NO/g)).toHaveLength(3)
-    expect(text).toContain('name: apple-simulator')
+    expect(text).toMatch(/node scripts\/aloud\.mjs xcodebuild [\s\S]*CODE_SIGNING_ALLOWED=NO/)
     expect(text).not.toMatch(/secrets\.|altool|notarytool|allowProvisioning/)
+    for (const [f, scheme, sdk, system] of [['iphone.yml', 'App', 'iphonesimulator', 'iOS'], ['watch.yml', 'MayorlyWatch', 'watchsimulator', 'watchOS'], ['vision.yml', 'MayorlyVision', 'xrsimulator', 'visionOS']]) {
+      expect(of(f), f).toMatch(new RegExp(`uses: \\./\\.github/workflows/apple\\.yml\\n[\\s\\S]*scheme: ${scheme}\\n\\s+sdk: ${sdk}\\n\\s+system: ${system}\\n`))
+    }
+    expect(of('watch.yml')).toContain('tests: true')
   })
-
 })

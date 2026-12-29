@@ -1,0 +1,34 @@
+# Mayorly on Apple Vision Pro (docs/apple.md), built. The Swift it shares with the watch is tested by watch.yml.
+name: Apple Vision Pro
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      source:
+        required: true
+        type: string
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'mobile/vision/**'
+      - 'mobile/apple/**'
+      - 'mobile/ios/App/App.xcodeproj/**'
+      - 'build/tomato@1x.png'
+      - 'scripts/aloud.mjs'
+      - '.github/workflows/apple.yml'
+      - '.github/workflows/vision.yml'
+permissions:
+  contents: read
+jobs:
+  vision:
+    uses: ./.github/workflows/apple.yml
+    with:
+      version: ${{ inputs.version }}
+      source: ${{ inputs.source || github.sha }}
+      scheme: MayorlyVision
+      sdk: xrsimulator
+      system: visionOS
+      tests: false
