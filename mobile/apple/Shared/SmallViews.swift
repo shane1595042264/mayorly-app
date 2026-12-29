@@ -37,6 +37,20 @@ struct SmallRing: View {
         }
     }
 }
+/// How much of the block is left, as a bar in its colour.
+struct SmallBar: View {
+    let desk: SmallDesk
+    var body: some View {
+        Group {
+            if let interval = desk.interval {
+                ProgressView(timerInterval: interval, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
+            } else {
+                ProgressView(value: desk.end.map { min(1, max(0, desk.left / max(1, $0 - desk.start))) } ?? 0)
+            }
+        }
+        .progressViewStyle(.linear).tint(Color(smallHex: desk.color)).accessibilityHidden(true)
+    }
+}
 struct SmallAge: View {
     let made: Double
     var body: some View {

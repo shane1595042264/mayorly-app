@@ -27,6 +27,7 @@ on:
       - 'vite.phone.config.ts'
       - 'vite.icons.ts'
       - 'NOTES.md'
+      - 'scripts/small-open.sh'
       - '.github/workflows/apple.yml'
       - '.github/workflows/iphone.yml'
 permissions:
@@ -86,3 +87,5 @@ jobs:
       scheme: App
       sdk: iphonesimulator
       system: iOS
+      bundle: app.mayorly
+      looks: open:0

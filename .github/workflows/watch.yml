@@ -19,6 +19,7 @@ on:
       - 'mobile/ios/App/App.xcodeproj/**'
       - 'build/tomato@1x.png'
       - 'scripts/aloud.mjs'
+      - 'scripts/small-open.sh'
       - '.github/workflows/apple.yml'
       - '.github/workflows/watch.yml'
 permissions:
@@ -32,4 +33,6 @@ jobs:
       scheme: MayorlyWatch
       sdk: watchsimulator
       system: watchOS
+      bundle: app.mayorly.watchkitapp
+      looks: focus:0 rest:0 paused:0 idle:0 focus:1 focus:2 signin:0
       tests: true

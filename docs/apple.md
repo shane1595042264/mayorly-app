@@ -5,23 +5,29 @@ mints coins, nor takes ownership of the timer. A press goes through the server's
 the computer or phone that owns it. If that computer is asleep, the connector stops counting at
 its last known presence and leaves the change for it to hear when it returns.
 
-The watch needs watchOS 11. It has the desk, the first 30 tasks in flow order, Capture through
-Apple's text field (keyboard or dictation), and the chore requested by a rest. A tap on a task
-starts it; its Done swipe clears it. The four watch face families show the desk from a WidgetKit
+The watch needs watchOS 11. It has three pages under the crown. The desk fits on one screen, with
+nothing to scroll: what is on it, the clock, a bar, and Done and Pause in the bottom corners. In a
+rest it shows the chore the rest asks for, or what comes after it. The flow has the first 30 tasks
+in order: a tap starts one and goes back to the desk, a swipe finishes it. The last page adds a
+line through Apple's text field (keyboard or dictation), which is sent as that closes. The four
+watch face families show the desk from a WidgetKit
 timeline. The app reloads on returning to the foreground and every 30 seconds while visible.
 It schedules no notifications, background timer, or extended runtime session. The phone's
 notifications remain responsible for ringing on the watch.
 
 The headset needs visionOS 2. Its main window has the desk, button ornament, Today and All
-views of those 30 tasks, Capture and Account. Leave a clock opens a second small window with
+views of those 30 tasks, Capture and Account. Words are white on the glass and a task's colour is
+a mark beside it, since coloured words are hard to read there. Leave a clock opens a second small window with
 only the founder's tomato and the clock. It uses standard controls, materials, keyboard focus
 and accessibility labels. There are no custom hand gestures or immersive spaces.
 
 Both keep their last server answer in a protected file and say when it was updated. The watch
 shares that file with its widget through `group.app.mayorly.watch`. A session is in that device's
 private keychain, readable after its first unlock, with `AfterFirstUnlockThisDeviceOnly`.
-A 401 removes the session and cached view. No press is queued offline. A failed or uncertain
-press rolls back its visual preview and asks the person to refresh before trying again.
+A 401 removes the session and cached view. Buttons go grey only while a press of your own is on its
+way, never while the desk is looked at again. A failed or uncertain press rolls back its visual
+preview and says so. A line is the exception: what was said is kept until the server has it, also
+with the app closed, and is sent again under the id it had, so it is never added twice.
 
 ## Server contract
 
@@ -155,4 +161,10 @@ This is a release of its own, by hand: no workflow has a signing credential for 
 
 ## What has been tried
 
-GitHub builds both apps with Xcode for the simulator on every release, from the same Swift that `swift test --package-path mobile/apple` holds to its rules on any Mac. Nobody has worn the one or put on the other yet: signing, the watch getting its sign-in from the iPhone, the faces, dictation, and how the clock stands in a room are still to be seen on a real watch and a real Vision Pro.
+GitHub builds both apps with Xcode on every release, from the same Swift that `swift test --package-path mobile/apple` holds to its rules on any Mac, and then opens them in a simulator with made-up tasks (`scripts/small-open.sh`; `SmallSample` in `SmallStore.swift`, in debug builds alone): every page of the watch, and the desk at work, at rest, paused, clear and signed out. Each has to draw something and stay up. The pictures are kept with the run as `looks-<scheme>`. On a branch they are said as annotations too, and this puts them together again with no sign-in:
+
+```bash
+python3 scripts/small-seen.py <run id> looks
+```
+
+Nobody has worn the one or put on the other yet: signing, the watch getting its sign-in from the iPhone, the faces, dictation, and how the clock stands in a room are still to be seen on a real watch and a real Vision Pro.

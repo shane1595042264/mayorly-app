@@ -21,6 +21,13 @@ on:
       system:
         required: true
         type: string
+      # The app's own id, and which pages and moments of it are opened (scripts/small-open.sh).
+      bundle:
+        required: true
+        type: string
+      looks:
+        required: true
+        type: string
       # Also the shared Swift's own tests (mobile/apple).
       tests:
         required: false
@@ -65,6 +72,24 @@ jobs:
           -scheme "$SCHEME" -configuration Debug -sdk ${{ inputs.sdk }}
           -destination 'generic/platform=${{ inputs.system }} Simulator' -derivedDataPath .scratch/dd
           CODE_SIGNING_ALLOWED=NO MAIN_VITE_API_URL="$MAIN_VITE_API_URL" MARKETING_VERSION="$MAYORLY_VERSION" build
+      # On a branch the pictures are said as annotations too, so that they can be looked at without a sign-in.
+      - name: It opens
+        timeout-minutes: 30
+        env:
+          SYSTEM: ${{ inputs.system }}
+          SDK: ${{ inputs.sdk }}
+          BUNDLE: ${{ inputs.bundle }}
+          LOOKS: ${{ inputs.looks }}
+          TELL: ${{ github.event_name == 'push' && github.ref_name != 'main' && '1' || '' }}
+        run: |
+          read -ra looks <<< "$LOOKS"
+          bash scripts/small-open.sh "$SYSTEM" ".scratch/dd/Build/Products/Debug-$SDK/$SCHEME.app" "$BUNDLE" looks "${looks[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: looks-${{ inputs.scheme }}
+          path: looks
+          if-no-files-found: ignore
       - name: Pack
         run: ditto -c -k --keepParent ".scratch/dd/Build/Products/Debug-${{ inputs.sdk }}/$SCHEME.app" "$SCHEME.zip"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

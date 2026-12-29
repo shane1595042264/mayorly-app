@@ -33,17 +33,20 @@ struct WatchDeskFace: View {
             Group {
                 switch family {
                 case .accessoryCircular:
-                    ZStack { SmallRing(desk: desk); SmallClock(desk: desk).font(.caption2) }
+                    // A clock that runs takes all the width there is, and stands at the left of it unless told otherwise.
+                    ZStack { SmallRing(desk: desk).widgetAccentable(); SmallClock(desk: desk).font(.caption2).lineLimit(1).minimumScaleFactor(0.6).multilineTextAlignment(.center).padding(.horizontal, 7) }
                 case .accessoryCorner:
                     SmallClock(desk: desk)
                         .widgetLabel { Text(desk.title) }
                 case .accessoryInline:
-                    Text(desk.title)
+                    // One line of words is all there is: how long it still does, and what.
+                    if let interval = desk.interval { Text("\(Text(timerInterval: interval, countsDown: true)) \(desk.title)") } else { Text(desk.title) }
                 default:
-                    VStack(alignment: .leading) {
-                        Text(desk.title).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(desk.title).font(.headline).lineLimit(1).widgetAccentable()
                         SmallClock(desk: desk)
-                    }
+                        SmallBar(desk: desk)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }.privacySensitive().accessibilityLabel("\(desk.title), \(desk.kind)")
         } else { Text("Open Mayorly") }

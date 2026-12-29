@@ -13,96 +13,149 @@ struct MayorlyVisionApp: App {
         }.defaultSize(width: 240, height: 180).windowResizability(.contentSize)
     }
 }
+/// The desk on the left, the tasks on the right, and the desk's buttons under both. Words are white on the glass, as they
+/// read best there; whose a task is shows as a mark in its colour.
 struct VisionHome: View {
     @Bindable var store: SmallStore
     @State private var auth = VisionSignIn()
     @State private var today = true
     @State private var line = ""
-    @ScaledMetric(relativeTo: .largeTitle) private var clockSize: CGFloat = 64
+    @State private var leaving = false
+    @ScaledMetric(relativeTo: .largeTitle) private var clockSize: CGFloat = 84
     @Environment(\.scenePhase) private var phase
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Group {
             if let account = store.account {
-                HStack(spacing: 32) {
-                    VStack(spacing: 20) {
-                        TimelineView(.periodic(from: .now, by: 1)) { context in
-                            if let snapshot = store.snapshot, let desk = snapshot.shown(at: context.date.timeIntervalSince1970 * 1000) {
-                                Text(desk.kind.capitalized).font(.headline)
-                                SmallClock(desk: desk).font(.system(size: clockSize, weight: .semibold, design: .rounded))
-                                Text(desk.title).font(.title2).foregroundStyle(Color(smallHex: desk.color)).privacySensitive()
-                                if let device = desk.device { Text("On \(device)").foregroundStyle(.secondary) }
-                                SmallAge(made: snapshot.made)
-                            } else { Text("Refresh to see the desk.") }
-                        }
-                        Button("Leave a clock", systemImage: "timer") { openWindow(id: "clock") }
-                        Text(store.said).font(.callout)
-                        Menu {
-                            Text(account.user.name ?? account.user.email)
-                            Button("Refresh") { Task { await store.load() } }
-                            Button("Sign out") { store.signOut() }
-                        } label: { Label("Account", systemImage: "person.crop.circle") }
-                    }.frame(maxWidth: .infinity)
-                    VStack {
-                        Picker("Flow", selection: $today) {
-                            Text("Today").tag(true)
-                            Text("All").tag(false)
-                        }.pickerStyle(.segmented)
-                        List((store.snapshot?.tasks ?? []).filter { !today || $0.today }) { task in
-                            HStack {
-                                Button {
-                                    Task { await store.press(.start, task: task.id) }
-                                } label: {
-                                    VStack(alignment: .leading) {
-                                        Text(task.title).foregroundStyle(Color(smallHex: task.color))
-                                        if let due = task.due { Text(due).font(.caption) }
-                                    }
-                                }.accessibilityLabel("Start \(task.title)")
-                                Spacer()
-                                Button("Done", systemImage: "checkmark") { Task { await store.press(.done, task: task.id) } }
-                                    .labelStyle(.iconOnly).accessibilityLabel("Clear \(task.title)")
-                            }
-                        }
-                        HStack {
-                            TextField("Add a line", text: $line).onSubmit(add)
-                            Button("Add", systemImage: "plus", action: add).disabled(line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        }
-                    }.frame(maxWidth: .infinity)
-                }.padding(32)
-                .ornament(attachmentAnchor: .scene(.bottom)) {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        if let desk = store.snapshot?.shown(at: context.date.timeIntervalSince1970 * 1000) {
-                            Group {
-                                if desk.state == "idle" {
-                                    Button("Start", systemImage: "play.fill") { Task { await store.press(.start) } }
-                                } else {
-                                    SmallButtons(desk: desk) { action, of in Task { await store.press(action, of: of) } }
-                                }
-                            }.padding().glassBackgroundEffect().disabled(store.busy)
-                        }
-                    }
-                }.disabled(store.busy)
+                HStack(alignment: .top, spacing: 40) {
+                    desk(account).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    tasks.frame(maxWidth: .infinity)
+                }
+                .padding(36)
+                .ornament(attachmentAnchor: .scene(.bottom)) { buttons }
             } else {
-                VStack(spacing: 20) {
+                VStack(spacing: 24) {
+                    Image("tomato").resizable().interpolation(.none).frame(width: 96, height: 96).accessibilityHidden(true)
                     Text("Mayorly").font(.largeTitle)
+                    Text("Your tasks and the timer they run on, in the room with you.").foregroundStyle(.secondary)
                     Button("Sign in with Google") { auth.start(store: store) }
-                    Text(store.said)
+                    if !store.said.isEmpty { Text(store.said) }
                 }.padding(40)
             }
         }
         .task(id: phase) {
             guard phase == .active else { return }
+            #if DEBUG
+            if SmallSample.page == 1 { openWindow(id: "clock") }
+            #endif
             while !Task.isCancelled {
                 await store.load()
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
             }
         }
+        .confirmationDialog("Sign out here?", isPresented: $leaving) { Button("Sign out", role: .destructive) { store.signOut() } }
     }
+
+    private func desk(_ account: SmallSession) -> some View {
+        VStack(spacing: 14) {
+            Spacer(minLength: 0)
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                VStack(spacing: 14) {
+                    if let snapshot = store.snapshot, let desk = snapshot.shown(at: context.date.timeIntervalSince1970 * 1000) {
+                        if desk.state == "idle" {
+                            Image("tomato").resizable().interpolation(.none).frame(width: 96, height: 96).accessibilityHidden(true)
+                            Text("The desk is clear").font(.title)
+                        } else {
+                            let rest = desk.kind == "rest"
+                            Text(desk.state == "paused" ? "Paused" : desk.kind.capitalized).font(.title3).foregroundStyle(.secondary)
+                            SmallClock(desk: desk).font(.system(size: clockSize, weight: .semibold, design: .rounded))
+                            SmallBar(desk: desk).frame(maxWidth: 260)
+                            let about = !rest ? desk.title : snapshot.chore?.title ?? (desk.next.isEmpty ? "" : "Then \(desk.next)")
+                            if !about.isEmpty { VisionTitle(title: about, color: rest ? nil : desk.color).font(.title2).padding(.top, 6) }
+                            if let device = desk.device { Text("On \(device)").foregroundStyle(.secondary) }
+                        }
+                        if store.lost { SmallAge(made: snapshot.made) }
+                    } else { Text(store.lost ? "Your desk could not be asked." : "Asking your desk.").font(.title3) }
+                }
+            }
+            Text(store.said).font(.callout).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            HStack {
+                Button("Leave a clock", systemImage: "timer") { openWindow(id: "clock") }
+                Menu("Account", systemImage: "person.crop.circle") {
+                    Text(account.user.name ?? account.user.email)
+                    Button("Refresh", systemImage: "arrow.clockwise") { Task { await store.load() } }
+                    Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") { leaving = true }
+                }.labelStyle(.iconOnly)
+            }
+        }
+    }
+
+    private var tasks: some View {
+        let all = store.snapshot?.tasks ?? []
+        let shown = all.filter { !today || $0.today }
+        return VStack(spacing: 16) {
+            Picker("Flow", selection: $today) {
+                Text("Today").tag(true)
+                Text("All").tag(false)
+            }.pickerStyle(.segmented)
+            List(shown) { task in
+                HStack(spacing: 14) {
+                    Button { Task { await store.press(.start, task: task.id) } } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            VisionTitle(title: task.title, color: task.color)
+                            if let due = task.due { Text(due).font(.caption).foregroundStyle(.secondary).padding(.leading, 15) }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.buttonStyle(.plain).accessibilityLabel("Start \(task.title)")
+                    Button("Done", systemImage: "checkmark") { Task { await store.press(.done, task: task.id) } }
+                        .labelStyle(.iconOnly).accessibilityLabel("Clear \(task.title)")
+                }
+            }
+            .overlay { if shown.isEmpty { Text(all.isEmpty ? "Nothing in the flow" : "Nothing for today").foregroundStyle(.secondary) } }
+            .disabled(store.busy)
+            if let kept = store.unsent?.line, !store.busy {
+                Button { Task { await store.sendAgain() } } label: {
+                    Label("Not added yet: \(kept)", systemImage: "arrow.clockwise").lineLimit(1)
+                }
+            }
+            HStack {
+                TextField("Add a line", text: $line).textFieldStyle(.roundedBorder).onSubmit(add)
+                Button("Add", systemImage: "plus", action: add).labelStyle(.iconOnly).disabled(line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+    }
+
+    private var buttons: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            if let desk = store.snapshot?.shown(at: context.date.timeIntervalSince1970 * 1000) {
+                Group {
+                    if desk.state == "idle" {
+                        Button("Start the flow", systemImage: "play.fill") { Task { await store.press(.start) } }
+                    } else {
+                        SmallButtons(desk: desk) { action, of in Task { await store.press(action, of: of) } }
+                    }
+                }.padding().glassBackgroundEffect().disabled(store.busy)
+            }
+        }
+    }
+
+    /// What was typed is on its way at once, and kept by the store until the server says that it has it.
     private func add() {
-        guard !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        let sent = line
-        Task { await store.press(.add, line: sent); if store.snapshot?.said == "Added." { line = "" } }
+        let typed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else { return }
+        line = ""
+        Task { await store.press(.add, line: typed) }
+    }
+}
+struct VisionTitle: View {
+    let title: String
+    let color: String?
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+            if let color { Capsule().fill(Color(smallHex: color)).frame(width: 6, height: 18).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }.accessibilityHidden(true) }
+            Text(title).lineLimit(2).privacySensitive()
+        }
     }
 }
 struct VisionClock: View {
