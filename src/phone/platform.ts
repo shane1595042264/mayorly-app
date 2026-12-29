@@ -1,3 +1,4 @@
+import { android } from './android'
 import { Capacitor } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 
@@ -9,13 +10,14 @@ import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 const DIR = Directory.Library
 const ROOT = 'mayorly'
 
+export { android }
 export const native = Capacitor.isNativePlatform()
 export const platformName = Capacitor.getPlatform() // 'ios', 'android' or 'web'
 export const API_URL: string = __API_URL__
 /** Mayorly in a browser, served by the API itself (web.ts), rather than in the iPhone's app or its preview. */
 export const web: boolean = typeof __WEB__ !== 'undefined' && __WEB__
 /** What a sentence calls the thing in front of you. */
-export const thisDevice = web ? 'this browser' : 'this iPhone'
+export const thisDevice = web ? 'this browser' : android ? 'this phone' : 'this iPhone'
 
 /** A name may have a folder in front of it: `copies/day-2026-12-28.json`. */
 const folderOf = (name: string) => name.slice(0, name.lastIndexOf('/') + 1)
@@ -86,7 +88,7 @@ export function hash(text: string): string {
 }
 
 /** What the desk calls this device when it runs here: shown on the computers as where it is running. */
-export const deviceName = web ? browserName(navigator.userAgent) : /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'Phone'
+export const deviceName = web ? browserName(navigator.userAgent) : android ? 'Android' : /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'Phone'
 
 /** Such as `Chrome on Linux`. */
 export function browserName(ua: string): string {

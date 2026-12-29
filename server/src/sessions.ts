@@ -9,7 +9,7 @@ import { pool } from './db.js'
 
 export interface Named { name: string | null; system: string | null }
 
-const SYSTEMS: Record<string, string> = { darwin: 'mac', win32: 'windows', linux: 'linux', ios: 'ios' }
+const SYSTEMS: Record<string, string> = { darwin: 'mac', win32: 'windows', linux: 'linux', ios: 'ios', android: 'android' }
 
 /** What a device says of itself in `X-Mayorly-Device`: `darwin;Kitchen%20Mac`, the name only where it has one to give. */
 export function deviceOf(header: string | undefined): Named {

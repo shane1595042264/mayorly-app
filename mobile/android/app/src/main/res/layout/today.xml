@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/ic_launcher_background" android:orientation="vertical" android:padding="12dp">
+    <TextView android:id="@+id/heading" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:singleLine="true" android:ellipsize="end" android:textSize="14sp" android:textColor="#f0ae3c" android:text="@string/today" />
+    <TextView android:id="@+id/first" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:singleLine="true" android:ellipsize="end" android:textSize="15sp" android:textColor="#ffffff" android:text="@string/empty" />
+    <TextView android:id="@+id/second" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:singleLine="true" android:ellipsize="end" android:textSize="15sp" android:textColor="#ffffff" />
+    <TextView android:id="@+id/third" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:singleLine="true" android:ellipsize="end" android:textSize="15sp" android:textColor="#ffffff" />
+</LinearLayout>

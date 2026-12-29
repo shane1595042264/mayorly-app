@@ -1,0 +1,121 @@
+name: Android
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      source:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, or leave empty to count from the release notes
+        type: string
+      source:
+        description: Commit, or leave empty for the chosen branch
+        type: string
+  push:
+    branches-ignore: [main]
+    paths: &phone
+      - 'src/phone/**'
+      - 'src/core/**'
+      - 'src/shared/**'
+      - 'src/renderer/src/**'
+      - 'mobile/android/**'
+      - 'mobile/ios/**'
+      - 'build/tomato@1x.png'
+      - 'build-info.ts'
+      - 'capacitor.config.json'
+      - 'package*.json'
+      - 'scripts/make-icon.mjs'
+      - 'scripts/phone-chimes.mjs'
+      - 'scripts/version.mjs'
+      - 'scripts/aloud.mjs'
+      - 'scripts/android-open.sh'
+      - 'vite.phone.config.ts'
+      - 'NOTES.md'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths: *phone
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SOURCE: ${{ inputs.source || github.sha }}
+      MAYORLY_VERSION: ${{ inputs.version }}
+      MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Version
+        run: |
+          version=${MAYORLY_VERSION:-$(node scripts/version.mjs)}
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "MAYORLY_VERSION=$version" >> "$GITHUB_ENV"
+      - run: npm ci --ignore-scripts
+      - run: npm run phone:build
+      - name: Java 21
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - run: npx cap sync android
+      - name: Test and lint
+        working-directory: mobile/android
+        run: node ../../scripts/aloud.mjs ./gradlew :app:testReleaseUnitTest :app:lintRelease
+      - name: Build APK and Play bundle
+        id: build
+        working-directory: mobile/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_PASSWORD || '' }}
+        run: |
+          artifact=android-test-build
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
+            : "${ANDROID_KEYSTORE_PASSWORD:?}" "${ANDROID_KEY_ALIAS:?}" "${ANDROID_KEY_PASSWORD:?}" "${MAIN_VITE_API_URL:?}"
+            umask 077
+            export ANDROID_KEYSTORE="$RUNNER_TEMP/mayorly.jks"
+            trap 'rm -f "$ANDROID_KEYSTORE"' EXIT
+            printf %s "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE"
+            unset ANDROID_KEYSTORE_BASE64
+            artifact=release-android
+          fi
+          node ../../scripts/aloud.mjs ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
+          echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
+      - name: Package
+        run: |
+          mkdir -p dist/android
+          base="dist/android/Mayorly-$MAYORLY_VERSION"
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "$base.apk"
+          cp mobile/android/app/build/outputs/bundle/release/app-release.aab "$base.aab"
+          node - "$base.apk" <<'JS'
+          const fs = require('node:fs')
+          const { createHash } = require('node:crypto')
+          const { version, commit, android: shell } = JSON.parse(fs.readFileSync('mobile/www/phone.json'))
+          if (!shell || version !== process.env.MAYORLY_VERSION) throw new Error('Wrong phone build')
+          const sha256 = createHash('sha256').update(fs.readFileSync(process.argv[2])).digest('hex')
+          fs.writeFileSync('dist/android/mayorly-android.json', JSON.stringify({ version, commit, shell, sha256 }, null, 2))
+          JS
+      - name: Install and open the packaged APK
+        timeout-minutes: 15
+        run: node scripts/aloud.mjs bash scripts/android-open.sh "dist/android/Mayorly-$MAYORLY_VERSION.apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.build.outputs.artifact }}
+          path: dist/android/*
+          if-no-files-found: error

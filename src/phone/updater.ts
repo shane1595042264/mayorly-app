@@ -3,7 +3,7 @@ import { CapacitorHttp, WebView } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { unzipSync } from 'fflate'
 import { BUILD } from '../shared/build'
-import { native } from './platform'
+import { android, native } from './platform'
 import { insetsReady } from './safearea'
 
 // Updates to the phone's web layer, without a reinstall. Every push to main publishes the
@@ -23,7 +23,8 @@ import { insetsReady } from './safearea'
 const REPO = 'shane1595042264/mayorly-app'
 const MANIFEST = `https://github.com/${REPO}/releases/latest/download/mayorly-phone.json`
 /** Capacitor iOS serves a persisted bundle from Library/NoCloud/ionic_built_snapshots/<name>. */
-const SNAPSHOTS = 'NoCloud/ionic_built_snapshots'
+const onAndroid = typeof __ANDROID_SHELL__ !== 'undefined' && android
+const SNAPSHOTS = onAndroid ? 'snapshots' : 'NoCloud/ionic_built_snapshots'
 const KEY = 'mayorly.ota'
 const CHECK_EVERY_MS = 30 * 60_000
 /** Where the install's own bundle is, in the app. */
@@ -31,12 +32,13 @@ const BUILT_IN = 'public'
 /** Away this long, coming back is a fine moment to switch. */
 const AWAY_MS = 60_000
 
-export const SHELL: string = __PHONE_SHELL__
+export const SHELL: string = onAndroid ? __ANDROID_SHELL__ : __PHONE_SHELL__
 
 interface Manifest {
   version: string
   commit: string
   shell: string
+  android?: string
   file: string
   sha256: string
   builtAt: number
@@ -267,7 +269,8 @@ export async function checkForUpdate(): Promise<void> {
     const m = (typeof res.data === 'string' ? JSON.parse(res.data) : res.data) as Manifest
     if (!m?.commit || !m.file) throw new Error('the manifest is not one')
     if (m.commit === mine || mine.startsWith(m.commit) || o.bad.includes(m.commit) || m.builtAt <= BUILD.builtAt) return set({ phase: 'current', at: Date.now() })
-    if (m.shell !== SHELL) return set({ phase: 'install', version: m.version, at: Date.now() })
+    if (onAndroid && (!/^\d+\.\d+\.\d+$/.test(m.version) || !/^[a-f0-9]{7,40}$/.test(m.commit))) throw new Error('Invalid release')
+    if (onAndroid ? m.android && m.android !== SHELL : m.shell !== SHELL) return set({ phase: 'install', version: m.version, at: Date.now() })
     set({ phase: 'downloading', version: m.version })
     const zip = await CapacitorHttp.get({ url: `https://github.com/${REPO}/releases/download/v${m.version}/${m.file}`, responseType: 'arraybuffer' })
     if (zip.status !== 200 || typeof zip.data !== 'string') throw new Error(`download ${zip.status}`)
@@ -275,14 +278,20 @@ export async function checkForUpdate(): Promise<void> {
     if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== m.sha256) throw new Error('the download does not match its manifest')
     const files = unzipSync(bytes)
     if (!files['index.html']) throw new Error('no index.html in the bundle')
+    // Older release jobs only copy the iPhone id into the outer manifest.
+    if (onAndroid) {
+      const meta = files['phone.json'] && JSON.parse(new TextDecoder().decode(files['phone.json']))
+      if (meta?.android !== SHELL) return set({ phase: 'install', version: m.version, at: Date.now() })
+    }
     const root = `${SNAPSHOTS}/${m.commit}`
     await Filesystem.rmdir({ path: root, directory: Directory.Library, recursive: true }).catch(() => {})
     for (const [name, data] of Object.entries(files)) {
+      if (onAndroid && (name.startsWith('/') || name.includes('\\') || name.split('/').includes('..'))) throw new Error('Invalid bundle path')
       if (name.endsWith('/')) continue
       await Filesystem.writeFile({ path: `${root}/${name}`, data: bytesToB64(data), directory: Directory.Library, recursive: true })
     }
     // Read again: the page may have been kept, or left for the one before, while this came down.
-    save({ ...load(), staged: { commit: m.commit, version: m.version, path: await pathOf(m.commit), shell: m.shell, builtAt: m.builtAt } })
+    save({ ...load(), staged: { commit: m.commit, version: m.version, path: await pathOf(m.commit), shell: SHELL, builtAt: m.builtAt } })
     set({ phase: 'ready', version: m.version, at: Date.now() })
   } catch (err) {
     set({ phase: 'error', message: err instanceof Error ? err.message : String(err), at: Date.now() })
@@ -296,3 +305,5 @@ export function restartIntoUpdate() {
   const o = load()
   if (o.staged) void apply(o)
 }
+
+export const apkOf = (version: string) => `https://github.com/${REPO}/releases/download/v${version}/Mayorly-${version}.apk`

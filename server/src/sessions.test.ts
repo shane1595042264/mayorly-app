@@ -147,6 +147,7 @@ describe('who is signed in', () => {
 describe('what a device says it is', () => {
   it('is read with care', () => {
     expect(deviceOf('darwin;K%C3%BCche%3B%20%E8%8A%B1')).toEqual({ system: 'mac', name: 'Küche; 花' })
+    expect(deviceOf('android;Android')).toEqual({ system: 'android', name: 'Android' })
     expect(deviceOf('win32')).toEqual({ system: 'windows', name: null })
     expect(deviceOf(undefined)).toEqual({ system: null, name: null })
     // No letters nobody can see, nothing longer than a name, and half an emoji is no name.

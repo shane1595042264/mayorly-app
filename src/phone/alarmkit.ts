@@ -1,3 +1,4 @@
+import { android } from './android'
 import { App as CapApp } from '@capacitor/app'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { useSyncExternalStore } from 'react'
@@ -86,4 +87,5 @@ export const alarmWords = (is: AlarmLeave): string | null =>
   is === 'allowed' ? null
   : is === 'refused' ? 'Alarms are off for Mayorly in Settings, so it rings as a notification.'
   : is === 'unasked' ? 'It rings as a notification until iOS lets Mayorly set alarms.'
+  : android ? 'It rings as a notification on the Alarms channel.'
   : native ? 'This iPhone is from before iOS 26: it rings as a notification.' : 'An iPhone with iOS 26 rings it through silent mode. Here it is a notification.'

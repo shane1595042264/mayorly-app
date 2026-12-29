@@ -98,3 +98,47 @@ describe('signing in from it', () => {
     expect(code).toMatch(/^myc_/)
   })
 })
+
+describe('Android in the system browser', () => {
+  const trade = (code: string, verifier: string) => req('/phone/claim', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, verifier }),
+  })
+  async function phone() {
+    const id = await makeUser()
+    googleSignsIn(id)
+    const { challenge, verifier } = pkce()
+    const start = await req(`/phone/signin?challenge=${challenge}`)
+    const state = new URL(start.headers.get('location')!).searchParams.get('state')!
+    const res = await req(`/oauth/google/callback?code=g-code&state=${state}`)
+    const url = new URL(res.headers.get('location')!)
+    expect(url.href).toMatch(/^mayorly:\/\/signed-in\?code=[\w-]{43}$/)
+    return { code: url.searchParams.get('code')!, verifier, id }
+  }
+
+  it('requires the original verifier and consumes the code once', async () => {
+    const { code, verifier, id } = await phone()
+    expect((await trade(code, pkce().verifier)).status).toBe(400)
+    const both = await Promise.all([trade(code, verifier), trade(code, verifier)])
+    expect(both.map((r) => r.status).sort()).toEqual([200, 400])
+    const session = await both.find((r) => r.ok)!.json() as { token: string; user: { id: string } }
+    expect(session.user.id).toBe(id)
+    expect((await req('/auth/me', { headers: { authorization: `Bearer ${session.token}` } })).status).toBe(200)
+  })
+
+  it('expires at one minute', async () => {
+    const { code, verifier } = await phone()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000)
+    try {
+      expect((await trade(code, verifier)).status).toBe(400)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('refuses a missing challenge and never returns an app code for a browser state', async () => {
+    expect((await req('/phone/signin')).status).toBe(400)
+    const { to } = await throughGoogle(await makeUser())
+    expect(to).toMatch(/^\/app\/#code=/)
+    expect((await trade(codeIn(to), pkce().verifier)).status).toBe(400)
+  })
+})

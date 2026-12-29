@@ -1,3 +1,4 @@
+import { android } from './android'
 import { useSyncExternalStore } from 'react'
 import type { Action, MayorlyState, ParseResult } from '@core/index'
 import { INSTRUCT_SYSTEM, instructContext, looksLikeInstruction, parseInstruction, permit, resolveInstruction, stripInstruction, type InstructionPlan, type InstructionStep } from '../shared/instruct'
@@ -36,7 +37,7 @@ export const isOrder = (text: string): boolean => looksLikeInstruction(text) && 
 export const isOrderUnread = (text: string): boolean => looksLikeInstruction(text) && !!stripInstruction(text) && !clerkEnabled()
 
 /** What Capture says of one nobody can read here. No key of anybody's ever goes into a browser. */
-export const UNREAD = web ? 'To have this done, say it on a computer. In a browser it goes in as a task.' : 'To have this done, the clerk needs an AI on this iPhone. Without one it goes in as a task.'
+export const UNREAD = web ? 'To have this done, say it on a computer. In a browser it goes in as a task.' : `To have this done, the clerk needs an AI on ${android ? 'this phone' : 'this iPhone'}. Without one it goes in as a task.`
 
 const none = (say: string): InstructionPlan => ({ kind: 'none', say, steps: [], calendarAsk: null, refused: [] })
 type Ask = (system: string, prompt: string) => Promise<{ text: string; model: string } | null>

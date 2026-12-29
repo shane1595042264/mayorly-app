@@ -1,3 +1,5 @@
+import { android } from '../android'
+import { Phone } from '../phone'
 import { AnimatePresence, motion } from 'motion/react'
 import { BellSlash, X } from '@phosphor-icons/react'
 import { useAllowed, useSilent } from '../allowed'
@@ -9,7 +11,11 @@ import { spring } from './motion'
 // once, and in Settings for as long as it is so, each with the way to iOS's own settings.
 
 /** Mayorly's page there, where Notifications are a tap away. */
-const toSettings = () => { tap(); openContactsSettings() }
+const toSettings = () => {
+  tap()
+  if (android) void Phone.settings().catch(() => {})
+  else openContactsSettings()
+}
 
 export function SilentNote({ sitting }: { sitting: string | null }) {
   const { show, away } = useSilent(sitting)

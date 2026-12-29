@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Warning } from '@phosphor-icons/react'
 import { useAccount } from '../account'
 import type { Unsaved as Why } from '../engine'
-import { web } from '../platform'
+import { thisDevice } from '../platform'
 import { currentEngine } from '../store'
 import { showToast } from '../toast'
 import '../unsaved.css'
@@ -17,7 +17,7 @@ export function Unsaved() {
     if (!now) showToast('Saved again')
   }), [engine])
   if (!why) return null
-  const here = web ? 'this browser' : 'this iPhone'
+  const here = thisDevice
   return (
     <div className="unsaved" role="alert">
       <Warning size={20} weight="fill" aria-hidden />

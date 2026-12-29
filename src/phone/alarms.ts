@@ -20,6 +20,7 @@ export interface Alarm {
   threadIdentifier?: string
   /** Whether it shows with Mayorly in front. */
   foreground?: boolean
+  channelId?: string
   /** The buttons it has, and what it is about (rings.ts). */
   actionTypeId?: string
   extra?: { kind: Ring['kind'] | 'place' | `${typeof END}${string}`; of: string | null; when: number }
@@ -58,10 +59,11 @@ function roomFor(rings: Ring[]): Ring[] {
  * The reminders to come (core/reminders.ts), on every device alike: what a computer asleep would say late rings here on
  * time. `loud`: iOS rings the tasks' alarms itself on this phone (`loudOf`), so none of them is here, or it would ring twice.
  */
-export const ringAlarms = (s: MayorlyState, now: number, loud = false): Alarm[] =>
+export const ringAlarms = (s: MayorlyState, now: number, loud = false, channels = false): Alarm[] =>
   roomFor(ringsOf(s, now, now + RINGS_AHEAD_MS).filter((r) => !loud || !r.alarm)).map((r, i) => ({
     id: RING_IDS[i], title: r.title, body: r.says, schedule: { at: new Date(r.at), allowWhileIdle: true },
     // No chime of its own in the app yet: iOS plays its own.
+    ...(channels ? { channelId: r.alarm ? 'alarms' : 'reminders' } : {}),
     sound: 'ring.wav', interruptionLevel: 'timeSensitive', threadIdentifier: 'reminders',
     ...(r.of && (r.kind === 'remind' || r.kind === 'due' || r.kind === 'plan') ? { actionTypeId: 'task' } : {}),
     extra: { kind: r.kind, of: r.of, when: r.when },
