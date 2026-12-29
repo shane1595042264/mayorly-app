@@ -1,4 +1,4 @@
-import { Menu, Tray, nativeImage, shell, app, type BrowserWindow, type MenuItemConstructorOptions, type NativeImage } from 'electron'
+import { Menu, Tray, nativeImage, shell, type BrowserWindow, type MenuItemConstructorOptions, type NativeImage } from 'electron'
 import { blockView, clearing, clock, clockHere, quickSwitch, type MayorlyState } from '@core/index'
 import { trayDesk } from '../shared/traydesk'
 import tray1x from '../../build/tomato@1x.png?asset'
@@ -11,6 +11,7 @@ import type { VoiceService } from './voice/service'
 export interface TrayActions {
   command: (cmd: 'plus' | 'capture' | 'find' | 'palette' | 'deck' | 'feedback' | 'run:help' | 'run:welcome') => void
   togglePause: () => void
+  quit: () => void
   dataDir: string
   updates: Updates
   voice: Pick<VoiceService, 'toggle' | 'status'>
@@ -100,7 +101,7 @@ export function createTray(engine: Engine, overlay: Overlay, act: TrayActions): 
       { label: 'Open data folder', click: () => void shell.openPath(act.dataDir) },
       { type: 'separator' },
       ...(act.updates.ready() ? [{ label: `Restart to update to ${act.updates.ready()}`, click: () => act.updates.install() }] : []),
-      { label: 'Quit Mayorly', click: () => app.quit() },
+      { label: 'Quit Mayorly', click: act.quit },
     ]
   }
 

@@ -478,6 +478,8 @@ export interface Bridge {
   getBuild(): Promise<BuildInfo>
   /** True the first time this build runs on this machine, until seenBuild. */
   whatsNew(): Promise<boolean>
+  /** True once the notes may come up by themselves, which on a computer is as somebody's hands rest; false where they were seen by then. */
+  newsTime(): Promise<boolean>
   /** The notes were shown; do not show them again for this build. */
   seenBuild(): void
   /** Writes the whole state as JSON where the user says; the path, or null when cancelled. */
@@ -793,6 +795,7 @@ export const IPC = {
   helperAgain: 'mayorly:helper-again',
   getBuild: 'mayorly:get-build',
   whatsNew: 'mayorly:whats-new',
+  newsTime: 'mayorly:news-time',
   seenBuild: 'mayorly:seen-build',
   exportState: 'mayorly:export-state',
   print: 'mayorly:print',

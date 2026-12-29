@@ -563,6 +563,7 @@ export function createWebBridge(): Bridge {
     getBuild: async () => BUILD,
     // ?demo&notes or ?fresh&notes shows the card; a real preview shows it once per build like the app.
     whatsNew: async () => (scratch ? params.has('notes') : readSeen() !== BUILD.commit),
+    newsTime: async () => true,
     seenBuild: () => {
       if (scratch) return
       try {

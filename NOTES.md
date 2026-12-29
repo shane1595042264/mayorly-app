@@ -13,6 +13,8 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - Nobody needs an AI key, so the box for one is folded away in Settings, Clerk. A Claude or ChatGPT plan you pay for answers by itself, and a key of your own still works under Use a key of my own.
 - In a browser Mayorly opens with a third less to load. In a wide window it shows two pages, the timer on the left and your ledgers, calendar or couch on the right.
 - Ask AI (Option+O, Alt+O on a PC) fills its window to the edge: a dark strip was left at its right.
+- After an update this card waits until you stop typing. Before, it could take the rest of your sentence, and Cmd+Q on it quit Mayorly: now that only closes the card.
+- On a PC Alt+F4 closes what is open and leaves the tomato where it is. It took both away.
 - On an iPhone Duo nothing lies under the clock and the camera at its side any more. Unfolded it shows two pages: the timer on the left, your ledgers, calendar or couch on the right. <!-- phone -->
 
 ## 0.3 The AI sets your tasks up

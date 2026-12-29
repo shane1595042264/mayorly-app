@@ -90,6 +90,7 @@ const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
   helpers: { get: () => ipcRenderer.invoke(IPC.helpersGet), onView: (fn) => sub(IPC.helpersView, fn), again: (id) => ipcRenderer.send(IPC.helperAgain, id) },
   getBuild: () => ipcRenderer.invoke(IPC.getBuild),
   whatsNew: () => ipcRenderer.invoke(IPC.whatsNew),
+  newsTime: () => ipcRenderer.invoke(IPC.newsTime),
   seenBuild: () => ipcRenderer.send(IPC.seenBuild),
   exportState: () => ipcRenderer.invoke(IPC.exportState),
   print: (html) => ipcRenderer.invoke(IPC.print, html),

@@ -44,6 +44,8 @@ import { birthdayReader, contactsBin } from './birthdays'
 import { datesBin, macDates } from './dates'
 import { soonFor } from '../shared/datesread'
 import { leagueRule, ownLeagueMatchNow } from './leaguewatch'
+import { newsCard, REST_MS } from './newscard'
+import { pace } from './pace'
 import { streamRule } from './streamwatch'
 import { restLine } from './restline'
 import { untilText, webAllOff, webAsked, WEB_FOREVER, webNext, webOver, webToggled, webView } from '../shared/weboff'
@@ -301,13 +303,35 @@ function boot() {
       }
     }
   }
+  // After an update the card with what changed comes up by itself, over everything and with the keyboard (newscard.ts).
+  const news = newsCard({
+    due: () => app.isPackaged && seenBuild() !== BUILD.commit,
+    free: () => {
+      const { status, block } = engine.state.desk
+      return overlay.mode === 'field' && !dialogOpen && !quitting && !engine.away && !eyes.up() && !engine.state.settings.gaming && ownLeagueMatchNow() !== true && !(status === 'running' && block?.kind === 'focus')
+    },
+    // Wayland tells nobody how long nothing was touched, and says 0.
+    idle: () => (linux && wayland(process.env) ? REST_MS : powerMonitor.getSystemIdleTime() * 1000),
+    pace,
+  })
+  /** The log says who did it, for whoever finds Mayorly gone and asks why. */
+  const quit = (by: string) => {
+    log.info('[quit]', by)
+    app.quit()
+  }
+  const quitKey = () => {
+    if (!news.itself()) return quit('Cmd+Q')
+    log.info('[notes]', 'Cmd+Q closes what changed, and not Mayorly')
+    send(IPC.command, 'close')
+    say({ phase: 'done', text: 'Mayorly is still on. Its icon in the menu bar quits it', stay: 9000 })
+  }
   // An accessory app has no menu bar, but its menu still gives the panel its key equivalents:
   // Cmd+C, V, X, A, Z in text fields, Cmd+Q to quit, Cmd+W to close what is open.
   // Not the appMenu role: it would give a menu bar app Cmd+H and Hide Others with no way back.
   Menu.setApplicationMenu(
     process.platform === 'darwin'
       ? Menu.buildFromTemplate([
-          { label: 'Mayorly', submenu: [{ label: 'Quit Mayorly', accelerator: 'Command+Q', click: () => app.quit() }] },
+          { label: 'Mayorly', submenu: [{ label: 'Quit Mayorly', accelerator: 'Command+Q', click: quitKey }] },
           { role: 'editMenu' },
           { label: 'Window', submenu: [{ label: 'Close', accelerator: 'Command+W', click: () => (answers.focused() ? answers.close() : send(IPC.command, 'close')) }] },
         ])
@@ -1014,7 +1038,10 @@ function boot() {
     shots.deck(mode === 'deck')
     if (mode === 'plus') armsOn()
     else armsOff()
-    if (mode === 'field') onFieldMode?.()
+    if (mode === 'field') {
+      news.closed()
+      onFieldMode?.()
+    }
   })
   ipcMain.on(IPC.setHit, (_e, hit: boolean) => overlay.setHit(hit))
 
@@ -1277,7 +1304,11 @@ function boot() {
   planOut.start()
   ipcMain.handle(IPC.getBuild, () => BUILD)
   ipcMain.handle(IPC.whatsNew, () => app.isPackaged && seenBuild() !== BUILD.commit)
-  ipcMain.on(IPC.seenBuild, markSeen)
+  ipcMain.handle(IPC.newsTime, () => news.time())
+  ipcMain.on(IPC.seenBuild, () => {
+    log.info('[notes]', 'what changed is shown')
+    markSeen()
+  })
   const exportState = async () => {
     dialogOpen = true
     try {
@@ -1791,7 +1822,7 @@ function boot() {
     'export-markdown': () => void exportAs('markdown').then(saidExport),
     'export-time': () => void exportAs('time').then(saidExport),
     folder: () => void shell.openPath(dataDir),
-    quit: () => app.quit(),
+    quit: () => quit('Do anything'),
     eyes: () => eyes.now(),
     sort: () => void sweepTray(),
     redo: () => takeBack(true),
@@ -2394,7 +2425,7 @@ function boot() {
   onFieldMode = () => void offerUpdate()
   updates.onReady(() => void offerUpdate())
   engine.on(() => void offerUpdate())
-  const tray = createTray(engine, overlay, { command, togglePause, dataDir, updates: { ...updates, install: updateNow }, voice })
+  const tray = createTray(engine, overlay, { quit: () => quit('its menu'), command, togglePause, dataDir, updates: { ...updates, install: updateNow }, voice })
   trayAgain = tray.again
   // A right click on the tomato: the tray's menu, Quit included, where the pointer is.
   ipcMain.on(IPC.petMenu, () => tray.popup(overlay.win))
@@ -2544,6 +2575,7 @@ function boot() {
   const stopWork = () => {
     if (quitting) return
     quitting = true
+    log.info('[quit]', 'closing')
     started?.left()
     // First, so League's own note of a running task, which a restart mid-match reads, stays as it was.
     league.stop()

@@ -48,7 +48,7 @@ vi.mock('electron', async () => {
   }
   const screen = Object.assign(new EventEmitter(), { getAllDisplays: () => [h.display], getPrimaryDisplay: () => h.display, getDisplayNearestPoint: () => h.display, getCursorScreenPoint: () => ({ ...h.cursor }) })
   screen.setMaxListeners(0)
-  return { app: {}, BrowserWindow, screen, powerSaveBlocker: { start: () => 1, stop: () => {} } }
+  return { app: new EventEmitter().setMaxListeners(0), BrowserWindow, screen, powerSaveBlocker: { start: () => 1, stop: () => {} } }
 })
 
 const real = process.platform
@@ -369,6 +369,27 @@ describe('the ways the tomato looks and runs', () => {
     drag(-2, 0)
     expect(told(win).filter((w: any) => w.run !== undefined)).toHaveLength(n)
   })
+})
+
+it('gives Alt+F4 the panel that is open and never the HUD, until Mayorly itself goes', async () => {
+  for (const platform of ['win32', 'linux'] as const) {
+    const { o, win } = await overlay(platform)
+    const { app } = await import('electron')
+    const closes = () => {
+      let kept = false
+      win.emit('close', { preventDefault: () => (kept = true) })
+      return [kept, win.webContents.sent.filter((x: any) => x[0] === 'mayorly:command').map((x: any) => x[1])]
+    }
+    expect(closes(), platform).toEqual([true, []])
+    o.setMode('deck')
+    expect(closes(), platform).toEqual([true, ['close']])
+    app.emit('before-quit')
+    expect(closes()[0], platform).toBe(false)
+  }
+  // A Mac's updater closes the windows first and quits then: kept open, no update would go in.
+  const { o, win } = await overlay('darwin')
+  o.setMode('deck')
+  expect(win.listenerCount('close')).toBe(0)
 })
 
 it('uses a small clickable Linux pet, separate panels and click-through effects', async () => {

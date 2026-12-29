@@ -6,13 +6,15 @@
 # app in a profile of its own (MAYORLY_DATA_DIR), puts its tomato in the middle of the main screen,
 # presses on it, carries it and lets go with SendInput, as a hand would, and reads where the app
 # saved it. It drags again after the pointer has left, again after the app stalled for a second and
-# a half (which can cost Electron its mouse hook), and right-clicks the tomato for its menu.
+# a half (which can cost Electron its mouse hook). It opens the deck with a press that does not move,
+# closes it with Alt+F4, and drags once more, since the tomato has to be there still. Last it
+# right-clicks the tomato for its menu, which may stay open and would take the next press.
 #
 # CI runs it on a Windows runner (.github/workflows/ci.yml, job drag), so nobody's own computer is
 # used for it. It takes the mouse for about half a minute.
 #   npm run build
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-drag.ps1 [-Out result.json]
-# Exit code 0 when every drag landed and the menu opened.
+# Exit code 0 when every drag landed, the menu opened, and Alt+F4 closed the deck alone.
 param(
   [string]$App = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path,
   [string]$Out = ''
@@ -49,9 +51,11 @@ public static class Hand {
   public static void Up(int x, int y) { Send(0x0004, x, y); }
   public static void RightClick(int x, int y) { Send(0x0008, x, y); System.Threading.Thread.Sleep(60); Send(0x0010, x, y); }
   public static void Escape() { keybd_event(0x1B, 0, 0, UIntPtr.Zero); keybd_event(0x1B, 0, 2, UIntPtr.Zero); }
+  public static void AltF4() { foreach (uint up in new uint[] { 0, 2 }) foreach (byte key in up == 0 ? new byte[] { 0x12, 0x73 } : new byte[] { 0x73, 0x12 }) keybd_event(key, 0, up, UIntPtr.Zero); }
 
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
@@ -68,6 +72,8 @@ public static class Hand {
     GetClassName(r, c, 256); GetWindowText(r, t, 256);
     return String.Format("pid {0} {1} '{2}' ex 0x{3:X}", pid, c, t, GetWindowLong(r, -20));
   }
+  /** The process whose window has the keyboard. */
+  public static uint Front() { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; }
   /** The visible top-level windows of this process. Electron draws a menu as a window of its own. */
   public static int Windows(uint pid) {
     int n = 0;
@@ -96,7 +102,7 @@ $spot = @{ x = [Math]::Round($screenW / $scale / 2); y = [Math]::Round($screenH 
 '{"lastBeat":null,"state":{"schema":1}}' | Set-Content -Encoding ascii (Join-Path $data 'mayorly.json')
 $stamp = { (Get-Date).ToUniversalTime().ToString('HH:mm:ss.fff') }
 
-$result = [ordered]@{ ok = $false; scale = $scale; screen = "$screenW x $screenH"; started = (& $stamp); drags = @(); menu = $null; error = $null; ended = $null; log = @() }
+$result = [ordered]@{ ok = $false; scale = $scale; screen = "$screenW x $screenH"; started = (& $stamp); drags = @(); menu = $null; deck = $null; error = $null; ended = $null; log = @() }
 $proc = $null
 $saved = New-Object Hand+POINT
 [void][Hand]::GetCursorPos([ref]$saved)
@@ -142,6 +148,9 @@ function Drag-Tomato([double]$dx, [double]$dy, [string]$name) {
   $landed = [Math]::Abs($to.x - $want.x) -le 12 -and [Math]::Abs($to.y - $want.y) -le 12
   return [ordered]@{ name = $name; at = $at; from = $from; want = $want; got = $to; landed = $landed; under = $under }
 }
+
+# What the overlay shows, by its own account: 'field' is the tomato alone.
+function Mode { return [string](Get-Content $log | Where-Object { $_ -match '\[overlay\] mode ' } | Select-Object -Last 1) -replace '.*\[overlay\] mode (\w+).*', '$1' }
 
 function Wander {
   [Hand]::Move([int](($spot.x - 300) * $scale), [int](($spot.y + 200) * $scale))
@@ -189,6 +198,27 @@ try {
   Wander
   $result.drags += Drag-Tomato 240 160 'again after the stall'
 
+  # A press that does not move opens the deck. Alt+F4 there is for the deck: pressed only where the deck has the
+  # keyboard, or it would close whatever else is in front.
+  Wander
+  $t = Tomato
+  Approach $t
+  [Hand]::Down($t.x, $t.y)
+  Start-Sleep -Milliseconds 80
+  [Hand]::Up($t.x, $t.y)
+  Start-Sleep -Milliseconds 2500
+  $deck = [ordered]@{ opened = (Mode) -eq 'deck'; keyboard = [Hand]::Front() -eq [uint32]$proc.Id; closed = $false }
+  if ($deck.opened -and $deck.keyboard) {
+    [Hand]::AltF4()
+    Start-Sleep -Milliseconds 1500
+    $deck.closed = (Mode) -eq 'field'
+  }
+  $result.deck = $deck
+  if ($deck.closed) {
+    Wander
+    $result.drags += Drag-Tomato -180 -120 'after Alt+F4 in the deck'
+  }
+
   # A right click on the tomato opens its menu (the tray's, Quit included); Escape closes it.
   Wander
   $t = Tomato
@@ -203,7 +233,7 @@ try {
   $opened = $during -gt $before
   $result.menu = [ordered]@{ opened = $opened; closed = $after -eq $before; windows = "$before, $during, $after" }
 
-  $result.ok = (@($result.drags | Where-Object { -not $_.landed }).Count -eq 0) -and $opened
+  $result.ok = (@($result.drags | Where-Object { -not $_.landed }).Count -eq 0) -and $opened -and $deck.closed
 } catch {
   $result.error = $_.Exception.Message
 } finally {
@@ -226,6 +256,7 @@ if ($Out) { $json | Set-Content -Encoding utf8 $Out } else { $json }
 if ($Out) {
   foreach ($d in $result.drags) { "$($d.name): from $([int]$d.from.x), $([int]$d.from.y) to $([int]$d.want.x), $([int]$d.want.y), and it is at $([int]$d.got.x), $([int]$d.got.y). Landed: $($d.landed). Under the pointer: $($d.under)" }
   if ($result.menu) { "Its menu opened: $($result.menu.opened), closed: $($result.menu.closed), windows before, during and after: $($result.menu.windows)" }
+  if ($result.deck) { "The deck opened: $($result.deck.opened), had the keyboard: $($result.deck.keyboard), closed by Alt+F4: $($result.deck.closed)" }
   if (-not $result.ok) {
     $result.log | Select-Object -Last 25
     "What went wrong: $($result.error)"

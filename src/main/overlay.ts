@@ -164,6 +164,17 @@ export class Overlay {
       // A rest was already asking for a chore when we launched.
       this.syncChore()
     })
+    // Alt+F4, or a window manager's own way, is for the panel that is open. The HUD itself goes with Mayorly alone, which
+    // would run on with nothing to be seen of it. A Mac has no such key, and closes its windows by itself for an update.
+    if (!mac) {
+      let goes = false
+      app.on('before-quit', () => (goes = true))
+      this.win.on('close', (e) => {
+        if (goes) return
+        e.preventDefault()
+        if (this.mode !== 'field') this.win.webContents.send(IPC.command, 'close')
+      })
+    }
     this.win.webContents.on('did-finish-load', () => this.sendLayout())
     // What the page hears: the pet's deaf check compares it with where the cursor is.
     this.win.webContents.on('input-event', (_e, ev) => {
