@@ -9,7 +9,7 @@ One list, one timer and one account, on whatever somebody has at hand. This page
 | **Mac**, **Windows** | the whole of Mayorly, with the tomato over every app | GitHub releases, and it updates itself |
 | **Linux** | the same app; [linux.md](linux.md) has what a Linux desktop cannot do | GitHub releases (deb and AppImage), and it updates itself |
 | **iPhone** | an app of its own around the same rules, with widgets, the lock screen, Siri and alarms; [phone.md](phone.md) | `npm run ship:ios`; its page updates over the air |
-| **iPhone Duo** | the iPhone app, which goes by the width it is given | the same |
+| **iPhone Duo** | the iPhone app: closed it keeps clear of the strip with the clock, open it shows two pages, the desk on the left and the rest on the right; [phone.md](phone.md#on-an-iphone-duo) | the same |
 | **Android** | the iPhone app's page in an Android app, with widgets and alarms; [android.md](android.md) | built and opened on every release, and signed once there is a key; in no store |
 | **Browser** | the same page with nothing to install; below | live on the server, and it opens with no network |
 | **Apple Watch** | the desk, the first tasks of the flow, a chore, a line to add, four faces; [apple.md](apple.md) | built on every release; in no store |
@@ -37,6 +37,8 @@ It is the one for on the go: a computer that is not yours, a Chromebook, a phone
 **In it**: tasks, ledgers and sections, the flow and its views, the calendar and its plan, the timer with its rests, chores, the couch and the market, the record, reminders, sharing, pictures and files, moving in and out, undo, all of the account's settings, and Premium with a way to pay for it. It takes keys, installs like an app where the browser offers that, opens with no network, and rings with no page open.
 
 **Not in it, on purpose**: shortcuts over other apps, the tomato on the screen, the switch at an AI prompt, a stream or a game, voice, black screens over everything, what is left of the AI plans, one's own AI plans and keys. A browser may do none of that, or it should not hold it: no AI key is ever in a browser.
+
+**On a computer** it shows two pages, as an open iPhone Duo does: the desk with its timer on the left, the ledgers, the calendar or the couch on the right.
 
 **Light**: a first visit is about 610 KB in all, and nothing after that but what is new. What is not needed to open comes when it is asked for: the layer that understands sentences (`src/phone/told.ts`), Siri (`src/phone/siri.ts`), Anthropic's library, the words the search in Settings goes by. Of the icons only the weights Mayorly draws are in a build (`vite.icons.ts`). `src/phone/weight.test.ts` names whoever brings a heavy part back into the first script, and the pipeline stops at 720 KB (`scripts/web-look.mjs`).
 

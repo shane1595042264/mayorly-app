@@ -1,17 +1,18 @@
 /*
-  Mayorly in a browser window wider than a phone: the same page in a column of its own, its sheets and its toast over
-  that column. `--side` is what is left on each side of it.
+  A window wider than a phone, a browser's or another device's: the same page in a column of its own, its sheets and its
+  toast over that column. `--side` is what is left on each side of it, beside what the device takes for itself. With room for
+  two pages spread.css takes over.
 */
-:root { --column: 100vw; --side: 0px; }
+:root { --room: calc(100vw - var(--safe-l) - var(--safe-r)); --column: var(--room); --side: 0px; }
 @media (min-width: 700px) {
-  :root { --column: min(720px, 100vw); --side: calc((100vw - var(--column)) / 2); }
-  .app { width: var(--column); margin: 0 auto; }
-  .sheet { left: calc(var(--side) + 20px); right: calc(var(--side) + 20px); }
-  .toast { left: calc(var(--side) + 40px); right: calc(var(--side) + 40px); }
-  .tabbar { padding-bottom: 10px; }
+  :root { --column: min(720px, var(--room)); --side: calc((var(--room) - var(--column)) / 2); }
+  .app { margin: 0 calc(var(--side) + var(--safe-r)) 0 calc(var(--side) + var(--safe-l)); }
+  .sheet { left: calc(var(--side) + var(--safe-l) + 20px); right: calc(var(--side) + var(--safe-r) + 20px); padding: 0; }
+  .toast { left: calc(var(--side) + var(--safe-l) + 40px); right: calc(var(--side) + var(--safe-r) + 40px); }
+  .tabbar { padding-bottom: max(10px, var(--safe-b) + 2px); }
   /* The welcome is a column too, and its button stands right under what it says: there is no thumb to reach for. The title
      keeps its place from one screen to the next. */
-  .welc-top, .welc-page { width: min(520px, 100vw); margin-inline: auto; }
+  .welc-top, .welc-page { width: min(520px, var(--room)); margin-inline: auto; }
   .welc-page { grid-template-rows: minmax(0, max-content) auto; align-content: start; padding-top: clamp(0px, 14vh - 40px, 110px); }
   .welc-body { scrollbar-width: thin; }
 }

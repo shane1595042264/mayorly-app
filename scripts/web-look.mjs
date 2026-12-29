@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * Opens Mayorly's pages in a browser that is running with --remote-debugging-port and has a window, waits for what has to be
- * on them, takes a picture of each, and fails for anything a page itself says is wrong. No package: Node's own fetch and
- * WebSocket speak Chrome's protocol. scripts/web-open.sh runs it on GitHub, beside the server's own image.
+ * on them, takes a picture of each, and fails for anything a page itself says is wrong, and for anything to press that lies
+ * where an iPhone Duo has its clock, its camera or its fold. No package: Node's own fetch and WebSocket speak Chrome's
+ * protocol. scripts/web-open.sh runs it on GitHub, beside the server's own image.
  *
  *   node scripts/web-look.mjs <port> <address> <folder for the pictures>
  *   node scripts/web-look.mjs <port> <address> <folder> --offline     the server is gone, and it opens all the same
@@ -23,6 +24,10 @@ const WAIT_MS = 45_000
 
 const PHONE = [390, 844]
 const COMPUTER = [1440, 900]
+/** An iPhone Duo's three shapes, and what each takes at its edges, as one in the simulator told a page. */
+const CLOSED = [466, 678, { right: 84, bottom: 34 }]
+const OPEN = [951, 669, { right: 84, bottom: 34 }]
+const UPRIGHT = [669, 951, { top: 82, bottom: 34 }]
 /** Name, size, address, and words that have to be on it. `first` last: from then on this browser knows Mayorly. */
 const LOOKS = offline
   ? [['offline', PHONE, '/app/', /Ledgers|Capture a task/]]
@@ -30,6 +35,10 @@ const LOOKS = offline
       ['home', COMPUTER, '/', /The only to-do app you will ever need/],
       ['computer', COMPUTER, '/app/?demo&tab=calendar', /Calendar/],
       ['phone', PHONE, '/app/?demo', /Capture a task|Ledgers/],
+      ['duo-closed', CLOSED, '/app/?demo', /Pause[\s\S]*Couch/],
+      // The desk on the left page, the ledgers on the right one.
+      ['duo-open', OPEN, '/app/?demo', /Pause[\s\S]*Recently added/],
+      ['duo-upright', UPRIGHT, '/app/?demo', /Pause[\s\S]*Couch/],
       ['first', PHONE, '/app/', /Bring your tasks with you|Start fresh/],
     ]
 
@@ -70,10 +79,21 @@ on('Log.entryAdded', ({ entry }) => { if (entry.level === 'error' && (!offline |
 on('Network.loadingFinished', (p) => { bytes += p.encodedDataLength })
 for (const area of ['Page', 'Runtime', 'Log', 'Network']) await ask(`${area}.enable`)
 
-for (const [name, [width, height], path, words] of LOOKS) {
+/** What one can press that reaches into the room the device takes at a side, or lies across the fold of one that is open. */
+const inTheWay = ({ left = 0, right = 0 } = {}) => `(() => {
+  const two = matchMedia('(min-width: 900px) and (min-height: 480px)').matches
+  return [...document.querySelectorAll('button, a, input, textarea, [role=tab]')].filter((e) => {
+    const r = e.getBoundingClientRect()
+    if (r.width < 2 || r.height < 2) return false
+    return r.left < ${left} - 1 || r.right > innerWidth - ${right} + 1 || (two && r.left < innerWidth / 2 - 1 && r.right > innerWidth / 2 + 1)
+  }).map((e) => (e.getAttribute('aria-label') ?? e.innerText ?? e.tagName).slice(0, 50))
+})()`
+
+for (const [name, [width, height, insets], path, words] of LOOKS) {
   wrong = []
   bytes = 0
   await ask('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+  await ask('Emulation.setSafeAreaInsetsOverride', { insets: insets ?? {} })
   await ask('Page.navigate', { url: at + path })
   const until = Date.now() + WAIT_MS
   let text = ''
@@ -88,6 +108,10 @@ for (const [name, [width, height], path, words] of LOOKS) {
   if (!words.test(text)) throw new Error(`${name}: ${words} is not on it after ${WAIT_MS / 1000} s, but: ${text.slice(0, 600) || 'nothing at all'}\n${wrong.join('\n')}`)
   if (wrong.length) throw new Error(`${name}: the page says that something is wrong:\n${wrong.join('\n')}`)
   if (await value('document.documentElement.scrollWidth > innerWidth + 1')) throw new Error(`${name}: it is wider than its window`)
+  if (path.startsWith('/app/')) {
+    const there = await value(inTheWay(insets))
+    if (there.length) throw new Error(`${name}: under the clock and the camera, or on the fold: ${there.join(' | ')}`)
+  }
   if (path === '/app/?demo&tab=calendar') {
     // The first of them with nothing kept from before.
     if (kb > MOST_KB) throw new Error(`the first visit takes ${kb} KB, and ${MOST_KB} is the most: something heavy came into the first script (src/phone/weight.test.ts, vite.icons.ts)`)

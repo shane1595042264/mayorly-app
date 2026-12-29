@@ -246,10 +246,12 @@ export function Calendar({ home = 0 }: { home?: number }) {
   const stepWeek = (n: number) => { tap(); go(addDays(day, 7 * n, tz)) }
 
   const openNew = (minute?: number) => edit({ event: null, ...newEventTimes(day, Date.now(), tz, s, minute) })
-  const turn: Turn = { d: dir, w: typeof window !== 'undefined' ? window.innerWidth : 430 }
+  // As far as the page is wide, which is half the screen where two show.
+  const page = useRef<HTMLDivElement>(null)
+  const turn: Turn = { d: dir, w: page.current?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 430) }
 
   return (
-    <div className="cal">
+    <div className="cal" ref={page}>
       <div className="cal-top">
         <header className="top">
           <h1 className="title">{monthTitle(day, today, tz)}</h1>

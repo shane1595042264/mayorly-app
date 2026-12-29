@@ -273,16 +273,22 @@ const ICON_GAP = 12
  */
 function LedgerIcons({ ledgers, count, today, tray, open }: { ledgers: Ledger[]; count: (id: string) => number; today: (id: string) => number; tray: number; open: (id: string | null) => void }) {
   const [k, setK] = useState(() => bookScale(window.innerWidth))
-  useEffect(() => {
-    const fit = () => setK(bookScale(window.innerWidth))
-    window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
+  // By the page it is on, which is not as wide as the screen where two show or the clock stands at a side.
+  const grid = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const page = grid.current?.closest('.screen')
+    if (!page) return
+    const fit = () => setK(bookScale(page.clientWidth))
+    fit()
+    const seen = new ResizeObserver(fit)
+    seen.observe(page)
+    return () => seen.disconnect()
   }, [])
   const book = { width: OPEN.w * k, height: OPEN.h * k }
   const page = ([x, y, w, h]: (typeof PAGES)[number]) => ({ left: x * k, top: y * k, width: w * k, height: h * k })
   const arrive = (i: number) => ({ initial: { opacity: 0.3, y: 10 }, animate: { opacity: 1, y: 0, transition: { ...soft, delay: Math.min(i, 9) * 0.03 } } })
   return (
-    <div className="ledger-icons">
+    <div className="ledger-icons" ref={grid}>
       {ledgers.map((l, i) => {
         const n = count(l.id)
         const t = today(l.id)

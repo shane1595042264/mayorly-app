@@ -102,6 +102,22 @@ own colour is its dot, the primary control is a white pill. Barlow Condensed for
 the system face for reading. The clock is the biggest thing on the phone because the screen's one
 question is what am I on and how much is left.
 
+## On an iPhone Duo
+
+The foldable iPhone gives a page three shapes, and it goes from one to the next while it runs (MAYOR-155). Read off one in the simulator, in points, with what is taken at each edge:
+
+| | The page | Top | Right | Bottom |
+|---|---|---|---|---|
+| Closed | 466 by 678 | 0 | 84 | 34 |
+| Open | 951 by 669 | 0 | 84 | 34 |
+| Open and upright | 669 by 951 | 82 | 0 | 34 |
+
+So the clock, the camera and the battery are a strip down one side, and turned round it is the other side. `phone.css` has each edge by itself (`--safe-t`, `--safe-r`, `--safe-b`, `--safe-l`), never one for two of them, and never works one out from a width. The ground goes on beneath the strip and nothing else does. `safearea.ts` keeps what was last seen for each width of the page, for the first moment of a launch.
+
+Open, there are two pages (`src/phone/spread.ts`, `spread.css`): the desk stays on the left one and the ledgers, the calendar and the couch turn on the right one, where sheets and the toast come up too. The fold is the middle of the screen and not of what is left beside the strip, so nothing one presses lies on it. A browser's window from 900 points on is shown the same way. The size alone decides it: half open is the same page as open.
+
+`scripts/web-look.mjs` opens all three shapes on GitHub with those edges, and fails for a button under the strip or across the fold. To see it here: Xcode's simulator **iPhone Duo**, `IOS_SIM=1 npm run ship:ios`, and its hinge.
+
 ## Outside the app
 
 Four parts run with no page: Siri (docs/voice.md, section 3), the lock screen's buttons, the widgets and the share sheet. None of them has a rule of its own. What is to be done goes through Siri's desk (`SiriDesk.swift`): the page when Mayorly is in front, else the server as this phone.

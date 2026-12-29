@@ -3,9 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 // The safe area on a page: just enough of one to stand in for a web view that was, or was not, told
 // its insets. WebKit's own part was measured on iOS 27.2 (MAYOR-68); this holds what Mayorly does.
 
-type Insets = { t: number; b: number }
-const NONE: Insets = { t: 0, b: 0 }
-const ISLAND: Insets = { t: 59, b: 34 }
+type Insets = { t: number; r: number; b: number; l: number }
+const NONE: Insets = { t: 0, r: 0, b: 0, l: 0 }
+const ISLAND: Insets = { t: 59, r: 0, b: 34, l: 0 }
+/** An iPhone Duo's: closed, half way, and lying open, as the simulator told a page of them (MAYOR-155). */
+const STRIP: Insets = { t: 0, r: 84, b: 34, l: 0 }
+const ON_ITS_WAY: Insets = { t: 82, r: 0, b: 34, l: 0 }
 const COVER = 'width=device-width, initial-scale=1, viewport-fit=cover'
 
 function page(o: { insets: Insets; stored?: string; /** Which asking brings them, 0 for never. */ comesOn?: number }) {
@@ -19,6 +22,7 @@ function page(o: { insets: Insets; stored?: string; /** Which asking brings them
   const kept = new Map<string, string>(o.stored ? [['mayorly.safe', o.stored]] : [])
   const watching: (() => void)[] = []
   const shown: (() => void)[] = []
+  const sized: (() => void)[] = []
   const told = (i: Insets) => {
     insets = i
     watching.forEach((f) => f())
@@ -44,12 +48,20 @@ function page(o: { insets: Insets; stored?: string; /** Which asking brings them
   }
   vi.stubGlobal('document', doc)
   vi.stubGlobal('screen', { width: 375, height: 812 })
+  vi.stubGlobal('innerWidth', 375)
+  vi.stubGlobal('addEventListener', (_: string, f: () => void) => void sized.push(f))
   vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 16))
   vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) })
-  vi.stubGlobal('getComputedStyle', () => ({ paddingTop: `${insets.t}px`, paddingBottom: `${insets.b}px` }))
+  vi.stubGlobal('getComputedStyle', () => ({ paddingTop: `${insets.t}px`, paddingRight: `${insets.r}px`, paddingBottom: `${insets.b}px`, paddingLeft: `${insets.l}px` }))
   vi.stubGlobal('ResizeObserver', class { constructor(f: () => void) { watching.push(f) } observe() {} })
   vi.spyOn(console, 'log').mockImplementation(() => {})
-  return { style, kept, written, told, tag, doc, asked: () => asked, show: () => shown.forEach((f) => f()) }
+  /** The page is as wide as this from now on, and then told the insets that go with it. */
+  const wide = (w: number, i: Insets) => {
+    vi.stubGlobal('innerWidth', w)
+    sized.forEach((f) => f())
+    told(i)
+  }
+  return { style, kept, written, told, wide, tag, doc, asked: () => asked, show: () => shown.forEach((f) => f()) }
 }
 
 afterEach(() => {
@@ -60,15 +72,15 @@ afterEach(() => {
 
 describe('a page that WebKit never told its safe area', () => {
   it('draws clear of the clock at once with the room kept from last time, asks, and hands over to the real one', async () => {
-    const p = page({ insets: NONE, stored: JSON.stringify({ t: 58, b: 33, w: 375, h: 812 }), comesOn: 1 })
+    const p = page({ insets: NONE, stored: JSON.stringify([{ w: 375, t: 58, r: 0, b: 33, l: 0 }]), comesOn: 1 })
     const { keepSafeArea } = await import('./safearea')
     keepSafeArea()
     // Before anything is drawn.
-    expect(Object.fromEntries(p.style)).toEqual({ '--kept-t': '58px', '--kept-b': '33px' })
-    await vi.advanceTimersByTimeAsync(1000)
+    expect(Object.fromEntries(p.style)).toEqual({ '--kept-t': '58px', '--kept-r': '0px', '--kept-b': '33px', '--kept-l': '0px' })
+    await vi.advanceTimersByTimeAsync(2000)
     expect(p.written).toEqual(['width=device-width, initial-scale=1', COVER])
     expect(p.style.size).toBe(0)
-    expect(JSON.parse(p.kept.get('mayorly.safe') ?? '')).toEqual({ t: 59, b: 34, w: 375, h: 812 })
+    expect(JSON.parse(p.kept.get('mayorly.safe') ?? '')).toEqual([{ w: 375, ...ISLAND }])
   })
 
   it('has an iPhone’s usual room when nothing was kept', async () => {
@@ -97,12 +109,31 @@ describe('a page that WebKit never told its safe area', () => {
     const p = page({ insets: ISLAND })
     const { keepSafeArea } = await import('./safearea')
     keepSafeArea()
-    p.told({ t: 59, b: 0 })
+    p.told({ ...ISLAND, b: 0 })
     p.told(ISLAND)
     await vi.advanceTimersByTimeAsync(5000)
     expect(p.written).toEqual([])
     expect(p.style.size).toBe(0)
-    expect(JSON.parse(p.kept.get('mayorly.safe') ?? '')).toMatchObject({ t: 59, b: 34 })
+    expect(JSON.parse(p.kept.get('mayorly.safe') ?? '')).toEqual([{ w: 375, ...ISLAND }])
+  })
+
+  it('keeps what stands in each shape of an iPhone Duo, and nothing it is told on the way from one to the next', async () => {
+    const p = page({ insets: NONE })
+    vi.stubGlobal('innerWidth', 466)
+    const { keepSafeArea, keptFor } = await import('./safearea')
+    keepSafeArea()
+    p.told(STRIP)
+    await vi.advanceTimersByTimeAsync(2000)
+    // Unfolded: for a moment it is as wide as before with the room at the top.
+    p.told(ON_ITS_WAY)
+    await vi.advanceTimersByTimeAsync(200)
+    p.wide(951, STRIP)
+    await vi.advanceTimersByTimeAsync(2000)
+    p.wide(669, ON_ITS_WAY)
+    await vi.advanceTimersByTimeAsync(2000)
+    const raw = p.kept.get('mayorly.safe') ?? null
+    expect([466, 951, 669].map((w) => keptFor(raw, w))).toEqual([STRIP, STRIP, ON_ITS_WAY])
+    expect(p.style.size).toBe(0)
   })
 })
 

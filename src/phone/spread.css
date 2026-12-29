@@ -1,0 +1,17 @@
+/*
+  Two pages side by side (spread.ts). The fold is the middle of the screen, whatever the device takes at one side for its
+  clock and camera, so nothing one presses lies on it. Sheets and the toast come up on the right page, and the desk on the
+  left one stays in sight. Loaded after web.css, whose one column this takes the place of.
+*/
+@media (min-width: 900px) and (min-height: 480px) {
+  :root { --from: max(50vw - 580px, var(--safe-l)); --till: max(50vw - 580px, var(--safe-r)); }
+  .app { margin: 0 var(--till) 0 var(--from); grid-template-columns: calc(50vw - var(--from)) minmax(0, 1fr); }
+  .stage { grid-area: 1 / 2; box-shadow: -1px 0 0 var(--surface); }
+  .stage-desk { grid-column: 1; box-shadow: none; }
+  .app > :is(.unsaved, .tabbar) { grid-column: 1 / -1; }
+  .app > .mark-bar { grid-column: 2; }
+  /* Capture has the foot of the left page, the places that of the right one. */
+  .tabbar { grid-template-columns: calc(50vw - var(--from)) repeat(3, minmax(0, 1fr)); padding-inline: 0; }
+  .sheet { left: calc(50vw + 8px); right: calc(var(--till) + 8px); }
+  .toast { left: calc(50vw + var(--gutter)); right: calc(var(--till) + var(--gutter)); }
+}

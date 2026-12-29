@@ -11,7 +11,8 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - Mayorly runs on Linux: an AppImage or a deb, for Intel, AMD and Arm. It updates itself there too.
 - What has an AI in it says Premium in Settings. Nothing is sold yet, so everybody has all of it; one day it will be about five dollars a month. All the rest stays free, and so does connecting Claude or ChatGPT. <!-- phone -->
 - Nobody needs an AI key, so the box for one is folded away in Settings, Clerk. A Claude or ChatGPT plan you pay for answers by itself, and a key of your own still works under Use a key of my own.
-- In a browser Mayorly opens with a third less to load, and its first screens fit a computer's window.
+- In a browser Mayorly opens with a third less to load. In a wide window it shows two pages, the timer on the left and your ledgers, calendar or couch on the right.
+- On an iPhone Duo nothing lies under the clock and the camera at its side any more. Unfolded it shows two pages: the timer on the left, your ledgers, calendar or couch on the right. <!-- phone -->
 
 ## 0.3 The AI sets your tasks up
 

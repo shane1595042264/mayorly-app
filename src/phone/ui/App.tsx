@@ -11,6 +11,7 @@ import { onFeel, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { CalendarBlank, Couch as CouchIcon, Plus, SquaresFour, Timer as TimerIcon, type Icon } from '@phosphor-icons/react'
 import { onShown } from '../links'
+import { useSpread } from '../spread'
 import { onVisit, pageBack, setPage, visitPage } from '../pages'
 import { DayHost } from './DayRun'
 import { onOpened } from '../shared'
@@ -91,6 +92,13 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
     // The market is the couch's other side (Couch.tsx reads the same word), and the chores are the ledgers' (Ledgers.tsx).
     return isTab(t) ? t : t === 'market' ? 'couch' : t === 'chores' ? 'ledgers' : 'desk'
   })
+  // With two pages the desk has the left one, and the place that turns on the right one is the last that was no desk.
+  const spread = useSpread()
+  const lastPlace = useRef<Tab>('ledgers')
+  if (tab !== 'desk') lastPlace.current = tab
+  const place = spread ? lastPlace.current : tab
+  const deskShown = useRef(true)
+  deskShown.current = spread || tab === 'desk'
   const [settingsOpen, setSettingsOpen] = useState(() => new URLSearchParams(location.search).get('tab') === 'settings')
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
   const [picking, setPicking] = useState(() => new URLSearchParams(location.search).has('pick'))
@@ -131,14 +139,14 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
   // Tapping the tab you are on takes that place back to its top: the shelf from inside a ledger.
   const [home, setHome] = useState(0)
   const go = (t: Tab) => {
-    if (t === tab) {
+    if (t === place) {
       tap()
       setHome((n) => n + 1)
-      document.querySelector('.stage > .screen')?.scrollTo({ top: 0, behavior: 'smooth' })
+      document.querySelector('.stage:not(.stage-desk) > .screen')?.scrollTo({ top: 0, behavior: 'smooth' })
       return
     }
     tap()
-    setDir(order.indexOf(t) > order.indexOf(tab) ? 1 : -1)
+    setDir(order.indexOf(t) > order.indexOf(place) ? 1 : -1)
     // A toast is about the place it was said in: it does not follow you over another one's list.
     dismissToast()
     setTab(t)
@@ -191,7 +199,7 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
     setTab('ledgers')
   }), [])
   // What a tap threw on the screen being left goes with it, and so does the run of taps.
-  useEffect(() => leftScreen(), [tab])
+  useEffect(() => leftScreen(), [place])
   // A block that turns over while another place is open is said in a toast, not only heard.
   const tabRef = useRef(tab)
   tabRef.current = tab
@@ -210,7 +218,7 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
     return () => { void listener.then((h) => h.remove()) }
   }, [])
   useEffect(() => onFeel((f) => {
-    if (f !== 'block' || tabRef.current === 'desk') return
+    if (f !== 'block' || deskShown.current) return
     setTimeout(() => {
       const s = current()
       const b = s.desk.block
@@ -222,13 +230,15 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
       showToast(b.kind === 'rest' ? `${b.label || 'Rest'}${mins}` : `${b.kind === 'leisure' ? 'Couch' : 'Focus'}${title ? `: ${title}` : mins}`, { still })
     }, 0)
   }), [])
+  const desk = <Timer openPicker={() => openPicker()} openSettings={() => setSettingsOpen(true)} openAis={() => { tap(); openAis(true) }} />
   return (
     <div className="app">
+      {spread && <section className="stage stage-desk" aria-label="Desk"><div className="screen">{desk}</div></section>}
       <div className="stage">
-      <AnimatePresence initial={false} custom={dir}>
+      <AnimatePresence key={spread ? 'two' : 'one'} initial={false} custom={dir}>
         <motion.main
-          className={`screen ${tab === 'calendar' ? 'screen-cal' : ''}`}
-          key={tab}
+          className={`screen ${place === 'calendar' ? 'screen-cal' : ''}`}
+          key={place}
           custom={dir}
           variants={{
             // The new screen slides across on its own ground, over the old one, which slips back
@@ -241,27 +251,27 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
           animate="center"
           exit="leave"
         >
-          {tab === 'desk' && <Timer openPicker={() => openPicker()} openSettings={() => setSettingsOpen(true)} openAis={() => { tap(); openAis(true) }} />}
-          {tab === 'ledgers' && <Ledgers home={home} onSearch={(ledgerId) => openPicker(ledgerId === undefined ? undefined : { ledgerId })} onShow={(where, at) => { if (at !== undefined) showDayOf(at, current().settings.calendar.tz); if (where === 'couch') showCouchSide('couch'); go(where) }} />}
-          {tab === 'calendar' && <Calendar home={home} />}
-          {tab === 'couch' && <Couch onSearch={() => openPicker({ couch: true })} />}
+          {place === 'desk' && desk}
+          {place === 'ledgers' && <Ledgers home={home} onSearch={(ledgerId) => openPicker(ledgerId === undefined ? undefined : { ledgerId })} onShow={(where, at) => { if (at !== undefined) showDayOf(at, current().settings.calendar.tz); if (where === 'couch') showCouchSide('couch'); go(where) }} />}
+          {place === 'calendar' && <Calendar home={home} />}
+          {place === 'couch' && <Couch onSearch={() => openPicker({ couch: true })} />}
         </motion.main>
       </AnimatePresence>
       </div>
       <Unsaved />
       <MarkBar />
       <nav className="tabbar" aria-label="Places">
-        {TABS.map((t, i) => (
+        {TABS.filter((t) => !spread || t.id !== 'desk').map((t, i) => (
           <span key={t.id} style={{ display: 'contents' }}>
-            {i === 2 && (
+            {i === (spread ? 0 : 2) && (
               <button type="button" className="tab capture-tab" onClick={() => { tap(); kbProxy.current?.focus({ preventScroll: true }); openCapture(true) }} aria-label="Capture a task">
                 <motion.span className="capture-dot" tabIndex={-1} whileTap={{ scale: 0.86, rotate: 90 }} transition={{ type: 'spring', stiffness: 520, damping: 26 }}><Plus size={24} weight="bold" aria-hidden /></motion.span>
               </button>
             )}
-            <motion.button type="button" className="tab" aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)} whileTap={{ scale: 0.9 }}>
-              <TabIcon id={t.id} on={tab === t.id} Line={t.icon} />
+            <motion.button type="button" className="tab" aria-current={place === t.id ? 'page' : undefined} onClick={() => go(t.id)} whileTap={{ scale: 0.9 }}>
+              <TabIcon id={t.id} on={place === t.id} Line={t.icon} />
               {t.id === 'desk' && tab !== 'desk' ? <DeskLabel /> : t.label}
-              {tab === t.id && <motion.i layoutId="tab-dot" className="tab-dot" transition={{ type: 'spring', stiffness: 500, damping: 34 }} />}
+              {place === t.id && <motion.i layoutId="tab-dot" className="tab-dot" transition={{ type: 'spring', stiffness: 500, damping: 34 }} />}
             </motion.button>
           </span>
         ))}

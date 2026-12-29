@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { keptFor, known, toKeep, usual, withoutCover } from './safearea'
+import { keepNow, keptFor, known, usual, withoutCover, type Insets } from './safearea'
 
 // The parts of the safe area that need no page. That WebKit loses the insets, and that waiting for
-// them and asking again brings them back, was measured in a web view on iOS 27.2 (MAYOR-68).
+// them and asking again brings them back, was measured in a web view on iOS 27.2 (MAYOR-68). What an iPhone Duo
+// tells a page was read off one in the simulator, closed, open and turned (MAYOR-155).
+
+const insets = (t: number, r: number, b: number, l = 0): Insets => ({ t, r, b, l })
+const DUO = { closed: [466, insets(0, 84, 34)], open: [951, insets(0, 84, 34)], upright: [669, insets(82, 0, 34)] } as const
 
 describe('the safe area', () => {
   it('takes viewport-fit out of the viewport tag and leaves the rest', () => {
@@ -19,34 +23,44 @@ describe('the safe area', () => {
     expect(withoutCover(content)).not.toContain('viewport-fit')
   })
 
-  it('reads no insets at all as never told, and a home button iPhone as told', () => {
-    expect(known({ t: 0, b: 0 })).toBe(false)
-    expect(known({ t: 20, b: 0 })).toBe(true)
+  it('reads no insets at all as never told, and a home button iPhone or one with all of it at a side as told', () => {
+    expect(known(insets(0, 0, 0))).toBe(false)
+    expect(known(insets(20, 0, 0))).toBe(true)
+    expect(known(insets(0, 84, 0))).toBe(true)
   })
 
-  it('keeps this screen’s insets and nobody else’s', () => {
-    const raw = JSON.stringify({ t: 59, b: 34, w: 375, h: 812 })
-    expect(keptFor(raw, 375, 812)).toEqual({ t: 59, b: 34 })
-    // Display Zoom turned off: another screen, so other insets.
-    expect(keptFor(raw, 430, 932)).toBeNull()
-    for (const bad of [null, '', 'null', '{', '[]', '{"t":"59","b":34,"w":375,"h":812}', '{"t":0,"b":0,"w":375,"h":812}', '{"t":-4,"b":34,"w":375,"h":812}']) expect(keptFor(bad, 375, 812)).toBeNull()
+  it('keeps them for a page of this width and no other, each shape of a Duo its own', () => {
+    let raw: string | null = null
+    for (const [w, i] of Object.values(DUO)) raw = keepNow(raw, w, i)
+    for (const [w, i] of Object.values(DUO)) expect(keptFor(raw, w)).toEqual(i)
+    // Display Zoom turned off, or another phone.
+    expect(keptFor(raw, 430)).toBeNull()
+    // The newest first, and no more than a few.
+    for (let w = 1; w < 20; w++) raw = keepNow(raw, w, insets(20, 0, 0))
+    expect((JSON.parse(raw!) as { w: number }[]).map((x) => x.w)).toEqual([19, 18, 17, 16, 15, 14])
   })
 
-  it('does not forget the home bar while the keyboard covers it', () => {
-    expect(toKeep({ t: 59, b: 34 }, { t: 59, b: 0 })).toEqual({ t: 59, b: 34 })
-    expect(toKeep(null, { t: 20, b: 0 })).toEqual({ t: 20, b: 0 })
+  it('makes nothing of what it cannot read, an older one among it', () => {
+    for (const bad of [null, '', 'null', '{', '[]', '[null]', '{"t":59,"b":34,"w":375,"h":812}', '[{"w":375,"t":59,"b":34}]', '[{"w":375,"t":"59","r":0,"b":34,"l":0}]', '[{"w":375,"t":0,"r":0,"b":0,"l":0}]', '[{"w":375,"t":-4,"r":0,"b":34,"l":0}]']) {
+      expect(keptFor(bad, 375), String(bad)).toBeNull()
+      expect(keptFor(keepNow(bad, 375, insets(59, 0, 34)), 375)).toEqual(insets(59, 0, 34))
+    }
+  })
+
+  it('does not forget the home bar while the keyboard covers it, and does forget a strip that is gone', () => {
+    expect(keptFor(keepNow(keepNow(null, 375, insets(59, 0, 34)), 375, insets(59, 0, 0)), 375)).toEqual(insets(59, 0, 34))
+    expect(keptFor(keepNow(keepNow(null, 466, insets(82, 0, 34)), 466, insets(0, 84, 34)), 466)).toEqual(insets(0, 84, 34))
   })
 
   it('clears the camera on every tall iPhone, zoomed or not, when nothing is known', () => {
-    for (const [w, h] of [[375, 812], [390, 844], [402, 874], [430, 932], [440, 956], [320, 693]]) expect(usual(w, h)).toEqual({ t: 54, b: 34 })
-    for (const [w, h] of [[375, 667], [414, 736], [320, 568]]) expect(usual(w, h)).toEqual({ t: 20, b: 0 })
+    for (const [w, h] of [[375, 812], [390, 844], [402, 874], [430, 932], [440, 956], [320, 693]]) expect(usual(w, h)).toEqual(insets(54, 0, 34))
+    for (const [w, h] of [[375, 667], [414, 736], [320, 568]]) expect(usual(w, h)).toEqual(insets(20, 0, 0))
   })
 
   it('is what the styles use: the page’s own inset, or the kept one when that is larger', () => {
     const css = readFileSync('src/phone/phone.css', 'utf8')
-    expect(css).toContain('--safe-t: max(env(safe-area-inset-top, 0px), var(--kept-t, 0px));')
-    expect(css).toContain('--safe-b: max(env(safe-area-inset-bottom, 0px), var(--kept-b, 0px));')
+    for (const side of ['top', 'right', 'bottom', 'left']) expect(css).toContain(`--safe-${side[0]}: max(env(safe-area-inset-${side}, 0px), var(--kept-${side[0]}, 0px));`)
     // Nothing goes around them.
-    expect(css.match(/env\(safe-area/g)).toHaveLength(2)
+    expect(css.match(/env\(safe-area/g)).toHaveLength(4)
   })
 })
