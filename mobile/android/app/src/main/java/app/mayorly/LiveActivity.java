@@ -81,7 +81,9 @@ public class LiveActivity extends Plugin {
             Notification.ProgressStyle style = new Notification.ProgressStyle();
             if (end == 0) style.setProgressIndeterminate(true);
             else style.setProgress(BlockClock.progress(start, end, now));
-            n.setStyle(style).setRequestPromotedOngoing(true);
+            n.setStyle(style);
+            // Asks for the chip in the status bar; the method for it is not in every Android 16's own library.
+            n.getExtras().putBoolean("android.requestPromotedOngoing", true);
         }
         if (Build.VERSION.SDK_INT >= 26) {
             if (end != 0) n.setTimeoutAfter(end - now);
