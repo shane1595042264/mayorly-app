@@ -33,6 +33,7 @@ on:
       - 'scripts/phone-chimes.mjs'
       - 'scripts/version.mjs'
       - 'scripts/aloud.mjs'
+      - 'scripts/android-open.sh'
       - 'vite.phone.config.ts'
       - 'NOTES.md'
       - '.github/workflows/android.yml'
@@ -111,37 +112,8 @@ jobs:
           fs.writeFileSync('dist/android/mayorly-android.json', JSON.stringify({ version, commit, shell, sha256 }, null, 2))
           JS
       - name: Install and open the packaged APK
-        timeout-minutes: 12
-        run: |
-          sudo chmod 666 /dev/kvm
-          image='system-images;android-36;google_apis;x86_64'
-          sdkmanager --install emulator "$image"
-          echo no | avdmanager create avd -n mayorly -k "$image" --force
-          "$ANDROID_HOME/emulator/emulator" -avd mayorly -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          trap 'adb emu kill || true' EXIT
-          timeout 180 adb wait-for-device
-          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
-          adb shell input keyevent 82
-          adb install "dist/android/Mayorly-$MAYORLY_VERSION.apk"
-          adb logcat -c
-          adb shell am start -W -n app.mayorly/.MainActivity
-          pid=$(adb shell pidof -s app.mayorly)
-          test -n "$pid"
-          drawn() {
-            adb shell uiautomator dump /sdcard/screen.xml >/dev/null &&
-              adb exec-out cat /sdcard/screen.xml > "$RUNNER_TEMP/screen.xml" &&
-              grep -Eiq 'Which parts does your life have|Go on without|Welcome to Mayorly|Capture a task|Ledgers' "$RUNNER_TEMP/screen.xml"
-          }
-          for attempt in {1..12}; do drawn && break; sleep 2; done
-          drawn
-          sleep 30
-          adb logcat -b crash -d > "$RUNNER_TEMP/crash.log"
-          if grep -Eq 'app\.mayorly|FATAL EXCEPTION|Fatal signal' "$RUNNER_TEMP/crash.log"; then
-            cat "$RUNNER_TEMP/crash.log"
-            exit 1
-          fi
-          test "$(adb shell pidof -s app.mayorly)" = "$pid"
-          drawn
+        timeout-minutes: 15
+        run: node scripts/aloud.mjs bash scripts/android-open.sh "dist/android/Mayorly-$MAYORLY_VERSION.apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.build.outputs.artifact }}
