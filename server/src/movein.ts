@@ -20,6 +20,11 @@ const providers = {
   google: { start: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', scope: 'https://www.googleapis.com/auth/tasks.readonly' },
   microsoft: { start: microsoft + '/authorize', token: microsoft + '/token', scope: 'Tasks.Read' },
 }
+/** What proves that it is this server that asks. Microsoft wants one of an app that is registered as a web app, and none of any other kind. */
+const secretOf = (a: Online): { client_secret?: string } => {
+  const secret = a === 'google' ? process.env.CONNECTOR_GOOGLE_CLIENT_SECRET : a === 'microsoft' ? process.env.MICROSOFT_CLIENT_SECRET : undefined
+  return secret ? { client_secret: secret } : {}
+}
 const TTL = 600000
 const MAX = 32 * 1024 * 1024
 const failed = 'The tasks could not be read. Try again or choose a file.'
@@ -283,7 +288,7 @@ export function mountMoveIn(app: Hono<{ Variables: AuthVars }>, options: Options
       try {
         const response = code ? await ask(p.token, form({
           grant_type: 'authorization_code', client_id: f.client, redirect_uri: redirect, code, code_verifier: f.verifier,
-          ...(f.app === 'google' ? { client_secret: process.env.CONNECTOR_GOOGLE_CLIENT_SECRET! } : {}),
+          ...secretOf(f.app),
         })) : null
         const data = response ? object(await json(response, { left: 65536 })) : {}
         const reason = data.error ?? c.req.query('error')

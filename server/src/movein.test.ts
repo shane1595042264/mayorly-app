@@ -116,6 +116,18 @@ it('gates configured clients and follows Google pages', async () => {
   }
 })
 
+it('proves itself to Microsoft with a secret where the app there has one, and sends none where it has not', async () => {
+  vi.stubEnv('MICROSOFT_CLIENT_ID', 'fake')
+  for (const secret of ['', 'hush']) {
+    vi.stubEnv('MICROSOFT_CLIENT_SECRET', secret)
+    const { start, back, claim, fetch } = setup('microsoft')
+    await back(await start())
+    expect(await (await claim()).text()).toContain('Water')
+    const asked = new URLSearchParams(String(fetch.mock.calls.find(([url]) => String(url).endsWith('/token'))![1]!.body))
+    expect([asked.get('client_id'), asked.get('client_secret'), !!asked.get('code_verifier')]).toEqual(['fake', secret || null, true])
+  }
+})
+
 it('revokes even when a provider sends too much and gives the app a plain error', async () => {
   const { start, back, claim, fetch } = setup('todoist', true)
   await back(await start())

@@ -153,10 +153,6 @@ This is a release of its own, by hand: no workflow has a signing credential for 
    contract, not secrets consumed by the simulator workflow. Import credentials only into a
    temporary CI keychain and remove that keychain and profiles when the job ends.
 
-## Local verification limits
+## What has been tried
 
-The implementation was checked without opening Xcode, booting simulators, signing, or contacting
-the live API. The watch app, watch widget and Vision app pass Swift 6 type checking against their minimum OS targets. The four shared Swift Testing tests pass; locally SwiftPM needed `--build-system native --disable-sandbox -Xswiftc -disable-sandbox` because its default build service did not progress in the sandbox. The installed SDKs can type-check source without simulator runtimes. A full
-xcodebuild attempted to resolve Capacitor packages and failed with networking unavailable;
-that does not verify linking, asset compilation, embedding, or installation. The iPhone shell
-build and hardware behaviour need a later build on the configured runner or development Mac.
+GitHub builds both apps with Xcode for the simulator on every release, from the same Swift that `swift test --package-path mobile/apple` holds to its rules on any Mac. Nobody has worn the one or put on the other yet: signing, the watch getting its sign-in from the iPhone, the faces, dictation, and how the clock stands in a room are still to be seen on a real watch and a real Vision Pro.
