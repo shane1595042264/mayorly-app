@@ -12,3 +12,7 @@ build/mac/
 mobile/www/
 # Review runs of the end-to-end roasting skill
 .roast/
+
+# Local Apple SDK checks and Swift package products
+.scratch/
+mobile/apple/.build/

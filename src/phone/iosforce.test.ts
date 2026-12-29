@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error a script, not typed
-import { forceEntitlements, forceProject } from '../../scripts/ios-force.mjs'
+import { forceEntitlements, forceProject, withoutSmallApps } from '../../scripts/ios-force.mjs'
 
 // Friends' app (TestFlight) is built from App.xcodeproj, which may carry nothing of the eye break's force mode: Apple
 // gives its entitlement for one's own devices only, and an upload with it would be refused (MAYOR-99).
@@ -24,9 +24,10 @@ describe('the build with force mode', () => {
     const made: string = forceProject(plain)
     for (const x of ['EyeMonitor', 'EyeShield', 'EyeShieldAction']) expect(made).toContain(`PRODUCT_BUNDLE_IDENTIFIER = app.mayorly.${x};`)
     expect(made).not.toContain('CODE_SIGN_ENTITLEMENTS = App/App.entitlements;')
+    expect(made).not.toMatch(/MayorlyWatch|MayorlyVision|embed watch/)
     // Every line of the plain one is still there but those two.
     const lines = new Set(made.split('\n'))
-    expect(plain.split('\n').filter((l) => !lines.has(l))).toEqual(Array(2).fill('\t\t\t\tCODE_SIGN_ENTITLEMENTS = App/App.entitlements;'))
+    expect(withoutSmallApps(plain).split('\n').filter((l: string) => !lines.has(l))).toEqual(Array(2).fill('\t\t\t\tCODE_SIGN_ENTITLEMENTS = App/App.entitlements;'))
     // No id is made twice.
     const ids = [...made.matchAll(/^\t\t([0-9A-F]{24}) .*= \{/gm)].map((m) => m[1])
     expect(new Set(ids).size).toBe(ids.length)

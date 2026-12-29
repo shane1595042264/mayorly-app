@@ -54,6 +54,7 @@ public class AuthSessionPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
 class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(AuthSessionPlugin())
+        bridge?.registerPluginInstance(WatchPlugin())
         bridge?.registerPluginInstance(DictationPlugin())
         bridge?.registerPluginInstance(LiveActivityPlugin())
         bridge?.registerPluginInstance(ScreenshotPlugin())

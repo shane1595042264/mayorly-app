@@ -230,6 +230,41 @@ if (base.width !== 16 || base.height !== 16) throw new Error(`${src} should be 1
 const png = (k) => encodePng(scale(base, k))
 const at = (k) => ({ size: 16 * k, png: png(k) })
 
+// The small Apple apps use the same pixels, on a ground and at a whole scale.
+if (!process.argv.includes('--android')) {
+  const json = (at, value) => writeFileSync(at, JSON.stringify({ ...value, info: { author: 'xcode', version: 1 } }, null, 2) + '\n')
+  const watch = 'mobile/ios/App/Watch/Assets.xcassets'
+  const vision = 'mobile/vision/Assets.xcassets'
+  for (const folder of [watch, vision]) {
+    mkdirSync(`${folder}/tomato.imageset`, { recursive: true })
+    json(`${folder}/Contents.json`, {})
+    writeFileSync(`${folder}/tomato.imageset/tomato.png`, readFileSync(src))
+    json(`${folder}/tomato.imageset/Contents.json`, { images: [{ filename: 'tomato.png', idiom: 'universal', scale: '1x' }] })
+  }
+  mkdirSync(`${watch}/AppIcon.appiconset`, { recursive: true })
+  writeFileSync(`${watch}/AppIcon.appiconset/icon.png`, encodePng(onGround(scale(base, 40), 1024, [14, 13, 12])))
+  json(`${watch}/AppIcon.appiconset/Contents.json`, { images: [{ filename: 'icon.png', idiom: 'universal', platform: 'watchos', size: '1024x1024' }] })
+  const stack = `${vision}/AppIcon.solidimagestack`
+  mkdirSync(stack, { recursive: true })
+  json(`${stack}/Contents.json`, { layers: [{ filename: 'Front.solidimagestacklayer' }, { filename: 'Middle.solidimagestacklayer' }, { filename: 'Back.solidimagestacklayer' }] })
+  for (const layer of ['Front', 'Middle', 'Back']) {
+    const folder = `${stack}/${layer}.solidimagestacklayer`
+    mkdirSync(`${folder}/Content.imageset`, { recursive: true })
+    json(`${folder}/Contents.json`, {})
+    // Transparent foregrounds repeat no art. The tomato itself is the front layer only.
+    const rgba = Buffer.alloc(1024 * 1024 * 4)
+    if (layer === 'Front') {
+      const art = scale(base, 40)
+      for (let y = 0; y < art.height; y++) art.rgba.copy(rgba, ((y + 192) * 1024 + 192) * 4, y * art.width * 4, (y + 1) * art.width * 4)
+    } else if (layer === 'Back') {
+      for (let i = 0; i < rgba.length; i += 4) rgba.set([14, 13, 12, 255], i)
+    }
+    writeFileSync(`${folder}/Content.imageset/layer.png`, encodePng({ width: 1024, height: 1024, rgba }))
+    json(`${folder}/Content.imageset/Contents.json`, { images: [{ filename: 'layer.png', idiom: 'universal', scale: '1x' }] })
+  }
+  if (process.argv.includes('--apple')) process.exit(0)
+}
+
 // The adaptive layer leaves the outer 22 dp to the launcher. Status icons use only the tomato's alpha.
 const res = 'mobile/android/app/src/main/res'
 const ground = [0x0e, 0x0d, 0x0c]

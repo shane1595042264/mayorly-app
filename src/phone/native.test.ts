@@ -70,6 +70,18 @@ describe('the native parts', () => {
     }
   })
 
+  it('keeps the watch bridge in the phone shell and the separate apps out of it', () => {
+    const shell = read('vite.phone.config.ts')
+    expect(shell).toContain("'mobile/ios/App/App/WatchPlugin.swift'")
+    expect(read(`${APP}/App/AuthSession.swift`)).toContain('registerPluginInstance(WatchPlugin())')
+    for (const dir of [`${APP}/Watch`, `${APP}/WatchWidget`, 'mobile/vision', 'mobile/apple/Shared']) {
+      for (const name of readdirSync(dir).filter((n) => n.endsWith('.swift'))) {
+        expect(project).toContain(`/* ${name} in Sources */`)
+        expect(shell).not.toContain(`${dir}/${name}`)
+      }
+    }
+  })
+
   it('share one keychain group, which is the app\'s own and has to be named for the other two', () => {
     for (const x of ['DeskWidget', 'ShareTask']) {
       const own = read(`${APP}/${x}/${x}.entitlements`)

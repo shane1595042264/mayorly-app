@@ -24,6 +24,8 @@ set -eu
 cd "$(dirname "$0")/.."
 
 npm run phone:build
+# The watch's native client uses the same API as the phone's production page.
+MAYORLY_API=$(node --input-type=module -e 'import { loadEnv } from "vite"; process.stdout.write(loadEnv("production", process.cwd(), "MAIN_VITE_API_URL").MAIN_VITE_API_URL ?? "")')
 npx cap sync ios >/dev/null
 PROJECT=mobile/ios/App/App.xcodeproj
 DERIVED=mobile/ios/DerivedData
@@ -41,7 +43,7 @@ if [ -n "${IOS_SIM:-}" ]; then
   [ -n "$SIM" ] || { echo "ship-ios: boot a simulator first (open -a Simulator)" >&2; exit 1; }
   xcodebuild -quiet -packageAuthorizationProvider netrc -project "$PROJECT" -scheme App -configuration Debug -sdk iphonesimulator \
     -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$DERIVED" \
-    CURRENT_PROJECT_VERSION="$BUILD_NO" MARKETING_VERSION="$MAYORLY_VERSION" build
+    CURRENT_PROJECT_VERSION="$BUILD_NO" MARKETING_VERSION="$MAYORLY_VERSION" MAIN_VITE_API_URL="$MAYORLY_API" build
   APP="$DERIVED/Build/Products/Debug-iphonesimulator/App.app"
   xcrun simctl install "$SIM" "$APP"
   xcrun simctl launch "$SIM" app.mayorly >/dev/null
@@ -103,7 +105,7 @@ echo "ship-ios: building for $(echo "$PICK" | cut -d' ' -f3-) with team $TEAM"
 xcodebuild -quiet -packageAuthorizationProvider netrc -project "$PROJECT" -scheme App -configuration Release \
   -destination "id=$UDID" -derivedDataPath "$DERIVED" \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
-  DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NO" MARKETING_VERSION="$MAYORLY_VERSION" build
+  DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NO" MARKETING_VERSION="$MAYORLY_VERSION" MAIN_VITE_API_URL="$MAYORLY_API" build
 APP="$DERIVED/Build/Products/Release-iphoneos/App.app"
 [ -d "$APP" ] || { echo "ship-ios: the build made no App.app" >&2; exit 1; }
 

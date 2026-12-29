@@ -30,7 +30,7 @@ export class AccountFull extends ToolError {
  * One that would leave the account past what a device may push is refused (AccountFull), or every device's next push
  * would be. What does not make the document longer goes through at any size, since that is the way out.
  */
-export async function writeNext<T>(userId: string, writer: string, fn: (raw: unknown, now: number) => Written<T> | Promise<Written<T>>): Promise<T> {
+export async function writeNext<T>(userId: string, writer: string, fn: (raw: unknown, now: number, db: Db) => Written<T> | Promise<Written<T>>): Promise<T> {
   const db = await pool.connect()
   try {
     await db.query('BEGIN')
@@ -38,7 +38,7 @@ export async function writeNext<T>(userId: string, writer: string, fn: (raw: unk
     const { rows } = await db.query<{ revision: number; state: unknown; updated_at: Date }>('SELECT revision, state, updated_at FROM states WHERE user_id = $1 FOR UPDATE', [userId])
     const cur = rows[0]
     const revision = (cur?.revision ?? 0) + 1
-    const { doc, result } = await fn(cur?.state ?? null, Date.now())
+    const { doc, result } = await fn(cur?.state ?? null, Date.now(), db)
     if (doc) {
       const json = stored(doc)
       const bytes = Buffer.byteLength(json)
