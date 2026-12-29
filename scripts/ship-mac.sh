@@ -37,8 +37,12 @@ unfind() {
 
 unfind
 rm -rf dist/mac dist/mac-arm64
+# The same number a release from this commit has.
+MAYORLY_VERSION=$(node scripts/version.mjs)
+export MAYORLY_VERSION
+echo "ship-mac: Mayorly $MAYORLY_VERSION"
 npm run build
-npx electron-builder --mac dir "$FLAG" "$SIGN" --publish never
+npx electron-builder --mac dir "$FLAG" "$SIGN" --publish never -c.extraMetadata.version="$MAYORLY_VERSION"
 APP=$(ls -d dist/mac*/Mayorly.app 2>/dev/null | head -1)
 [ -n "$APP" ] || { echo "ship-mac: no Mayorly.app under dist/"; exit 1; }
 

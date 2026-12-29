@@ -32,13 +32,16 @@ DERIVED=mobile/ios/DerivedData
 # Every install is a new binary to Capacitor, so it starts from the bundle inside it rather
 # than one an earlier install took over the air.
 BUILD_NO=$(date +%s)
+# The number a release from this commit has, for the app, its extensions and the page in it alike.
+MAYORLY_VERSION=$(node scripts/version.mjs)
+export MAYORLY_VERSION
 
 if [ -n "${IOS_SIM:-}" ]; then
   SIM=$(xcrun simctl list devices booted | awk -F'[()]' '/Booted/ {print $2; exit}')
   [ -n "$SIM" ] || { echo "ship-ios: boot a simulator first (open -a Simulator)" >&2; exit 1; }
   xcodebuild -quiet -packageAuthorizationProvider netrc -project "$PROJECT" -scheme App -configuration Debug -sdk iphonesimulator \
     -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$DERIVED" \
-    CURRENT_PROJECT_VERSION="$BUILD_NO" build
+    CURRENT_PROJECT_VERSION="$BUILD_NO" MARKETING_VERSION="$MAYORLY_VERSION" build
   APP="$DERIVED/Build/Products/Debug-iphonesimulator/App.app"
   xcrun simctl install "$SIM" "$APP"
   xcrun simctl launch "$SIM" app.mayorly >/dev/null
@@ -100,7 +103,7 @@ echo "ship-ios: building for $(echo "$PICK" | cut -d' ' -f3-) with team $TEAM"
 xcodebuild -quiet -packageAuthorizationProvider netrc -project "$PROJECT" -scheme App -configuration Release \
   -destination "id=$UDID" -derivedDataPath "$DERIVED" \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
-  DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NO" build
+  DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NO" MARKETING_VERSION="$MAYORLY_VERSION" build
 APP="$DERIVED/Build/Products/Release-iphoneos/App.app"
 [ -d "$APP" ] || { echo "ship-ios: the build made no App.app" >&2; exit 1; }
 

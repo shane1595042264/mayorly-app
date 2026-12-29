@@ -595,7 +595,7 @@ function boot() {
   // Ask AI (shared/ask.ts): asked by voice or typed in its own window, and answered in that.
   // The plans the person pays for come first, through the makers' own programs (plans.ts), their AI keys where there is none.
   const plans = makePlans({
-    dir: join(dataDir, 'ask'), changed: () => (answers.look(), clerk.plansChanged()), version: app.getVersion(),
+    dir: join(dataDir, 'ask'), changed: () => (answers.look(), clerk.plansChanged()), version: BUILD.version,
     open: (what) => void (/^https:/.test(what) ? shell.openExternal(what) : shell.openPath(what)),
   })
   // They read for the clerk as well, before any key, in the order the person's AIs stand in (MAYOR-131). Not Gemini's: Google's
@@ -1140,7 +1140,7 @@ function boot() {
   })
   async function toMakers({ text, screenshot }: FeedbackDraft) {
     const platform = process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : process.platform
-    const sent = await sendFeedback(config.apiUrl, session?.token ?? null, platform, `${app.getVersion()} (${BUILD.commit})`, { text, screenshot })
+    const sent = await sendFeedback(config.apiUrl, session?.token ?? null, platform, `${BUILD.version} (${BUILD.commit})`, { text, screenshot })
     log.info('[feedback] sent', sent.key)
     return sent
   }
@@ -1204,7 +1204,7 @@ function boot() {
     if (!res.ok && res.status !== 401) throw new Error(`The server answered ${res.status}`)
     setSession(null)
   })
-  ipcMain.handle(IPC.getInfo, () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, dataDir, packaged: app.isPackaged, commit: BUILD.commit, builtAt: BUILD.builtAt, device: device.id, region: regionHere() }))
+  ipcMain.handle(IPC.getInfo, () => ({ version: BUILD.version, platform: process.platform, arch: process.arch, dataDir, packaged: app.isPackaged, commit: BUILD.commit, builtAt: BUILD.builtAt, device: device.id, region: regionHere() }))
   // What changed: once per build on this machine. notes.json beside the save remembers the
   // build last seen. A first run has nothing to compare with and is not an update.
   const notesFile = join(dataDir, 'notes.json')
@@ -2128,7 +2128,7 @@ function boot() {
       // The server keeps 8000 characters; the line saying where it came from fits inside them.
       const foot = `\n\n(From the Chrome extension ${d.version}${d.site ? ` on ${d.site}` : ''})`
       const text = d.text.slice(0, 8000 - foot.length) + foot
-      const sent = await sendFeedback(config.apiUrl, session?.token ?? null, platform, `${app.getVersion()} (${BUILD.commit}), extension ${d.version}`, { text, screenshot: d.screenshot })
+      const sent = await sendFeedback(config.apiUrl, session?.token ?? null, platform, `${BUILD.version} (${BUILD.commit}), extension ${d.version}`, { text, screenshot: d.screenshot })
       log.info('[feedback] sent from the Chrome extension', sent.key)
       return sent
     },

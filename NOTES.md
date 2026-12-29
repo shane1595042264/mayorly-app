@@ -4,6 +4,13 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## 0.2 Ask AI in one line
+
+- Option+O (Alt+O on a PC) brings up one line to write in. The window grows with the answer, up to two thirds of the screen, and shrinks again with the next one. Click somewhere else with nothing written in it and it is gone.
+- A long question wraps, and Shift+Enter begins a new line. What goes along stands beside it: your screen, with an x to leave it out, and who answers.
+- The panel down the side of the screen is still there, with the button at the window's corner or in Settings, Voice.
+- Mayorly has a version number that says something. 0.2 is this round of news, 0.3 will be the next, and the last number goes up with every update in between. <!-- phone -->
+
 ## Priorities, and sections in a ledger
 
 - A task can say how much it matters. Shift+M goes round p1, p2, p3 and none, for all marked tasks at once, or write p1 in the line. It shows as a small flag. Of two tasks due alike the calendar takes the p1 first, and o puts the flow in that order to look at. The desk still goes by your own order. <!-- phone: A task can say how much it matters: Priority in its sheet, or p1, p2, p3 in the line. It shows as a small flag, and Select gives it to many at once. Of two tasks due alike the calendar takes the p1 first. -->

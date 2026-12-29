@@ -18,12 +18,14 @@ npx cap sync ios >/dev/null
 PROJECT=mobile/ios/App/App.xcodeproj
 OUT=mobile/ios/DerivedData/testflight
 BUILD_NO=$(date +%s)
+MAYORLY_VERSION=$(node scripts/version.mjs)
+export MAYORLY_VERSION
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
 xcodebuild -quiet -packageAuthorizationProvider netrc -project "$PROJECT" -scheme App -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$OUT/Mayorly.xcarchive" \
-  -allowProvisioningUpdates DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NO" archive
+  -allowProvisioningUpdates DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NO" MARKETING_VERSION="$MAYORLY_VERSION" archive
 
 cat > "$OUT/ExportOptions.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -41,4 +43,4 @@ PLIST
 
 xcodebuild -quiet -exportArchive -archivePath "$OUT/Mayorly.xcarchive" -exportOptionsPlist "$OUT/ExportOptions.plist" \
   -exportPath "$OUT/export" -allowProvisioningUpdates
-echo "ship-testflight: build $BUILD_NO uploaded; App Store Connect processes it in a few minutes"
+echo "ship-testflight: $MAYORLY_VERSION, build $BUILD_NO uploaded; App Store Connect processes it in a few minutes"

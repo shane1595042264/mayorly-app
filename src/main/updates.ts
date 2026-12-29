@@ -53,7 +53,7 @@ const PASSWORD_MS = 5 * 60_000
 
 /** What the pet says once, at the start after an update that did not go in. */
 export const DID_NOT_INSTALL = 'The update did not install. Mayorly goes on as it was'
-/** This build and no other one: every ship:mac has the same version. */
+/** This build and no other one: two of the same commit have the same version. */
 export const BUILD_ID = `${BUILD.version} ${BUILD.commit} ${BUILD.builtAt}`
 
 const failedFile = (dataDir: string) => join(dataDir, 'update-failed.json')

@@ -28,12 +28,30 @@ concurrency:
   group: dist
   cancel-in-progress: true
 env:
-  # The run number is the patch, so every release is newer than the last. package.json stays
-  # at 0.1.0, which is why a local build is always offered the latest release.
-  MAYORLY_VERSION: 0.1.${{ github.run_number }}
   # What is built and released: this push, or the commit asked for by hand, where GITHUB_SHA is main's.
   SOURCE: ${{ inputs.commit || github.sha }}
 jobs:
+  # Which version this is: the number of the newest section in NOTES.md and the commits since (scripts/version.mjs), and
+  # always more than what is out, or no installed app would take it. Worked out once, for every build of the release.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      is: ${{ steps.version.outputs.is }}
+    steps:
+      # The script as main has it, also for an earlier commit, and the whole history, to count in.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          is=$(node scripts/version.mjs --commit "$SOURCE" --after "$out")
+          echo "$out is out, this is $is"
+          echo "is=$is" >> "$GITHUB_OUTPUT"
   # ci.yml on the same commit, waited for beside the builds. It runs there on every push and is not called from here, so
   # nothing runs twice; a push with [skip ci] skips both. ci.yml takes some 8 minutes and the Mac's build 12.
   checks:
@@ -59,6 +77,7 @@ jobs:
           MAY_FAIL: talk audit
         run: node scripts/ci-passed.mjs "$SOURCE"
   dist:
+    needs: version
     strategy:
       fail-fast: true
       matrix:
@@ -68,6 +87,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Accounts: set these as repository variables (the id and url are public) and a secret.
     env:
+      MAYORLY_VERSION: ${{ needs.version.outputs.is }}
       MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
       MAIN_VITE_GOOGLE_CLIENT_ID: ${{ vars.MAIN_VITE_GOOGLE_CLIENT_ID }}
       MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_SECRET }}
@@ -98,7 +118,7 @@ jobs:
         env:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: npx electron-builder --win --publish never -c.extraMetadata.version=${{ env.MAYORLY_VERSION }}
+        run: npx electron-builder --win --publish never -c.extraMetadata.version=$MAYORLY_VERSION
       # Mac signing and notarization: a base64 .p12 of the Developer ID Application certificate,
       # its password, and an App Store Connect app-specific password for the Apple ID. The build
       # number (CFBundleVersion) is the run number, so every build is higher than the last.
@@ -132,10 +152,10 @@ jobs:
           # hold back the release, the phone's web layer and Windows with it. The build is then
           # signed with the Developer ID but not notarized: an installed Mac still updates to it,
           # and only a first download from the release page meets Gatekeeper's warning.
-          if ! CSC_NAME="$IDENTITY" npx electron-builder --mac --publish never -c.mac.hardenedRuntime=true -c.mac.notarize=true -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=${{ env.MAYORLY_VERSION }}; then
+          if ! CSC_NAME="$IDENTITY" npx electron-builder --mac --publish never -c.mac.hardenedRuntime=true -c.mac.notarize=true -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=$MAYORLY_VERSION; then
             echo "::warning title=Not notarized::Apple refused to notarize this build, so it is signed but not notarized. Renew the APPLE_APP_SPECIFIC_PASSWORD secret (docs/release.md)."
             rm -rf dist/mac dist/mac-arm64 dist/mac-universal dist/*.dmg dist/*.zip dist/*.blockmap dist/latest-mac.yml
-            CSC_NAME="$IDENTITY" npx electron-builder --mac --publish never -c.mac.hardenedRuntime=true -c.mac.notarize=false -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=${{ env.MAYORLY_VERSION }}
+            CSC_NAME="$IDENTITY" npx electron-builder --mac --publish never -c.mac.hardenedRuntime=true -c.mac.notarize=false -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=$MAYORLY_VERSION
           fi
           # The commit, so a Mac already on it (a ship:mac ahead of CI) is not offered it (updates.ts).
           echo "commit: ${SOURCE::7}" >> dist/latest-mac.yml
@@ -145,7 +165,7 @@ jobs:
       - name: Package (macOS, ad-hoc)
         if: runner.os == 'macOS' && env.MAC_SIGNED != 'true'
         run: |
-          npx electron-builder --mac --publish never -c.mac.identity=- -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=${{ env.MAYORLY_VERSION }}
+          npx electron-builder --mac --publish never -c.mac.identity=- -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=$MAYORLY_VERSION
           mv dist/latest-mac.yml dist/mayorly-mac.yml
           echo "commit: ${SOURCE::7}" >> dist/mayorly-mac.yml
       # The very app that goes out, started as somebody new would: nothing before this has. Not in a commit from before
@@ -167,8 +187,10 @@ jobs:
   # The phone's web layer, for the iPhone app to take over the air (src/phone/updater.ts): the
   # built bundle zipped, and a manifest with its commit, the native shell it needs and its sha256.
   phone:
+    needs: version
     runs-on: ubuntu-latest
     env:
+      MAYORLY_VERSION: ${{ needs.version.outputs.is }}
       MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -209,8 +231,10 @@ jobs:
             dist/mayorly-chrome-extension.zip
             dist/mayorly-chrome-extension-store-*.zip
   publish:
-    needs: [dist, phone, checks]
+    needs: [version, dist, phone, checks]
     runs-on: ubuntu-latest
+    env:
+      MAYORLY_VERSION: ${{ needs.version.outputs.is }}
     # The one job that may write: a release and its tag.
     permissions:
       contents: write
@@ -227,8 +251,7 @@ jobs:
         run: |
           # A run from before, its failed jobs run again after newer ones went out, would hand every app the older build.
           out=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || echo none)
-          patch=${out#v0.1.}
-          if [[ "$patch" =~ ^[0-9]+$ ]] && [ "$patch" -gt "$GITHUB_RUN_NUMBER" ]; then
+          if [ "$out" != none ] && [ "$(printf '%s\n' "${out#v}" "$MAYORLY_VERSION" | sort -V | tail -1)" != "$MAYORLY_VERSION" ]; then
             echo "::error title=Not released::$out is out already, and this is $MAYORLY_VERSION. Run dist by hand instead (docs/release.md)."
             exit 1
           fi

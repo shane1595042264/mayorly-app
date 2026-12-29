@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process'
+import { execFileSync, execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import type { BuildInfo } from './src/shared/bridge'
 import { parseNews, parseNotes } from './src/shared/notes'
@@ -16,9 +16,16 @@ function git(args: string): string {
   }
 }
 
+/** As scripts/version.mjs works it out; without the whole history (a check on CI), the number of its notes alone. */
+function versionHere(md: string): string {
+  try {
+    return execFileSync('node', ['scripts/version.mjs'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  } catch {
+    return `${/^## (\d+\.\d+) /m.exec(md)?.[1] ?? '0.0'}.0`
+  }
+}
+
 export function buildInfo(phone = false): BuildInfo {
-  // CI numbers each release itself and leaves package.json alone, so the commit stays clean.
-  const version = process.env.MAYORLY_VERSION || (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version
   // Tracked changes only: Vite drops a temporary copy of the config beside it while loading, which must not count.
   const commit = (git('rev-parse --short HEAD') || 'local') + (git('status --porcelain --untracked-files=no') ? '+' : '')
   let md = ''
@@ -27,5 +34,7 @@ export function buildInfo(phone = false): BuildInfo {
   } catch {
     // A build without its notes is still a build.
   }
+  // CI works it out once for all of a release's builds (dist.yml), and ship:mac for the app and its pages.
+  const version = process.env.MAYORLY_VERSION || versionHere(md)
   return { version, commit, builtAt: Date.now(), notes: phone ? null : parseNotes(md), ...(phone ? { news: parseNews(md) } : {}) }
 }

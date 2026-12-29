@@ -27,6 +27,9 @@ describe('what changed', () => {
   it('a computer is shown the top section, without the notes for a phone', () => {
     expect(parseNotes(MD)).toEqual({ title: 'Sound off', lines: ["The Mac's menu has a new item.", 'The timer rings softer at night.', 'Settings, Timer has the hours.'] })
     expect(parseNotes('# Nothing yet')).toBeNull()
+    // The version a section came with stands beside it on the card already.
+    expect(parseNotes('## 0.12 Two sizes <!-- phone -->\n- A line.')).toEqual({ title: 'Two sizes', lines: ['A line.'] })
+    expect(parseNotes('## 2 of 3 done\n- A line.')?.title).toBe('2 of 3 done')
   })
 
   it('a phone is given the lines marked for it, in its own words, and no section that has none', () => {

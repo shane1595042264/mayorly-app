@@ -4,6 +4,7 @@ import type { BuildNotes } from './bridge'
 // phone's shows only what is new on a phone (MAYOR-92): a line that ends in <!-- phone --> goes along with it, one that
 // ends in <!-- phone: other words --> in those words, and a line that is nothing but such a note is for phones alone. The
 // same goes for a section's title. Neither note is ever seen: on GitHub it is a comment, and a computer's card drops it.
+// The number in front of a title is the version that section came with (scripts/version.mjs), which the card says already.
 
 const PHONE = /\s*<!--\s*phone(?::\s*([\s\S]*?))?\s*-->\s*$/
 const plain = (line: string): string => line.replace(PHONE, '').trim()
@@ -18,7 +19,7 @@ function sections(md: string): BuildNotes[] {
   const out: BuildNotes[] = []
   for (const raw of md.split(/\r?\n/)) {
     const line = raw.trim()
-    if (line.startsWith('## ')) out.push({ title: line.slice(3).trim(), lines: [] })
+    if (line.startsWith('## ')) out.push({ title: line.slice(3).replace(/^\d+\.\d+ /, '').trim(), lines: [] })
     else if (line.startsWith('- ')) out.at(-1)?.lines.push(line.slice(2).trim())
   }
   return out
