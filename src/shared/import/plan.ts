@@ -146,8 +146,14 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
     taken.has(id) ? 'before' : r.done ? (cleared.has(same(r.title)) ? 'here' : null) : [r.title, inTray(r)].some((t) => open.has(same(t))) || choreNamed(choresOf(s), choreTitle(r.title)) || recipes.has(same(r.title)) ? 'here' : null
 
   const seen = new Set<string>()
-  const rows = read.rows.map((row) => {
-    const id = idOf(row)
+  const existing = new Set(s.ledgers.flatMap((l) => [same(l.name), same(l.code)]))
+  const projects = new Set(read.rows.filter((r) => r.group && !existing.has(keyOf(r)) && !INBOX.test(r.group) && (!r.done || choices.done)).map(keyOf))
+  const crowded = projects.size > LEDGER_CAP - s.ledgers.length
+  const rows = read.rows.map((original) => {
+    const row = crowded && original.area && projects.has(keyOf(original))
+      ? { ...original, group: original.area, section: [original.group, original.section].filter(Boolean).join(' / ') }
+      : original
+    const id = idOf(original)
     // The very same line twice in one list, day and notes and all.
     const all = [keyOf(row), same(row.title), row.due?.day, row.notes, row.done].join('|')
     const twice = !row.key && seen.has(all)
@@ -255,7 +261,7 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
     const ledger = ledgerOf(key)
 
     // What a chore or a recipe has no place for stays with a task: they keep a name and their days, and nothing else.
-    const plain = !row.notes && !row.checklist.length && !row.link && !row.remindAt && !row.place
+    const plain = !row.someday && !row.notes && !row.checklist.length && !row.link && !row.remindAt && !row.place
     if (row.repeat?.as && !row.done && choices.repeats === 'back' && plain) {
       const as = row.repeat.as
       const extra = row.tags.length > 0 || row.section !== null || row.priority !== null
@@ -306,6 +312,7 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
       id, title: named ? inTray(row) : row.title, ledgerId: ledger?.id ?? null, notes: cut(noted(body, about), NOTES_MAX),
       due, notBefore: from !== null && due !== null && from >= due ? null : from,
       checklist: row.checklist.map(stepText).filter(Boolean), estimateMin: row.estimateMin, rush: !!row.rush && !row.done,
+      ...(row.someday && !row.done ? { someday: true } : {}),
       ...(row.priority ? { level: LEVEL[row.priority] } : {}), ...(sectionId ? { sectionId } : {}),
       ...(again ? { repeat: again } : {}), ...(remindAt !== null ? { remindAt } : {}), ...(row.place ? { place: row.place } : {}), ...(tags.length ? { tags } : {}),
       ...(createdAt !== null && createdAt <= now ? { createdAt } : {}), ...(doneAt === null ? {} : { doneAt }),

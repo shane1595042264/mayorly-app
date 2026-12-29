@@ -152,7 +152,7 @@ describe('JSON', () => {
     expect(got.kind).toBe('things')
     expect(got.rows.map(says)).toEqual([
       { title: 'Ferns', group: 'Garden', notBefore: day('2026-12-30'), due: day('2027-01-02'), tags: ['wet'], checklist: [step('Water'), step('Feed', true)] },
-      { title: 'Dig', group: 'Garden', section: 'Beds', tags: ['someday'] },
+      { title: 'Dig', group: 'Garden', section: 'Beds', someday: true },
       { title: 'Dentist', group: 'Home', done: true, doneAt: day('2026-12-20', 600, 'UTC') },
     ])
     expect(got.unread).toEqual([{ line: 0, text: 'Garden: All of it', why: 'Written on the project itself' }])

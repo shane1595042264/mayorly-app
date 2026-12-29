@@ -1,7 +1,7 @@
 import { android } from './android'
 import { accountCopy, dayAt, mergeStates, migrate, type MayorlyState } from '@core/index'
 import { exported, type ExportKind } from '../shared/export'
-import { IMPORT_BYTES, IMPORT_TYPES, textOf, type GroupPlan, type ImportFile, type Plan, type To } from '../shared/import'
+import { IMPORT_TYPES, type GroupPlan, type Plan, type To } from '../shared/import'
 import type { PhoneEngine } from './engine'
 import { native } from './platform'
 
@@ -52,11 +52,7 @@ export const HANDED: Record<Handed, string> = { shared: 'Handed over.', saved: '
 /** What the picker offers. Named one by one: with nothing said iOS offers the camera too, which Mayorly may not use and has no need of. */
 export const ACCEPT = [...IMPORT_TYPES.map((x) => `.${x}`), 'text/csv', 'text/plain', 'text/markdown', 'text/calendar', 'application/json'].join(',')
 
-/** The files somebody picked, as text. */
-export const filesOf = (picked: Pick<File, 'name' | 'size' | 'arrayBuffer'>[]): Promise<ImportFile[]> => Promise.all(picked.map(async (f) => {
-  if (f.size > IMPORT_BYTES) throw new Error(`${f.name} is too big to be a list of tasks.`)
-  return { name: f.name, text: textOf(new Uint8Array(await f.arrayBuffer())) }
-}))
+export { openFiles as filesOf } from '../shared/import/archive'
 
 export const wordOf = (to: To): string => (to.kind === 'ledger' ? `ledger:${to.id}` : to.kind)
 export const toOf = (word: string): To => (word.startsWith('ledger:') ? { kind: 'ledger', id: word.slice(7) } : { kind: word as 'new' })

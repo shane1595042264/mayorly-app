@@ -20,6 +20,7 @@ import { answerWith, bodyText, inTurn, jsonOf, STATE_LIMIT, TAKES, writeDocument
 import { keepDay, mountHistory } from './history.js'
 import { mountHealth } from './health.js'
 import { mountCrash } from './crash.js'
+import { mountMoveIn } from './movein.js'
 import { mountWebApp } from './webapp.js'
 import { mountPush } from './push.js'
 import { mountDoor } from './door.js'
@@ -62,6 +63,7 @@ mountMcp(app)
 mountSiri(app)
 mountHealth(app)
 mountCrash(app)
+mountMoveIn(app)
 mountWebApp(app)
 mountPush(app)
 mountDoor(app)

@@ -204,6 +204,8 @@ export interface ImportItem {
   place?: TaskPlace | null
   tags?: string[]
   createdAt?: Epoch
+  /** An open task already set aside in the other app starts in Someday. */
+  someday?: boolean
   /** Done there already: it comes in cleared, and pays nothing. */
   doneAt?: Epoch
 }

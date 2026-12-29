@@ -1,5 +1,7 @@
 import { exported } from '../../../shared/export'
-import { IMPORT_TYPES, textOf } from '../../../shared/import'
+import { openFiles } from '../../../shared/import/archive'
+import { connection } from '../../../shared/import/claim'
+import { IMPORT_TYPES, blankRow } from '../../../shared/import'
 import {
   accountCopy, clearing, deskEntry, firstRunState, migrate, nextChore, randomTask, reduce, ringsAgain, scheduledNow, shownChore, RULE_HOTKEY, SLEEP_GAP_MS, switchToAction, clockHere,
   type Action, type HotkeyAction, type HudEvent, type MayorlyState,
@@ -71,6 +73,7 @@ export function createWebBridge(): Bridge {
   // ?demo seeds sample data, ?fresh starts from first run, ?art is the art bench with no HUD on it.
   // None of them touches storage.
   const params = new URLSearchParams(location.search)
+  let demoSource = ''
   const demo = params.has('demo')
   const scratch = demo || params.has('fresh') || params.has('art')
   const demoClerk = scratch && params.has('clerk')
@@ -579,9 +582,21 @@ export function createWebBridge(): Bridge {
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
       return a.download
     },
-    pickImport: () => new Promise((done) => {
+    moveIn: {
+      ...(scratch ? {
+        enabled: async () => ['todoist', 'ticktick'] as ('todoist' | 'ticktick')[],
+        start: (app: string) => { demoSource = app },
+        claim: async () => demoSource === 'ticktick'
+          ? JSON.stringify({ from: 'ticktick', projects: [{ project: { id: '1', name: 'Home' }, tasks: [{ title: 'Water the plants' }] }] })
+          : JSON.stringify({ from: 'todoist', items: [{ content: 'Send the invoice' }] }),
+      } : connection(location.origin, (url) => { window.open(url, '_blank', 'noopener') }, 'page')),
+      found: async () => scratch ? { platform: 'darwin', ids: ['things', 'reminders', 'todoist'] } : { platform: 'web', ids: [] },
+      local: async (id) => ({ kind: id === 'things' ? 'things' : 'reminders', rows: [{ ...blankRow(id === 'things' ? 'Send the invoice' : 'Water the plants'), group: id === 'things' ? 'Work' : 'Home' }], unread: [], left: [] }),
+      hold: () => {},
+    },
+    pickImport: () => new Promise((done, fail) => {
       const input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: IMPORT_TYPES.map((x) => `.${x}`).join(',') })
-      input.onchange = async () => done(await Promise.all([...(input.files ?? [])].map(async (f) => ({ name: f.name, text: textOf(new Uint8Array(await f.arrayBuffer())) }))))
+      input.onchange = () => void openFiles([...(input.files ?? [])]).then(done, fail)
       input.oncancel = () => done(null)
       input.click()
     }),

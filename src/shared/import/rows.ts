@@ -30,6 +30,8 @@ export interface Row {
   checklist: Step[]
   /** The project or the list it is in. */
   group: string | null
+  /** Parent shared by projects that can fit together in one ledger when the shelf is full. */
+  area?: string | null
   /** The section, heading, column or folder between the two: a section of the ledger it goes into. */
   section: string | null
   tags: string[]
@@ -37,6 +39,8 @@ export interface Row {
   /** Ahead of everything else, which only Mayorly's own files say. */
   rush?: boolean
   estimateMin: number | null
+  /** Set aside without a date, distinct from an ordinary unscheduled task. */
+  someday?: boolean
   done: boolean
   doneAt: When | null
   createdAt: When | null
@@ -62,11 +66,11 @@ export interface Unread {
   why: string
 }
 
-export type Kind = 'todoist' | 'ticktick' | 'outlook' | 'things' | 'google' | 'ics' | 'csv' | 'json' | 'markdown' | 'text' | 'taskpaper' | 'reminders' | 'mayorly' | 'none'
+export type Kind = 'enex' | 'todoist' | 'ticktick' | 'outlook' | 'things' | 'google' | 'ics' | 'csv' | 'json' | 'markdown' | 'text' | 'taskpaper' | 'reminders' | 'mayorly' | 'none'
 
 /** What each is called on the screen. */
 export const KIND_NAMES: Record<Kind, string> = {
-  todoist: 'Todoist', ticktick: 'TickTick', outlook: 'Outlook or Microsoft To Do', things: 'Things', google: 'Google Tasks', ics: 'Reminders (ICS)', csv: 'A table (CSV)', json: 'JSON', markdown: 'Markdown', text: 'A list', taskpaper: 'TaskPaper', reminders: 'Apple Reminders', mayorly: 'Mayorly', none: 'Nothing to read',
+  enex: 'Evernote', todoist: 'Todoist', ticktick: 'TickTick', outlook: 'Outlook or Microsoft To Do', things: 'Things', google: 'Google Tasks', ics: 'Reminders (ICS)', csv: 'A table (CSV)', json: 'JSON', markdown: 'Markdown', text: 'A list', taskpaper: 'TaskPaper', reminders: 'Apple Reminders', mayorly: 'Mayorly', none: 'Nothing to read',
 }
 
 /** What a column of a table can be. */
@@ -114,10 +118,12 @@ export function joined(reads: Read[]): Read {
   const some = reads.filter((r) => r.rows.length || r.unread.length)
   if (some.length < 2) return some[0] ?? reads.find((r) => r.state) ?? reads[0] ?? { kind: 'none', rows: [], unread: [], left: [], problem: 'There is nothing in it.' }
   const kinds = new Set(some.map((r) => r.kind))
+  const rows = some.flatMap((r) => r.rows)
+  const unread = some.flatMap((r) => r.unread)
+  if (rows.length > MOST_ROWS) unread.push({ line: 0, text: `${rows.length - MOST_ROWS} more`, why: `One import takes ${MOST_ROWS} tasks at most` })
   return {
     kind: kinds.size === 1 ? some[0].kind : 'text',
-    rows: some.flatMap((r) => r.rows).slice(0, MOST_ROWS),
-    unread: some.flatMap((r) => r.unread),
+    rows: rows.slice(0, MOST_ROWS), unread,
     left: [...new Set(some.flatMap((r) => r.left))],
   }
 }

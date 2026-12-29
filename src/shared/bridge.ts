@@ -484,8 +484,14 @@ export interface Bridge {
   exportState(): Promise<string | null>
   /** A page of its own (shared/printpage.ts) to the system's print dialog. Absent in a browser, which prints a frame. */
   print?(html: string): Promise<void>
-  /** Replaces the state with a JSON export the user picks, after a backup. */
-  /** Files of another app, picked by the person and read as text; null when they picked none. */
+  /** Sign-in and discovery are separate from reading local data, which needs an explicit choice. */
+  moveIn: import('./import/claim').Connection & {
+    found(): Promise<{ platform: string; ids: string[] }>
+    local(id: string, here: import('./import').Here): Promise<import('./import').Read>
+    /** Keep the deck in front for files and local reads, but yield to browser sign-in. */
+    hold(on: boolean): void
+  }
+  /** The files picked, opened together, or null if the picker was cancelled. */
   pickImport(): Promise<ImportFile[] | null>
   /** What an import comes to, carried out in one go after a copy to backups. */
   runImport(actions: PlanAction[]): Promise<void>
@@ -790,6 +796,13 @@ export const IPC = {
   seenBuild: 'mayorly:seen-build',
   exportState: 'mayorly:export-state',
   print: 'mayorly:print',
+  found: 'mayorly:found-apps',
+  local: 'mayorly:read-app',
+  holdImport: 'mayorly:hold-import',
+  enabled: 'mayorly:online-apps',
+  signImport: 'mayorly:sign-import',
+  cancelImport: 'mayorly:cancel-import',
+  claimImport: 'mayorly:claim-import',
   pickImport: 'mayorly:pick-import',
   runImport: 'mayorly:run-import',
   importOwn: 'mayorly:import-own',

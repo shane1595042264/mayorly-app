@@ -19,6 +19,7 @@ import { isTopSheet } from '../sheets'
 import { act, current, useMayorly } from '../store'
 import { holdToast, showToast } from '../toast'
 import { closeHelp, endWelcome, iconFor, pickJob, pickOffer, pickOwn, signedHere, STEPS, toStep, useWelcome, type Step } from '../welcome'
+import { Sources } from './MoveIn'
 import { Help } from './Help'
 import '../welcome.css'
 
@@ -111,7 +112,7 @@ function Welcome() {
   )
 }
 
-const page = (step: Step): ReactNode => (step === 'parts' ? <Parts /> : step === 'hours' ? <Hours /> : <FirstTask />)
+const page = (step: Step): ReactNode => (step === 'parts' ? <Hello /> : step === 'move' ? <Move /> : step === 'ledgers' ? <Parts /> : step === 'hours' ? <Hours /> : <FirstTask />)
 
 /** What a screen has to say, scrolling where it is long, over the one button that goes on. */
 function Screen({ title, lead, art, foot, children }: { title: string; lead: ReactNode; art?: ReactNode; foot: ReactNode; children?: ReactNode }) {
@@ -147,6 +148,26 @@ const Tomato = () => (
 
 // ---- what it is, and the parts of a life ----
 
+function Hello() {
+  const [signing, setSigning] = useState(false)
+  if (signing) return <SignIn back={() => setSigning(false)} />
+  return <Screen title={SLOGAN} art={<Tomato />} lead={WHAT} foot={<>
+    <button className="primary" onClick={() => toStep('move')}>Bring your tasks with you</button>
+    <button className="welc-else" onClick={() => toStep('ledgers')}>Start fresh</button>
+    {accountsAvailable && (appleAvailable() || googleAvailable()) && <button className="welc-else" onClick={() => setSigning(true)}>I have Mayorly already. Sign in</button>}
+  </>} />
+}
+
+function Move() {
+  const next = () => toStep('ledgers')
+  const [finished, finish] = useState(false)
+  return <Screen title="Bring your tasks with you" lead="See what comes in before you decide." foot={
+    <button className={finished ? 'primary' : 'welc-else'} onClick={next}>{finished ? 'Choose ledgers' : 'Start fresh'}</button>
+  }>
+    <Sources next={next} onFinished={finish} />
+  </Screen>
+}
+
 function Parts() {
   const s = useMayorly()
   const { offers: on, own } = useWelcome()
@@ -180,9 +201,8 @@ function Parts() {
   if (signing) return <SignIn back={() => setSigning(false)} />
   return (
     <Screen
-      art={<Tomato />}
-      title={SLOGAN}
-      lead={<>{WHAT} Which parts does your life have? Each becomes a ledger, the place its tasks are filed under.</>}
+      title="Which parts does your life have?"
+      lead="Each becomes a ledger, the place its tasks are filed under."
       foot={
         <>
           <button type="button" className="primary" onClick={() => { add(); tap(); toStep('hours') }}>{some ? 'Go on with these' : s.ledgers.length ? 'Go on' : 'Go on without'}</button>
@@ -194,7 +214,7 @@ function Parts() {
         {s.ledgers.map((l) => (
           <span key={l.id} className="welc-part is-there" style={{ '--c': THEME_COLORS[l.theme ?? 'amber'] } as CSSProperties}>
             <Glyph name={l.glyph} size={22} />
-            <span className="welc-words"><b>{l.name}</b><span>Yours already.</span></span>
+            <span className="welc-words"><b>{l.name}</b><span>{l.id.startsWith('import:ledger:') ? 'Made from your tasks.' : 'Yours already.'}</span></span>
             <Check size={16} weight="bold" aria-hidden />
           </span>
         ))}

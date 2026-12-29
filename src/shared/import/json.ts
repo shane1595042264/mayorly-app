@@ -1,3 +1,5 @@
+import { online } from './online'
+import { exported } from './exports'
 import { dateOf } from './dates'
 import { columnsOf } from './columns'
 import { blankRow, joined, nested, noted, titled, type Here, type Read, type Row, type Unread, type When } from './rows'
@@ -40,7 +42,7 @@ function things(all: unknown[], here: Here): Read {
     const tags = list(a.tags).map(str).filter(Boolean)
     rows.push({
       ...blankRow(title), link, notes: str(a.notes).trim(), due: day(a.deadline), notBefore: day(a.when), group: group ?? (str(a.list) || null), section: section ?? (str(a.heading) || null),
-      tags: /^someday$/i.test(str(a.when)) ? [...tags, 'someday'] : tags,
+      tags, someday: /^someday$/i.test(str(a.when)),
       checklist: list(a['checklist-items']).flatMap((c) => (isObj(c) && isObj(c.attributes) && str(c.attributes.title) ? [{ text: str(c.attributes.title), done: !!(c.attributes.completed || c.attributes.canceled), depth: 0 }] : [])),
       done: !!(a.completed || a.canceled), doneAt: day(a['completion-date']), createdAt: day(a['creation-date']), key: str(x.id) || null,
     })
@@ -133,6 +135,8 @@ export function readJson(text: string, here: Here, choice: Choice = {}): Read | 
   const state = mayorlyIn(v)
   if (state) return { kind: 'mayorly', rows: [], unread: [], left: [], state }
   if (isThings(v)) return things(v as unknown[], here)
+  const specific = isObj(v) ? online(v, here, google) ?? exported(v, here) : Array.isArray(v) ? exported({ data: v }, here) : null
+  if (specific) return specific
   const lists = googleLists(v)
   if (lists) return google(lists, here)
   const found = named(v)

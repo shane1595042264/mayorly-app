@@ -307,6 +307,11 @@ export const STEPS: readonly Step[] = [
   },
   {
     id: 5,
+    what: 'public client ids for importing tasks',
+    sql: 'CREATE TABLE IF NOT EXISTS movein_clients (app text PRIMARY KEY, client_id text NOT NULL);',
+  },
+  {
+    id: 6,
     what: 'who pays for Premium, and what the AI of a month cost',
     sql: `
     -- Which subscription of Stripe's an account has, and how it stood when it was last asked about (premium.ts).

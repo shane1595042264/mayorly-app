@@ -15,7 +15,12 @@ import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { modelName } from '../shared/ask'
 import { filedSince, makeCapture } from '../shared/capture'
 import { exported, type ExportKind } from '../shared/export'
-import { IMPORT_BYTES, IMPORT_TYPES, textOf, type ImportFile, type PlanAction } from '../shared/import'
+import { claims, signInUrl } from '../shared/import/claim'
+import { loopback } from './loopback'
+import { signIns } from '../shared/import/apps'
+import { openFiles } from '../shared/import/archive'
+import { found, inWorker } from './otherapps'
+import { IMPORT_TYPES, type ImportFile, type PlanAction } from '../shared/import'
 import type { Room } from '../shared/meaning'
 import { makeTell } from '../shared/tell'
 import { makeUndo } from '../shared/undo'
@@ -313,6 +318,7 @@ function boot() {
   // A file dialog of our own takes focus too; it is not a reason to close.
   let opened = 0
   let dialogOpen = false
+  let importing = false
   // Off macOS the overlay is a topmost window over the whole work area, so a dialog nobody owns
   // opens beneath it; owned by the overlay it stays on top. The Mac panel gets no sheet.
   // On a Mac it is app-modal while the deck floats above everything, so the overlay yields
@@ -345,7 +351,7 @@ function boot() {
   })
   ipcMain.on(IPC.setMode, (_e, mode: UiMode) => { if (mode !== 'field') opened = Date.now() })
   overlay.win.on('blur', () => {
-    if (!dialogOpen && overlay.mode !== 'field' && Date.now() - opened > 400) send(IPC.command, 'close')
+    if (!dialogOpen && !importing && overlay.mode !== 'field' && Date.now() - opened > 400) send(IPC.command, 'close')
   })
   const togglePause = () => {
     const st = engine.state.desk.status
@@ -1301,16 +1307,38 @@ function boot() {
     }
   })
   // Files of another app: read here, looked over in the card (deck/ImportCard.tsx), carried out below.
+  const importDevice = { platform: process.platform, home: app.getPath('home'), temp: app.getPath('temp'), local: process.env.LOCALAPPDATA, roaming: process.env.APPDATA, programs: process.env.ProgramFiles }
+  let listening: AbortController | undefined
+  const moveIn = claims(config.apiUrl)
+  ipcMain.on(IPC.holdImport, (_, on) => { importing = on === true })
+  ipcMain.handle(IPC.found, () => ({ platform: importDevice.platform, ids: found(importDevice) }))
+  ipcMain.handle(IPC.local, (_, id, here) => {
+    const read = () => inWorker(id, importDevice, here)
+    return process.platform === 'darwin' ? asks(read) : read()
+  })
+  ipcMain.handle(IPC.enabled, () => moveIn.enabled())
+  ipcMain.on(IPC.cancelImport, () => listening?.abort())
+  ipcMain.handle(IPC.signImport, (_, id, challenge) => {
+    if (!config.apiUrl || !signIns.includes(id) || !/^[\w-]{43}$/.test(challenge)) throw new Error('Could not start sign-in')
+    importing = false
+    // Even a quick Enter should let the browser take the focus during the deck's opening animation.
+    opened = 0
+    listening?.abort()
+    listening = new AbortController()
+    return loopback({
+      path: '/movein', done: 'Done.', wait: 600000, signal: listening.signal,
+      open: (port) => shell.openExternal(signInUrl(config.apiUrl, id, challenge, port)),
+    })
+  })
+  ipcMain.handle(IPC.claimImport, (_, verifier, code) => moveIn.claim(verifier, code))
   ipcMain.handle(IPC.pickImport, async (): Promise<ImportFile[] | null> => {
     dialogOpen = true
     try {
       const r = await openDialog({ title: 'Import tasks', filters: [{ name: 'Tasks from another app', extensions: IMPORT_TYPES }, { name: 'All files', extensions: ['*'] }], properties: ['openFile', 'multiSelections'] })
       if (r.canceled || !r.filePaths.length) return null
-      return r.filePaths.map((path) => {
-        // The bytes of a spreadsheet or a picture say nothing as text; `read` says so by the name.
-        if (statSync(path).size > IMPORT_BYTES) throw new Error(`${basename(path)} is too big to be a list of tasks.`)
-        return { name: basename(path), text: textOf(readFileSync(path)) }
-      })
+      return await openFiles(r.filePaths.map((path) => ({
+        name: basename(path), size: statSync(path).size, arrayBuffer: async () => Uint8Array.from(readFileSync(path)).buffer,
+      })))
     } finally {
       dialogOpen = false
     }

@@ -12,11 +12,15 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "AuthSession")
 public class AuthSession extends Plugin {
     private PluginCall pending;
+    // The two flows use the same scheme but must not accept each other's replies.
+    private String expected;
 
     @PluginMethod
     public void start(PluginCall call) {
         Uri url = Uri.parse(call.getString("url", ""));
-        if (!"https".equals(url.getScheme()) || !"/phone/signin".equals(url.getPath())
+        String path = url.getPath();
+        boolean importing = path != null && path.matches("/movein/[a-z]+/start");
+        if (!"https".equals(url.getScheme()) || (!importing && !"/phone/signin".equals(path))
                 || !"mayorly".equals(call.getString("callbackScheme"))) {
             call.reject("Invalid sign-in address");
             return;
@@ -26,6 +30,7 @@ public class AuthSession extends Plugin {
                 call.reject("Sign-in already open");
                 return;
             }
+            expected = importing ? "movein" : "signed-in";
             pending = call;
             // A null session asks for a Custom Tab. Other browsers handle an ordinary VIEW.
             Intent open = new Intent(Intent.ACTION_VIEW, url);
@@ -47,7 +52,7 @@ public class AuthSession extends Plugin {
     protected void handleOnNewIntent(Intent intent) {
         Uri back = intent.getData();
         if (pending == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || back == null
-                || !"mayorly".equals(back.getScheme()) || !"signed-in".equals(back.getAuthority())) return;
+                || !"mayorly".equals(back.getScheme()) || !expected.equals(back.getAuthority())) return;
         JSObject result = new JSObject();
         result.put("url", back.toString());
         pending.resolve(result);

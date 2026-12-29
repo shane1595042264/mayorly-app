@@ -11,14 +11,14 @@ import { localGlyph } from './glyphs'
 // Mayorly's panels close as another app takes the focus, which signing in through the browser always does, so a welcome
 // that was begun is kept at its step and is there again when the deck is.
 
-export const STEPS = ['hello', 'ledgers', 'hours', 'here', 'keys'] as const
+export const STEPS = ['hello', 'move', 'ledgers', 'hours', 'here', 'keys'] as const
 export type Step = (typeof STEPS)[number]
 
 /** The welcome stepped aside for the real thing: the box is up for a first line (`had`: all there was before), or the deck shows what became of it. */
 export type Coach = { at: 'write'; had: ReadonlySet<string> } | { at: 'flow'; first: First }
 
 export interface WelcomeView {
-  card: 'welcome' | 'help' | null
+  card: 'welcome' | 'import' | 'help' | null
   step: Step
   /** Which way the last step went, for how the next one comes in. */
   way: 1 | -1
@@ -96,6 +96,9 @@ const past = () => STEPS.indexOf(view.step) > STEPS.indexOf('ledgers')
 export function openWelcome(step: Step = 'hello') {
   remember(step)
   set({ card: 'welcome', step, way: 1, coach: null, error: null })
+}
+export function openImport() {
+  set({ card: 'import' })
 }
 export function openHelp() {
   set({ card: 'help' })

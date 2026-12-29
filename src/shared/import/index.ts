@@ -1,4 +1,5 @@
 import { LOG_COLUMNS } from '../export'
+import { evernote } from './exports'
 import { readIcs } from './ics'
 import { readJson } from './json'
 import { readReminders } from './reminders'
@@ -16,8 +17,8 @@ export * from './paste'
 export { remindersOf, remindersWord, type RemindersRead } from './reminders'
 export type { Choice } from './table'
 
-/** What the picker offers first. The spreadsheets among them are not read, but somebody who picks one is told what to do. */
-export const IMPORT_TYPES = ['csv', 'tsv', 'txt', 'md', 'markdown', 'taskpaper', 'json', 'ics', 'xlsx', 'xls', 'zip']
+/** What the picker offers. archive.ts opens ZIP and XLSX before the text reaches read. */
+export const IMPORT_TYPES = ['csv', 'tsv', 'txt', 'md', 'markdown', 'taskpaper', 'json', 'ics', 'xlsx', 'xls', 'zip', 'enex']
 /** A list of tasks is never this big: 32 MB. */
 export const IMPORT_BYTES = 32 * 1024 * 1024
 
@@ -59,10 +60,11 @@ export function read(text: string, fileName: string, here: Here, choice: Choice 
   if (/^(?:xlsx?|ods|numbers)$/.test(ext) || start.startsWith('PK')) return none('This is a spreadsheet. Save it as CSV first, then choose that.')
   if (!start) return none('There is nothing in it.')
   if (start.slice(0, 4000).includes('\u0000')) return none('This is not a file with text in it.')
-  if (/^<(?:\?xml|!doctype|html|opml)/i.test(start)) return none('This is a web page or an XML file. Mayorly reads CSV, JSON, ICS, Markdown and plain text.')
+  const enex = ext === 'enex' || /<en-export\b/i.test(start.slice(0, 2000))
+  if (!enex && /^<(?:\?xml|!doctype|html|opml)/i.test(start)) return none('This is a web page or an XML file. Mayorly reads CSV, JSON, ICS, Markdown and plain text.')
   if (start.startsWith(`${LOG_COLUMNS.join(',')}\r`) || start.startsWith(`${LOG_COLUMNS.join(',')}\n`)) return none('This is Mayorly\'s time log. It says when you worked on what, and has no tasks in it to bring in.')
 
-  const got = /^[{[]/.test(start) && !/^\[[ xX]?\]\s/.test(start) ? readReminders(start, here) ?? readJson(start, here, choice) : null
+  const got = enex ? evernote(start, here) : /^[{[]/.test(start) && !/^\[[ xX]?\]\s/.test(start) ? readReminders(start, here) ?? readJson(start, here, choice) : null
   if (!got && ext === 'json') return none('This JSON file is broken: it ends or begins in the wrong place.')
   const all = got ?? readIcs(text, fileTitle(fileName), here) ?? (/^(?:md|markdown|taskpaper)$/.test(ext) ? null : readTable(text, fileName, here, /^(?:csv|tsv|tab)$/.test(ext), choice)) ?? readText(text, fileName, here)
   if (all.rows.length > MOST_ROWS) {
