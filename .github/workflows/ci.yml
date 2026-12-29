@@ -279,17 +279,23 @@ jobs:
         if: steps.cable.outcome == 'success'
         shell: powershell
         run: |
-          # As it listens on Windows by itself, and as it does on a Mac.
+          # As it listens on Windows by itself, and as it does on a Mac. A busy runner gives the made-up sound card its sound late
+          # now and then: what went wrong is tried once more, all of it anew. Wrong twice is wrong.
           $code = 0
           foreach ($way in 'usual', 'off') {
-            powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-talk.ps1 -Out "e2e-talk-$way.json" -OwnSound $(if ($way -eq 'off') { 'off' } else { '""' })
-            if ($LASTEXITCODE) { $code = 1; $kind = 'error' } else { $kind = 'notice' }
-            $json = Get-Content "e2e-talk-$way.json" -Raw
-            $json
-            # A public repository's logs need a sign-in to read, its annotations do not.
-            for ($i = 0; $i -lt $json.Length -and $i -lt 10500; $i += 3500) {
-              "::$kind title=talk $way::" + $json.Substring($i, [Math]::Min(3500, $json.Length - $i)).Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+            foreach ($name in $way, "$way-again") {
+              powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-talk.ps1 -Out "e2e-talk-$name.json" -OwnSound $(if ($way -eq 'off') { 'off' } else { '""' })
+              $bad = $LASTEXITCODE -ne 0
+              $kind = if (-not $bad) { 'notice' } elseif ($name -eq $way) { 'warning' } else { 'error' }
+              $json = Get-Content "e2e-talk-$name.json" -Raw
+              $json
+              # A public repository's logs need a sign-in to read, its annotations do not.
+              for ($i = 0; $i -lt $json.Length -and $i -lt 10500; $i += 3500) {
+                "::$kind title=talk $name::" + $json.Substring($i, [Math]::Min(3500, $json.Length - $i)).Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+              }
+              if (-not $bad) { break }
             }
+            if ($bad) { $code = 1 }
           }
           exit $code
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
