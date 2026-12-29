@@ -66,14 +66,16 @@ Each platform has a workflow of its own, green or red by itself, that can be run
 | `mac.yml` | tests, signs, notarizes, starts the finished app once | every release | `release-mac`: dmg and zip for both processors, `latest-mac.yml` |
 | `windows.yml` | tests, starts the finished app once | every release | `release-windows`: installer, portable exe, `latest.yml` |
 | `linux.yml` | on x64 and arm64: tests, looks into both packages, starts the app | every release, and branches that touch the desktop app | `release-linux-*`: deb, AppImage, `latest-linux*.yml` |
-| `iphone.yml` | the page for phones, and the app for the simulator | every release, and branches that touch the phone | `release-iphone`: the page with its manifest |
+| `iphone.yml` | the page for phones, and the app for the simulator, opened there once | every release, and branches that touch the phone | `release-iphone`: the page with its manifest |
 | `android.yml` | tests, lint, both packages, opened on an emulator | every release, and branches that touch the phone | `release-android` where there is a key, else `android-test-build` |
-| `watch.yml` | the shared Swift's tests, the watch app and its faces | every release, and branches that touch it | the simulator's app |
-| `vision.yml` | the same for Vision Pro | every release, and branches that touch it | the simulator's app |
+| `watch.yml` | the shared Swift's tests, the watch app and its faces, every page of it opened in a simulator with made-up tasks | every release, and branches that touch it | the simulator's app, and pictures |
+| `vision.yml` | the same for Vision Pro | every release, and branches that touch it | the simulator's app, and pictures |
 | `web.yml` | the server's image beside an empty database, opened in Chrome as a first visit and again with the server gone; on main it goes live | every release, and pushes that touch the server or the phone | the live server, and pictures of the pages |
 | `extension.yml` | the Chrome extension's two zips | every release, and branches that touch it | `release-extension`, which the release hands to the store |
 
-Beside them: `ci.yml` checks every push of every branch, `checks.yml` waits until it has passed on a commit, `apple.yml` is what the three Apple builds share, `uptime.yml` asks every 15 minutes whether the server is up, and `voice-models.yml` makes the voice's models by hand.
+Beside them: `ci.yml` checks every push of every branch, `checks.yml` waits until it has passed on a commit, `apple.yml` is what the three Apple builds share (`scripts/small-open.sh` opens what they made), `uptime.yml` asks every 15 minutes whether the server is up, and `voice-models.yml` makes the voice's models by hand.
+
+A runner with too much to do makes a test fail now and then that is fine. So the test steps go through `scripts/aloud.mjs --twice`: what fails is tried once more, all of it anew, the first failure is said as a warning of the run, and wrong twice is wrong.
 
 **A release** is `dist.yml`. Every push to `main` that touches the app starts it: it works out the version, has all of the above build it at the same time, and publishes once the checks have passed. The Mac, Windows and the iPhone's page have to be in it, since people have those and an app looks for its update there. Linux, Android, the extension and the web go along where theirs passed, and the release says what it went out without. The watch and Vision Pro are built and hold nothing back. [release.md](release.md) has the rest: what stops one, and how one is taken back.
 

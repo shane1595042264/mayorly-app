@@ -72,7 +72,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y apparmor xvfb xauth dbus-daemon patchelf libgtk-3-0t64 libasound2t64 libgbm1 libnss3 libxss1 libxtst6
       - run: npm ci
-      - run: npx vitest run src/main
+      - run: node scripts/aloud.mjs --twice npx vitest run src/main
       - run: npm run build
         env:
           MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}

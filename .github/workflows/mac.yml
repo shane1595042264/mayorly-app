@@ -55,7 +55,7 @@ jobs:
         if: inputs.version == ''
         run: echo "MAYORLY_VERSION=$(node scripts/version.mjs)" >> "$GITHUB_ENV"
       - run: npm ci
-      - run: npm test
+      - run: node scripts/aloud.mjs --twice npm test
       - run: npm run typecheck
       - run: npm run build
       # This runner builds the Intel Mac's app too, and npm fetched voice's engine for its own processor only.

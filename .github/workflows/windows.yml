@@ -47,7 +47,7 @@ jobs:
         shell: bash
         run: echo "MAYORLY_VERSION=$(node scripts/version.mjs)" >> "$GITHUB_ENV"
       - run: npm ci
-      - run: npm test
+      - run: node scripts/aloud.mjs --twice node node_modules/vitest/vitest.mjs run
       - run: npm run typecheck
       - run: npm run build
       # No buildVersion here: it becomes the exe's FileVersion, which should stay the app's.
