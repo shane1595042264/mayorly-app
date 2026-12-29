@@ -1,0 +1,18 @@
+/* The phone welcome sits over ordinary sheets. Its preview must be on top. */
+.welc ~ .sheet-layer:has(.move-preview) { z-index: 26; }
+.move-sources { display: grid; gap: 12px; min-width: 0; font-size: 15px; line-height: 1.4; }
+.move-sources p, .move-sources ol { margin: 0; font-size: 14px; }
+.move-sources ol { padding-left: 22px; list-style: decimal; }
+.move-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.move-line:empty { display: none; }
+.move-line strong { flex: 1; }
+.move-line label { flex: 1; cursor: pointer; }
+.move-line span { font-size: 14px; }
+.move-apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(144px, 100%), 1fr)); gap: 6px; max-height: 180px; overflow: auto; }
+.move-sources .btn { min-height: 38px; height: auto; white-space: normal; font-size: 14px; padding: 7px 10px; }
+.move-sources .field { display: block; width: 100%; padding: 10px; font-size: 16px; resize: vertical; }
+.import-card .move-sources .field { background: transparent; color: var(--ink); border: 1px solid var(--line-2); }
+.import-card .move-sources .field:focus { border-color: var(--accent); }
+.import-card.move-card { overflow: auto; max-height: 88vh; font-size: 15px; }
+.move-card .btn { font-size: 14px; }
+.move-card .move-line span { color: var(--ink-2); }

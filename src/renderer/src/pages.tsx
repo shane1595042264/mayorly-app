@@ -57,6 +57,7 @@ function part<P extends object>(load: () => Promise<ComponentType<P>>, { web, st
 export const Deck = part(() => import('./deck/Deck').then((m) => m.Deck))
 export const PlusMenu = part(() => import('./plus/PlusMenu').then((m) => m.PlusMenu))
 export const Help = part(() => import('./deck/Help').then((m) => m.Help))
+export const MoveIn = part(() => import('./deck/MoveIn').then((m) => m.MoveIn))
 export const Welcome = part(() => import('./deck/Welcome').then((m) => m.Welcome))
 export const WelcomeCoach = part(() => import('./deck/Welcome').then((m) => m.WelcomeCoach))
 export const Immersive = part(() => import('./hud/Immersive').then((m) => m.Immersive), { web: true })

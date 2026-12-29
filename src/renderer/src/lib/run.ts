@@ -6,7 +6,7 @@ import { openLedger, requestDeckTab, requestFlowView, requestHeading, requestLed
 import { requestFeedback } from './feedback'
 import { HERE } from './keyCapture'
 import { keysFor } from './keymap'
-import { openHelp, openWelcome } from './welcome'
+import { openHelp, openImport, openWelcome } from './welcome'
 
 // A thing out of the list of everything, done (shared/commands.ts). What is a page of the deck, or a line of the box
 // itself, this page does; all else is the shell's, which has the shortcuts too and says on the pet what came of it.
@@ -56,7 +56,8 @@ function goTo(page: Page, open: (m: UiMode) => void) {
   else if (page.area) requestSettings(page.area, page.title)
   else requestDeckTab(page.tab)
   open('deck')
-  if (page.card === 'help') openHelp()
+  if (page.title === 'From another app') openImport()
+  else if (page.card === 'help') openHelp()
   else if (page.card === 'welcome') openWelcome()
   else if (page.card === 'keymap') press(page.tab, 'deck.keymap')
   else if (page.press) press(page.tab, page.press)

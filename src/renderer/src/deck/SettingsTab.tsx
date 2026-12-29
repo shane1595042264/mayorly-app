@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { AppleLogo, ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckMark, Gauge, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
+import { ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckMark, Gauge, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
 import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, clockHere, dayTime, DEFAULT_HOTKEYS, FEEDS_CAP, hourCycle, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type ReminderSettings, type EyeSettings, type MayorlyState, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
@@ -12,8 +12,7 @@ import { AGENT_NAME } from '../../../shared/aiswitch'
 import { untilText, webAllOff, WEB_FOR, WEB_FOREVER, webNext, webOf, webSet, WEB_TRIGGERS, webUntil } from '../../../shared/weboff'
 import { bridge } from '../bridge'
 import type { ExportKind } from '../../../shared/export'
-import { doneWords, remindersWord, takenBack, type ImportFile, type Plan, type RemindersRead } from '../../../shared/import'
-import { ImportFiles } from './ImportCard'
+import { openImport } from '../lib/welcome'
 import { hotkeyLabel, IS_MAC } from '../lib/keys'
 import { useHotkeyCapture } from '../lib/keyCapture'
 import { actionFor, GLOBAL_ACTIONS, keymapOpen, RULE_HOTKEYS } from '../lib/keymap'
@@ -346,7 +345,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
             <AnywhereRow />
             <AddAddress />
             <ApiRow />
-            <DataRows s={s} kind={kind} ownDates={ownDates} openNotes={openNotes} />
+            <DataRows s={s} kind={kind} openNotes={openNotes} />
             {kind === 'electron' && <DeleteAccountRow />}
           </Area>
 
@@ -630,30 +629,10 @@ function DeleteAccountRow() {
 }
 
 /** Where the data is, a way out and a way back in; then which build this is. */
-function DataRows({ s, kind, ownDates, openNotes }: { s: MayorlyState; kind: 'electron' | 'web'; ownDates: DatesView; openNotes: () => void }) {
+function DataRows({ s, kind, openNotes }: { s: MayorlyState; kind: 'electron' | 'web'; openNotes: () => void }) {
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
-  const [files, setFiles] = useState<ImportFile[] | null>(null)
-  /** What the last import made, for as long as this page is open. */
-  const [undo, setUndo] = useState<Plan | null>(null)
   const plain = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : String(e))
-  const [asking, setAsking] = useState(false)
-  /** What came of asking for Reminders, when it was nothing to look at. */
-  const [none, setNone] = useState<RemindersRead | null>(null)
-  const reminders = async () => {
-    setAsking(true)
-    setNone(null)
-    try {
-      const r = await bridge.dates!.reminders()
-      if (r.file) setFiles([r.file])
-      else setNone(r)
-    } catch (e) {
-      setNone({ access: 'unknown', file: null, error: plain(e) })
-    } finally {
-      setAsking(false)
-    }
-  }
-  const pick = () => bridge.pickImport().then((f) => f?.length && setFiles(f)).catch((e: unknown) => setMsg(plain(e)))
   const save = (k: ExportKind) => bridge.exportAs(k).then((p) => setMsg(p ? `Exported to ${p}` : null)).catch((e: unknown) => setMsg(`Could not write the file: ${plain(e)}`))
   useEffect(() => void bridge.getInfo().then(setInfo), [])
   const withFiles = [s.entries, s.leisure, s.trash].some((all) => all.some((x) => x.files?.length))
@@ -675,45 +654,22 @@ function DataRows({ s, kind, ownDates, openNotes }: { s: MayorlyState; kind: 'el
         {kind === 'electron' && info?.dataDir && <p className="field-help mono setting-path">{info.dataDir}</p>}
         <div className="form-actions">
           <button className="btn" onClick={() => void exported().catch((e: unknown) => setMsg(`Could not write the file: ${plain(e)}`))}>Export</button>
-          {kind === 'electron' && <button className="btn ghost" onClick={() => void pick()}>Import</button>}
+          <button className="btn ghost" onClick={openImport}>Import</button>
         </div>
         <p className="field-help">Not in it: AI keys, sign-ins to calendars and accounts, and sounds you uploaded. They stay on this computer.{withFiles && ' Pictures and files on tasks are only named in it.'}</p>
       </Row>
       {bridge.copies && <CopiesRow copies={bridge.copies} />}
       <Row title="From another app" desc="Todoist, TickTick, Microsoft To Do, Things, Google Tasks, Reminders, or any CSV, JSON, ICS, Markdown or text file. You see what comes in, and where it goes, before anything is made." setting="import, move in, todoist, ticktick, outlook, microsoft to do, things, google tasks, apple reminders, reminders app, csv, markdown, ics, json">
-        <div className="form-actions">
-          <button className="btn" onClick={() => void pick()}>Choose files</button>
-          {ownDates.reads && <button className="btn" disabled={asking} onClick={() => void reminders()}><AppleLogo size={16} weight="fill" aria-hidden />{asking ? 'Reading' : 'Bring in Apple Reminders'}</button>}
-        </div>
-        {ownDates.reads && <p className="field-help">From Reminders come the open ones of every list, with their days, alarms and notes. A subtask comes as a task of its own. Nothing in Reminders is changed.</p>}
-        {none && (
-          <div className="switch-rule-link" style={{ marginLeft: 0 }} role="status">
-            <span>{remindersWord(none, 'Mac')}</span>
-            {(none.access === 'denied' || none.access === 'writeOnly') && <button className="btn" onClick={() => void bridge.dates?.openSettings('reminders')}>Open Reminders settings</button>}
-          </div>
-        )}
+        <button className="btn" onClick={openImport}>Bring your tasks with you</button>
       </Row>
-      <Row title="Take your tasks out" desc="Files other programs open. The time log has a line for each run of the timer." setting="export, move out, csv, excel, markdown, time log, timesheet">
+      <Row title="Take your tasks out" desc="Take everything out again as JSON, or take your tasks as CSV and Markdown." setting="export, move out, csv, excel, markdown, time log, timesheet">
         <div className="form-actions">
           <button className="btn" onClick={() => void save('tasks')}>Tasks, CSV</button>
           <button className="btn" onClick={() => void save('markdown')}>Tasks, Markdown</button>
           <button className="btn" onClick={() => void save('time')}>Time log, CSV</button>
         </div>
-        {msg && (
-          <p className="field-help" role="status">
-            {msg}{' '}
-            {undo && <button className="btn ghost small" onClick={() => void bridge.runImport(takenBack(undo, s)).then(() => (setUndo(null), setMsg('Taken back. The tasks are in the trash.')))}>Undo</button>}
-          </p>
-        )}
+        {msg && <p className="field-help" role="status">{msg}</p>}
       </Row>
-      {files && (
-        <ImportFiles
-          s={s} files={files}
-          onCancel={() => setFiles(null)}
-          onImport={(plan) => void bridge.runImport(plan.actions).then(() => (setUndo(plan), setMsg(doneWords(plan))), (e: unknown) => setMsg(plain(e))).finally(() => setFiles(null))}
-          onMayorly={(state, how) => void bridge.importOwn(state, how).then((r) => (setUndo(null), setMsg(r.message)), (e: unknown) => setMsg(plain(e))).finally(() => setFiles(null))}
-        />
-      )}
       {kind === 'electron' && (
         <Row title="When Mayorly breaks" desc="A report says which version it was and where in the code it broke. No titles, no names, no folders, and not who sent it." setting="crash, report, error, bug, privacy, diagnostics">
           <Seg knob="crashReports" label="Send a report" value={s.settings.crashReports} options={[{ id: 'ask', label: 'Ask me' }, { id: 'always', label: 'Always' }, { id: 'never', label: 'Never' }]} onChange={(crashReports) => dispatch({ type: 'settings/update', patch: { crashReports } })} />

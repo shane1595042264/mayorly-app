@@ -146,8 +146,14 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
     taken.has(id) ? 'before' : r.done ? (cleared.has(same(r.title)) ? 'here' : null) : [r.title, inTray(r)].some((t) => open.has(same(t))) || choreNamed(choresOf(s), choreTitle(r.title)) || recipes.has(same(r.title)) ? 'here' : null
 
   const seen = new Set<string>()
-  const rows = read.rows.map((row) => {
-    const id = idOf(row)
+  const existing = new Set(s.ledgers.flatMap((l) => [same(l.name), same(l.code)]))
+  const projects = new Set(read.rows.filter((r) => r.group && !existing.has(keyOf(r)) && !INBOX.test(r.group) && (!r.done || choices.done)).map(keyOf))
+  const crowded = projects.size > LEDGER_CAP - s.ledgers.length
+  const rows = read.rows.map((original) => {
+    const row = crowded && original.area && projects.has(keyOf(original))
+      ? { ...original, group: original.area, section: [original.group, original.section].filter(Boolean).join(' / ') }
+      : original
+    const id = idOf(original)
     // The very same line twice in one list, day and notes and all.
     const all = [keyOf(row), same(row.title), row.due?.day, row.notes, row.done].join('|')
     const twice = !row.key && seen.has(all)

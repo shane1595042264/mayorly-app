@@ -20,7 +20,7 @@ export default defineConfig({
     resolve: { alias },
     define,
     // ear: the voice process, started by the shell (src/main/voice).
-    build: { rollupOptions: { input: { index: resolve('src/main/index.ts'), ear: resolve('src/main/voice/ear.ts') } } },
+    build: { rollupOptions: { input: { index: resolve('src/main/index.ts'), ear: resolve('src/main/voice/ear.ts'), movein: resolve('src/main/movein.ts') } } },
   },
   preload: {
     resolve: { alias },

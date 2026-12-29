@@ -251,7 +251,7 @@ function Ledgers({ s, say }: { s: MayorlyState; say: Say }) {
           <span key={l.id} className="wel-ledger is-there" style={{ '--c': THEME_COLORS[l.theme ?? 'amber'] } as CSSProperties}>
             <Check size={14} weight="bold" aria-hidden />
             <Glyph name={l.glyph} size={24} />
-            <span className="wel-ledger-words"><b>{l.name}</b><span>On your shelf already.</span></span>
+            <span className="wel-ledger-words"><b>{l.name}</b><span>{l.id.startsWith('import:ledger:') ? 'Made from your tasks.' : 'On your shelf already.'}</span></span>
           </span>
         ))}
         {offers.map((o, i) => (

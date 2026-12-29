@@ -1,11 +1,14 @@
 import { useMemo, useRef, useState } from 'react'
-import { AppleLogo, CaretDown, CaretRight, ClockCounterClockwise, FileCsv, FileMd, FileText, FolderOpen } from '@phosphor-icons/react'
+import { CaretDown, CaretRight, ClockCounterClockwise, FileCsv, FileMd, FileText } from '@phosphor-icons/react'
 import { counted, doneWords, joined, planOf, read, remindersWord, takenBack, whatItWas, type Choice, type Choices, type Field, type GroupPlan, type ImportFile, type Plan } from '../../shared/import'
 import { dayKey } from '../../shared/windows'
 import { appleReminders, hasReminders, openDatesSettings } from '../dates'
 import { captured, refuse, tap } from '../feel'
 import { ACCEPT, fileOf, filesOf, HANDED, handOver, ownIn, toOf, waysFor, wordOf, type OutKind } from '../movein'
-import { web } from '../platform'
+import { API_URL, web } from '../platform'
+import { ImportSources } from '../../renderer/src/lib/ImportSources'
+import { openLink } from '../../renderer/src/lib/Linked'
+import { connection } from '../../shared/import/claim'
 import { actAll, current, currentEngine, useMayorly } from '../store'
 import { Sheet, Toggle, useOpen } from './parts'
 import { Over, Pick, useSaid } from './SetupParts'
@@ -52,10 +55,16 @@ export function MoveOut({ onClose }: { onClose: () => void }) {
 
 // ------------------------------------------------------------------ in
 
+const online = connection(API_URL, openLink, 'page')
+
 export function MoveIn({ onClose }: { onClose: () => void }) {
+  return <Sheet title="Bring your tasks with you" onClose={onClose}><Sources /></Sheet>
+}
+
+export function Sources({ next }: { next?: () => void }) {
   const [open, show, close] = useOpen<ImportFile[]>()
   const [note, say, clear] = useSaid()
-  const [text, setText] = useState('')
+  const [finished, finish] = useState(false)
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const pick = async (picked: File[]) => {
@@ -88,8 +97,9 @@ export function MoveIn({ onClose }: { onClose: () => void }) {
     currentEngine().snapshot('before-import')
     actAll(plan.actions)
     captured()
-    setText('')
+    finish(true)
     say(doneWords(plan), () => {
+      finish(false)
       const back = takenBack(plan, current())
       actAll(back)
       say(back.length ? 'Taken back. The tasks are in the trash.' : 'There was nothing left to take back.')
@@ -104,25 +114,19 @@ export function MoveIn({ onClose }: { onClose: () => void }) {
     close()
   }
   return (
-    <Sheet title="Bring tasks in" onClose={onClose}>
-      <p className="help setup-lead">From Todoist, TickTick, Microsoft To Do, Things, Google Tasks or Reminders, or any CSV, JSON, ICS, Markdown or text file. You see what comes in, and where it goes, before anything is made.</p>
+    <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void pick([...e.dataTransfer.files]) }}>
       {note}
-      <button type="button" className="btn white setup-new" style={{ marginTop: 0 }} disabled={busy} onClick={() => { tap(); clear(); file.current?.click() }}><FolderOpen size={20} />{busy ? 'Reading' : 'Choose files'}</button>
-      {hasReminders() && (
-        <>
-          <button type="button" className="btn setup-new" disabled={busy} onClick={() => { tap(); clear(); void reminders() }}><AppleLogo size={20} weight="fill" />Bring in Apple Reminders</button>
-          <p className="help">The open ones of every list, with their days, alarms and notes. A subtask comes as a task of its own. Nothing in Reminders is changed.</p>
-        </>
-      )}
+      {finished && <p className="help">Look in the tray and your ledgers, or bring in another list.</p>}
+      {finished && next && <button className="btn white setup-save" onClick={next}>Choose ledgers</button>}
+      {busy ? <p role="status">Reading tasks</p> : <ImportSources phone connection={online} open={openLink}
+        device={hasReminders() ? { platform: 'ios', ids: ['reminders'] } : { platform: 'web', ids: [] }}
+        local={() => { tap(); clear(); void reminders() }} files={show} fresh={!finished ? next : undefined}
+        choose={() => { tap(); clear(); file.current?.click() }} />}
       <input ref={file} type="file" multiple accept={ACCEPT} hidden aria-hidden tabIndex={-1} onChange={(e) => void pick([...(e.target.files ?? [])])} />
-      <label className="label" htmlFor="paste-in">Or paste a list, one to a line</label>
-      <textarea id="paste-in" className="field setup-box is-paste" value={text} placeholder={'# Home\n- [ ] Clean the oven\n- [ ] Water the ferns'} onChange={(e) => setText(e.target.value)} />
-      <div className="setup-acts" style={{ marginTop: 10 }}>
-        <button type="button" className="btn" disabled={!text.trim()} onClick={() => { tap(); clear(); show([{ name: '', text }]) }}>Look at it</button>
-      </div>
-      <p className="help">A file Mayorly wrote itself comes back whole: Take your data out, Everything.</p>
+      {!web && <p className="help">Mayorly can also find Things on a Mac, Microsoft To Do on Windows and Obsidian on a computer.</p>}
+      <p className="help">A file Mayorly wrote itself comes back whole. Choose Everything in Take your data out.</p>
       <Over>{open && <Preview key={`import-${open.n}`} files={open.it} onImport={bring} onOwn={own} onClose={close} />}</Over>
-    </Sheet>
+    </div>
   )
 }
 
@@ -162,7 +166,7 @@ function Preview({ files, onImport, onOwn, onClose }: { files: ImportFile[]; onI
     <button type="button" className="setup-more" aria-expanded={shown} onClick={() => { tap(); setOpen(open === what ? null : what) }}>{shown ? <CaretDown size={14} /> : <CaretRight size={14} />}{label}</button>
   )
   return (
-    <Sheet title="Import" onClose={onClose} done="Cancel">
+    <Sheet title="Import" className="move-preview" onClose={onClose} done="Cancel">
       <p className="setup-what">{own ? 'Mayorly, its own data' : got.rows.length ? whatItWas(got) : got.problem ?? 'No tasks were found.'}</p>
       <p className="help setup-lead">{from}{!own && got.rows.length > 0 && `: ${coming === got.rows.length ? 'all to bring in' : `${many(coming)} to bring in, ${many(plan.out.done + plan.out.here + plan.out.before + plan.out.twice + plan.out.skip)} left out`}`}{plan.sections > 0 && `, under ${counted(plan.sections, 'new section')}`}.</p>
 

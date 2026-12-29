@@ -40,10 +40,10 @@ import { requestDeckTab, requestSettings } from './lib/deckTab'
 import { run } from './lib/run'
 import { openTask } from './lib/found'
 import { keepGrabbed } from './lib/useDraft'
-import { coach, endWelcome, openHelp, openWelcome, putAside, useWelcome, welcomeDue, welcomeNow } from './lib/welcome'
+import { coach, endWelcome, openHelp, openWelcome, putAside, toStep, useWelcome, welcomeDue, welcomeNow } from './lib/welcome'
 import { allThings, firstNew } from '../../shared/welcome'
 import { ARM_OF_ACTION, ARM_OF_COMMAND, isPick, onArm, pointArm, pointPick, takeArmHint, takePickHint } from './plus/arms'
-import { AnswerInPage, Deck, Help, Immersive, PlusMenu, Welcome, WelcomeCoach } from './pages'
+import { AnswerInPage, Deck, Help, Immersive, PlusMenu, MoveIn, Welcome, WelcomeCoach } from './pages'
 import { balance, scheduledNow, switcherAction, switcherRows } from '@core/index'
 import { current, dispatch, useEyeRing, useHudEvents, useMayorly, useVoiceLight } from './store'
 
@@ -389,9 +389,7 @@ export function App() {
     requestDeckTab('Flow')
   }, [])
   const bringTasks = useCallback(() => {
-    endWelcome()
-    pointNext.current = true
-    requestSettings('account', 'From another app')
+    toStep('move')
   }, [])
   const writeFirst = useCallback(() => {
     const st = current()
@@ -878,7 +876,8 @@ export function App() {
         {shown === 'switchLog' && <SwitchLog key="switchLog" close={close} hotkey={s.settings.hotkeys.switchLog} style={logAt} where={logRect?.where} />}
       </AnimatePresence>
 
-      {shown === 'deck' && w.card === 'welcome' && <Welcome s={s} leave={leaveWelcome} write={writeFirst} bring={bringTasks} />}
+      {shown === 'deck' && (w.card === 'import' || (w.card === 'welcome' && w.step === 'move')) && <MoveIn s={s} welcome={w.card === 'welcome'} />}
+      {shown === 'deck' && w.card === 'welcome' && w.step !== 'move' && <Welcome s={s} leave={leaveWelcome} write={writeFirst} bring={bringTasks} />}
       {shown === 'deck' && w.card === 'help' && <Help s={s} close={putAside} />}
       <AnimatePresence>
         {w.coach && shown === (w.coach.at === 'write' ? 'capture' : 'deck') && !w.card && <WelcomeCoach key={w.coach.at} s={s} coach={w.coach} leave={close} help={openHelp} />}

@@ -268,12 +268,28 @@ export function readTable(text: string, fileName: string, here: Here, sure: bool
   if (width < 2) return { kind: 'csv', unread: [], left: [], rows: records.slice(cols.title === undefined ? 0 : head + 1).map((r) => ({ ...blankRow(titled(at(r, 0)).title, r.line), group: fileGroup(fileName) })).filter((r) => r.title) }
   const headed = isHeader(first.cells, records.slice(head + 1), cols, here)
   const header = Array.from({ length: width }, (_, i) => (headed && plainCell(first.cells[i] ?? '').trim()) || `Column ${i + 1}`)
-  const body = records.slice(headed ? head + 1 : head)
+  // OmniFocus CSV includes the projects themselves. Asana and ClickUp label a few columns of their own.
+  const omni = upper.includes('TASK ID') && upper.includes('TYPE') && upper.includes('FLAGGED')
+  const body = records.slice(headed ? head + 1 : head).filter((r) => !omni || !/^(project|folder|context|group)$/i.test(at(r, upper.indexOf('TYPE'))))
   const columns: Columns = choice.columns ?? { ...cols, title: cols.title ?? wordiest(body, width) }
+  if (!choice.columns && upper.includes('TASK ID')) {
+    for (const [field, name] of Object.entries({ section: 'SECTION/COLUMN', link: 'TASK LINK', notes: 'TASK CONTENT', doneAt: 'DATE CLOSED', parent: 'PARENT TASK ID', estimate: 'TIME ESTIMATED' })) {
+      if (upper.includes(name)) columns[field as Field] = upper.indexOf(name)
+    }
+  }
   const days = body.flatMap((r) => (['due', 'notBefore', 'doneAt', 'createdAt'] as const).map((f) => at(r, columns[f])))
   const dayFirst = choice.dayFirst ?? dayFirstOf(days) ?? false
   const names = header.map(plainName)
   const kind: Kind = OUTLOOK.every((n) => names.includes(n)) ? 'outlook' : 'csv'
   const got = tableRows(header, body, columns, { ...here, dayFirst }, kind === 'outlook' || columns.group !== undefined ? null : fileGroup(fileName))
+  if (omni) {
+    const lines = new Map(body.map((r) => [r.line, r]))
+    for (const row of got.rows) {
+      const r = lines.get(row.line)!
+      if (isDone(at(r, upper.indexOf('FLAGGED')))) row.priority = 'high'
+      const context = at(r, upper.indexOf('CONTEXT'))
+      if (context && !row.tags.includes(context)) row.tags.push(context)
+    }
+  }
   return { kind, ...got, table: { header, sample: body.slice(0, 3).map((r) => header.map((_, i) => plainCell(r.cells[i] ?? '').trim())), columns, dayFirst: bothWays(days) ? dayFirst : null } }
 }

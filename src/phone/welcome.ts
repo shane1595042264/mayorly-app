@@ -9,8 +9,8 @@ import { act, current } from './store'
 // had it. That is the phone's own, kept as what was read of What changed is (news.ts), never in the account: somebody
 // who has Mayorly on a computer and signs in here has an account full of tasks, and no welcome to go through.
 
-/** Three screens: what Mayorly is and the parts of a life, when things get done and signing in, and a first task. */
-export const STEPS = ['parts', 'hours', 'first'] as const
+/** The first page, moving in, the ledgers, hours and a first task. */
+export const STEPS = ['parts', 'move', 'ledgers', 'hours', 'first'] as const
 export type Step = (typeof STEPS)[number]
 
 export interface WelcomeView extends Picked {
@@ -85,7 +85,7 @@ export function toStep(step: Step) {
 
 /** Through, or enough of it: it comes back only when asked for, in Settings. What was picked on a screen that was gone on from is made. */
 export function endWelcome() {
-  if (view.step !== 'parts') make()
+  if (view.step === 'hours' || view.step === 'first') make()
   remember(WELCOME_OVER)
   set({ card: null })
 }

@@ -479,6 +479,11 @@ export interface Bridge {
   print?(html: string): Promise<void>
   /** Replaces the state with a JSON export the user picks, after a backup. */
   /** Files of another app, picked by the person and read as text; null when they picked none. */
+  moveIn: import('./import/claim').Connection & {
+    found(): Promise<{ platform: string; ids: string[] }>
+    local(id: string, here: import('./import').Here): Promise<import('./import').Read>
+    hold(on: boolean): void
+  }
   pickImport(): Promise<ImportFile[] | null>
   /** What an import comes to, carried out in one go after a copy to backups. */
   runImport(actions: PlanAction[]): Promise<void>
@@ -781,6 +786,12 @@ export const IPC = {
   seenBuild: 'mayorly:seen-build',
   exportState: 'mayorly:export-state',
   print: 'mayorly:print',
+  found: 'mayorly:found-apps',
+  local: 'mayorly:read-app',
+  holdImport: 'mayorly:hold-import',
+  enabled: 'mayorly:online-apps',
+  signImport: 'mayorly:sign-import',
+  claimImport: 'mayorly:claim-import',
   pickImport: 'mayorly:pick-import',
   runImport: 'mayorly:run-import',
   importOwn: 'mayorly:import-own',

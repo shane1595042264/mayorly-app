@@ -15,7 +15,11 @@ import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { modelName } from '../shared/ask'
 import { makeCapture } from '../shared/capture'
 import { exported, type ExportKind } from '../shared/export'
-import { IMPORT_BYTES, IMPORT_TYPES, textOf, type ImportFile, type PlanAction } from '../shared/import'
+import { connection } from '../shared/import/claim'
+import { signIns } from '../shared/import/apps'
+import { openFiles } from '../shared/import/archive'
+import { found, inWorker } from './otherapps'
+import { IMPORT_TYPES, type ImportFile, type PlanAction } from '../shared/import'
 import type { Room } from '../shared/meaning'
 import { makeTell } from '../shared/tell'
 import { makeUndo } from '../shared/undo'
@@ -294,6 +298,7 @@ function boot() {
   // A file dialog of our own takes focus too; it is not a reason to close.
   let opened = 0
   let dialogOpen = false
+  let importing = false
   // Off macOS the overlay is a topmost window over the whole work area, so a dialog nobody owns
   // opens beneath it; owned by the overlay it stays on top. The Mac panel gets no sheet.
   // On a Mac it is app-modal while the deck floats above everything, so the overlay yields
@@ -326,7 +331,7 @@ function boot() {
   })
   ipcMain.on(IPC.setMode, (_e, mode: UiMode) => { if (mode !== 'field') opened = Date.now() })
   overlay.win.on('blur', () => {
-    if (!dialogOpen && overlay.mode !== 'field' && Date.now() - opened > 400) send(IPC.command, 'close')
+    if (!dialogOpen && !importing && overlay.mode !== 'field' && Date.now() - opened > 400) send(IPC.command, 'close')
   })
   const togglePause = () => {
     const st = engine.state.desk.status
@@ -1257,16 +1262,24 @@ function boot() {
     }
   })
   // Files of another app: read here, looked over in the card (deck/ImportCard.tsx), carried out below.
+  const importDevice = { platform: process.platform, home: app.getPath('home'), temp: app.getPath('temp'), local: process.env.LOCALAPPDATA, roaming: process.env.APPDATA, programs: process.env.ProgramFiles }
+  const moveIn = connection(config.apiUrl, (url) => void shell.openExternal(url).catch(() => {}), 'app')
+  ipcMain.on(IPC.holdImport, (_, on) => { importing = on === true })
+  ipcMain.handle(IPC.found, () => ({ platform: importDevice.platform, ids: found(importDevice) }))
+  ipcMain.handle(IPC.local, (_, id, here) => inWorker(id, importDevice, here))
+  ipcMain.handle(IPC.enabled, () => moveIn.enabled())
+  ipcMain.on(IPC.signImport, (_, id, challenge) => {
+    if (config.apiUrl && signIns.includes(id) && /^[\w-]{43}$/.test(challenge)) moveIn.start(id, challenge)
+  })
+  ipcMain.handle(IPC.claimImport, (_, verifier) => moveIn.claim(verifier))
   ipcMain.handle(IPC.pickImport, async (): Promise<ImportFile[] | null> => {
     dialogOpen = true
     try {
       const r = await openDialog({ title: 'Import tasks', filters: [{ name: 'Tasks from another app', extensions: IMPORT_TYPES }, { name: 'All files', extensions: ['*'] }], properties: ['openFile', 'multiSelections'] })
       if (r.canceled || !r.filePaths.length) return null
-      return r.filePaths.map((path) => {
-        // The bytes of a spreadsheet or a picture say nothing as text; `read` says so by the name.
-        if (statSync(path).size > IMPORT_BYTES) throw new Error(`${basename(path)} is too big to be a list of tasks.`)
-        return { name: basename(path), text: textOf(readFileSync(path)) }
-      })
+      return await openFiles(r.filePaths.map((path) => ({
+        name: basename(path), size: statSync(path).size, arrayBuffer: async () => Uint8Array.from(readFileSync(path)).buffer,
+      })))
     } finally {
       dialogOpen = false
     }
@@ -2389,6 +2402,7 @@ function boot() {
 
   // What a mayorly:// link may do, and what it comes to now, is in shared/deeplink.ts: it adds, opens and starts, and clears nothing.
   const handleUrl = (raw: string) => {
+    if (raw === 'mayorly://movein' && importing && !eyes.forced()) return overlay.win.focus()
     const link = parseLink(raw)
     if (!link) return
     const step = stepOfLink(engine.state, link, Date.now(), randomUUID)

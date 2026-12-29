@@ -305,6 +305,11 @@ export const STEPS: readonly Step[] = [
     -- A client an assistant registered and nobody used for ninety days is taken away (connector/oauth.ts).
     ALTER TABLE oauth_clients ADD COLUMN IF NOT EXISTS seen_at timestamptz;`,
   },
+  {
+    id: 5,
+    what: 'public client ids for importing tasks',
+    sql: 'CREATE TABLE IF NOT EXISTS movein_clients (app text PRIMARY KEY, client_id text NOT NULL);',
+  },
 ]
 
 /** One number for all servers of this database: whoever has the lock runs the steps, and any other waits for it. */
