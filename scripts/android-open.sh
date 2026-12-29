@@ -7,6 +7,9 @@ apk=$1
 tmp=${RUNNER_TEMP:?for GitHub runners alone}
 # The runner has the tools, but not all of them where a command is looked for.
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+# One tool would write the made up phone under .config, the other looks for it under .android: here for both.
+export ANDROID_AVD_HOME="$tmp/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 
 sudo chmod 666 /dev/kvm
 image='system-images;android-36;google_apis;x86_64'
