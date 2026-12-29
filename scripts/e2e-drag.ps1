@@ -222,4 +222,13 @@ try {
 
 $json = $result | ConvertTo-Json -Depth 6
 if ($Out) { $json | Set-Content -Encoding utf8 $Out } else { $json }
+# And in words, last of all, which is what scripts/aloud.mjs passes on of a step that failed.
+if ($Out) {
+  foreach ($d in $result.drags) { "$($d.name): from $([int]$d.from.x), $([int]$d.from.y) to $([int]$d.want.x), $([int]$d.want.y), and it is at $([int]$d.got.x), $([int]$d.got.y). Landed: $($d.landed). Under the pointer: $($d.under)" }
+  if ($result.menu) { "Its menu opened: $($result.menu.opened), closed: $($result.menu.closed), windows before, during and after: $($result.menu.windows)" }
+  if (-not $result.ok) {
+    $result.log | Select-Object -Last 25
+    "What went wrong: $($result.error)"
+  }
+}
 if ($result.ok) { exit 0 } else { exit 1 }

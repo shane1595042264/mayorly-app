@@ -19,26 +19,27 @@ it.runIf(!!E2E_ASK)('comes up as one line, grows with the answer from where it i
   const s = JSON.parse(readFileSync(join(out, 'ask.json'), 'utf8'))
   expect(s.ok, s.error ?? run.stderr.slice(-600)).toBe(true)
   const { line, short, long, again } = s.stages
-  const most = Math.round(s.area.height * ASK.most)
+  // As the screen is by then: a Dock that is only just up takes more or less of it.
+  const most = Math.round(long.area.height * ASK.most)
   // A public repository's logs need a sign-in to read, its annotations do not.
   if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Ask AI's window::up after ${s.came} ms, ${line.box.width}x${line.box.height}; a short answer ${short.box.height}, a long one ${long.box.height} of ${most} at most; again after ${s.again} ms, ${again.box.height}`)
 
   // Its panel is all there is of the window, to its edges.
   for (const x of [line, short, long, again]) expect(x.panel).toEqual([0, 0, x.box.width, x.box.height])
   for (const x of [line, again]) {
-    expect(x.box.width).toBe(Math.min(ASK.width, s.area.width - 2 * ASK.gap))
+    expect(x.box.width).toBe(Math.min(ASK.width, x.area.width - 2 * ASK.gap))
     expect(x.box.height).toBeGreaterThanOrEqual(ASK.least.height)
     expect(x.box.height).toBeLessThanOrEqual(ASK.bar + 12)
     // All of the line is in it, and the cursor.
     expect(x.page).toBeLessThanOrEqual(x.inner)
     expect(x.active).toBe('TEXTAREA')
   }
-  expect(Math.abs(line.box.y - (s.area.y + s.area.height * ASK.top))).toBeLessThanOrEqual(1)
+  // Its top stays where it is as it grows.
+  for (const x of [line, short, long, again]) expect(Math.abs(x.box.y - (x.area.y + x.area.height * ASK.top))).toBeLessThanOrEqual(1)
   expect(short.text).toContain('150 million kilometres')
   expect(short.box.height).toBeGreaterThan(line.box.height + 60)
   expect(short.box.height).toBeLessThan(most)
   expect(short.scrolls).toBeLessThanOrEqual(1)
-  expect(short.box.y).toBe(line.box.y)
   expect(Math.abs(long.box.height - most)).toBeLessThanOrEqual(1)
   expect(long.scrolls).toBeGreaterThan(100)
   expect(s.hidden).toBe(true)

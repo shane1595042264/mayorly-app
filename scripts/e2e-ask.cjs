@@ -65,7 +65,7 @@ async function play() {
       const panel = document.querySelector('.answer')?.getBoundingClientRect()
       return { wide: innerWidth, panel: panel ? [panel.left, panel.top, panel.width, panel.height] : null, inner: innerHeight, page: document.documentElement.scrollHeight, active: document.activeElement?.tagName ?? null, scrolls: body ? body.scrollHeight - body.clientHeight : null, text: document.body.innerText.slice(0, 300) }
     })()`)
-    said.stages[name] = { at: Date.now() - t0, box: win().getBounds(), focused: win().isFocused(), ...page }
+    said.stages[name] = { at: Date.now() - t0, area: home(), box: win().getBounds(), focused: win().isFocused(), ...page }
     keep()
     const picture = await Promise.race([win().webContents.capturePage(), wait(4000)])
     if (picture && !picture.isEmpty()) writeFileSync(join(out, `ask-${name}.png`), picture.toPNG())
