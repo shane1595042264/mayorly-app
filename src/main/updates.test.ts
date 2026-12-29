@@ -17,7 +17,13 @@ let signed = true
 const fetched = vi.fn(async (): Promise<{ ok: boolean; status: number }> => ({ ok: false, status: 404 }))
 
 vi.mock('electron', () => ({ app, autoUpdater: native, net: { fetch: fetched } }))
-vi.mock('electron-updater', () => ({ autoUpdater: outer }))
+const image = vi.fn()
+vi.mock('electron-updater', () => ({
+  autoUpdater: outer,
+  AppImageUpdater: class {
+    constructor() { image(); return outer }
+  },
+}))
 vi.mock('node:child_process', () => ({
   spawn: (_cmd: string, args: string[]) => {
     const child = Object.assign(new EventEmitter(), { unref: () => {}, kill: vi.fn() })
@@ -304,5 +310,42 @@ describe('a staged update on a Mac without a Developer ID', () => {
     vi.advanceTimersByTime(INSTALL_MS)
     expect(failed).toHaveLength(1)
     expect(spawned[0].kill).toHaveBeenCalled()
+  })
+})
+
+describe('Linux updates', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+
+  it('chooses the image updater even with a deb marker in the mount', () => {
+    on('linux')
+    vi.stubEnv('APPIMAGE', '/home/test/mayorly')
+    writeFileSync(join(dir, 'package-type'), 'deb')
+    begin()
+    expect(image).toHaveBeenCalledOnce()
+    expect(outer).toHaveProperty('autoInstallOnAppQuit', true)
+  })
+
+  it('disables the unpacked copy even after the deb was made', async () => {
+    on('linux')
+    vi.stubEnv('APPIMAGE', undefined)
+    writeFileSync(join(dir, 'package-type'), 'deb')
+    const { updates } = begin()
+    expect(updates.view().off).toBe('unpacked')
+    expect(await updates.check()).toBe('This copy does not update itself')
+    expect(outer.checkForUpdates).not.toHaveBeenCalled()
+  })
+
+  it('gives the deb time for the password prompt', async () => {
+    on('linux')
+    vi.stubEnv('APPIMAGE', undefined)
+    process.execPath = '/opt/Mayorly/mayorly'
+    writeFileSync(join(dir, 'package-type'), 'deb')
+    const { updates, failed } = begin()
+    outer.emit('update-downloaded', info('0.1.9'))
+    expect(updates.ready()).toBe('0.1.9')
+    await updates.install()
+    expect(outer.quitAndInstall).toHaveBeenCalledWith(true, true)
+    vi.advanceTimersByTime(INSTALL_MS)
+    expect(failed).toEqual([])
   })
 })

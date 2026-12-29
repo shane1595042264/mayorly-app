@@ -1,0 +1,122 @@
+name: Linux desktop
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      source:
+        required: true
+        type: string
+    secrets:
+      MAIN_VITE_GOOGLE_CLIENT_SECRET:
+        required: false
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: &desktop
+      - 'src/**'
+      - 'build/**'
+      - 'scripts/**'
+      - 'package*.json'
+      - 'electron-builder.yml'
+      - 'electron.vite.config.ts'
+      - 'build-info.ts'
+      - 'tsconfig.json'
+      - 'vitest.config.ts'
+      - 'NOTES.md'
+      - '.github/workflows/linux.yml'
+  pull_request:
+    paths: *desktop
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            os: ubuntu-latest
+            unpacked: linux-unpacked
+            feed: latest-linux.yml
+          - arch: arm64
+            os: ubuntu-24.04-arm
+            unpacked: linux-arm64-unpacked
+            feed: latest-linux-arm64.yml
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      ARCH: ${{ matrix.arch }}
+      MAYORLY_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Version for a standalone build
+        if: inputs.version == ''
+        run: |
+          version=$(node scripts/version.mjs)
+          echo "MAYORLY_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Linux tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apparmor xvfb xauth dbus-daemon patchelf libgtk-3-0t64 libasound2t64 libgbm1 libnss3 libxss1 libxtst6
+      - run: npm ci
+      - run: npx vitest run src/main
+      - run: npm run build
+        env:
+          MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
+          MAIN_VITE_GOOGLE_CLIENT_ID: ${{ vars.MAIN_VITE_GOOGLE_CLIENT_ID }}
+          MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_SECRET }}
+      # Explicit targets keep the builder from also packaging the other processor.
+      # Its default spelling of x64 differs between the two formats.
+      - name: Package
+        run: |
+          npx electron-builder --linux AppImage deb --"$ARCH" --publish never \
+            -c.extraMetadata.version="$MAYORLY_VERSION" \
+            -c.linux.artifactName="Mayorly-$MAYORLY_VERSION-$ARCH.\${ext}"
+      - name: Check both packages and the update feed
+        run: |
+          base="Mayorly-$MAYORLY_VERSION-$ARCH"
+          feed="dist/${{ matrix.feed }}"
+          grep -F "$base.AppImage" "$feed"
+          grep -F "$base.deb" "$feed"
+          "dist/$base.AppImage" --appimage-extract AppRun
+          cmp scripts/AppRun squashfs-root/AppRun
+          "dist/$base.AppImage" --appimage-extract app.mayorly.desktop
+          grep -F -- '--ozone-platform=x11' squashfs-root/app.mayorly.desktop
+          grep -F 'x-scheme-handler/mayorly' squashfs-root/app.mayorly.desktop
+          if grep -F -- '--no-sandbox' squashfs-root/app.mayorly.desktop; then exit 1; fi
+          dpkg-deb -x "dist/$base.deb" deb-root
+          grep -Fx deb deb-root/opt/Mayorly/resources/package-type
+          grep -F userns deb-root/opt/Mayorly/resources/apparmor-profile
+          entry=deb-root/usr/share/applications/app.mayorly.desktop
+          grep -F -- '--ozone-platform=x11' "$entry"
+          grep -F 'x-scheme-handler/mayorly' "$entry"
+      - name: Start the unpacked app and send Capture
+        timeout-minutes: 8
+        run: |
+          # Give just the test binary the user namespaces the deb profile provides.
+          if ! unshare -Ur true 2>/dev/null; then
+            printf 'abi <abi/4.0>,\nprofile mayorly-smoke "%s" flags=(unconfined) {\n  userns,\n}\n' \
+              "$(realpath dist/${{ matrix.unpacked }}/mayorly)" | sudo apparmor_parser -r
+          fi
+          xvfb-run -a dbus-run-session -- node scripts/smoke.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-linux-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/${{ matrix.feed }}
+            dist/*.blockmap

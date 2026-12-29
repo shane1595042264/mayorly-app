@@ -7,7 +7,7 @@ import { agoLabel } from './ago'
 export const DOWNLOAD_PAGE = 'https://github.com/shane1595042264/mayorly-app/releases/latest'
 
 /** Why a copy never updates itself: the portable exe, a run from the code, the App Store's, one with no address to ask, one that stands where it may not be changed. */
-export type NoUpdates = 'portable' | 'code' | 'store' | 'feed' | 'place'
+export type NoUpdates = 'unpacked' | 'portable' | 'code' | 'store' | 'feed' | 'place'
 
 export interface UpdateView {
   off: NoUpdates | null
@@ -42,6 +42,7 @@ export function whyNoUpdate(message: string): string {
 }
 
 const OFF: Record<NoUpdates, string> = {
+  unpacked: 'This unpacked copy does not update itself.',
   portable: 'This is the portable copy, which does not update itself. The next one is on the download page.',
   code: 'This copy runs from the code and does not update itself.',
   store: 'The App Store updates this copy.',

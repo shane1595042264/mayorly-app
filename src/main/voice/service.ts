@@ -36,6 +36,7 @@ export interface Ears {
 }
 
 export interface VoiceDeps {
+  linux?: boolean
   engine: Engine
   ears: Ears
   /** Why it cannot listen on this computer at all; null when it can. */
@@ -179,7 +180,10 @@ const words = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 
 export function voiceService(o: VoiceDeps): VoiceService {
   const { engine, ears, log } = o
-  const v = () => engine.state.settings.voice
+  const v = () => {
+    const settings = engine.state.settings.voice
+    return o.linux ? { ...settings, talk: false, speak: false, offInCalls: false, playing: 'listen' as const } : settings
+  }
 
   let timer: NodeJS.Timeout | null = null
   let phase: VoicePhase = 'off'
@@ -499,7 +503,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
     if (running) o.speaker.ready(speaks())
   }
   /** Something may have to be said out loud any moment: its questions, or an AI's answer that is on the screen. */
-  const speaks = () => v().talk || o.answers.at() !== null
+  const speaks = () => !o.linux && (v().talk || o.answers.at() !== null)
   function show(r: VoiceReply) {
     // In the window with an AI's answer, or in another app: what shows it is there.
     if (r.kind === 'own' || r.kind === 'window') {
@@ -621,7 +625,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
   const calling = async (within?: number) => !v().anyInCalls && inCall(within)
   /** Whether there may be a call, by a look taken for this: where the computer cannot tell, there may. */
   async function inCall(within?: number) {
-    const is = await o.calls.ask(within)
+    const is = o.linux ? null : await o.calls.ask(within)
     const told = is !== null
     if (told !== tellsCalls) {
       tellsCalls = told
@@ -939,7 +943,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
     if (!v().gaming && engine.state.settings.gaming) return 'gaming mode'
     // What is said in a call is nobody else's to read either, and nothing is said out loud into one: that is asked just before.
     const asks = (reads() && !v().anyInCalls) || speaks()
-    o.calls.want(v().playing !== 'listen' ? 'closely' : v().offInCalls || (asks && 'asked'))
+    if (!o.linux) o.calls.want(v().playing !== 'listen' ? 'closely' : v().offInCalls || (asks && 'asked'))
     if (!asks) tellsCalls = null
     else if (tellsCalls === null && phase === 'on' && !starting) {
       starting = true

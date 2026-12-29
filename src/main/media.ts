@@ -7,6 +7,7 @@ import { AGENT_DIR } from './agents'
 import { helpers } from './helpers'
 import { log } from './log'
 import SCRIPT from './media.ps1?raw'
+import LINUX from './media-linux.sh?raw'
 
 // The video you watch waits for an eye break (MAYOR-115), whatever plays it: a page in any browser, or a player. The
 // system itself tells it to pause, as its media keys would, so no extension is needed. On a Mac a helper sends the word
@@ -31,6 +32,7 @@ const WINDOWS_SCRIPT = join(AGENT_DIR, 'media.ps1')
 
 /** The helper of this system, or null when this build has none. */
 export function startMedia(): ChildProcess | null {
+  if (process.platform === 'linux') return spawn('/bin/sh', ['-c', LINUX], { detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
   if (process.platform === 'darwin') return existsSync(macBin()) ? spawn(macBin(), ['--media', '--parent', String(process.pid)], { stdio: ['pipe', 'pipe', 'pipe'] }) : null
   if (process.platform !== 'win32') return null
   const text = SCRIPT.replace(/\r?\n/g, '\r\n')

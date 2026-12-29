@@ -11,7 +11,7 @@ import { wordsRefused } from '../../../shared/triggers'
 import { isCommand, sayable } from '../../../shared/voice'
 import { AskPick } from '../lib/AskPick'
 import { requestSettings } from '../lib/deckTab'
-import { IS_MAC } from '../lib/keys'
+import { IS_MAC, IS_LINUX } from '../lib/keys'
 import { useLeave } from '../lib/useLeave'
 import { useWho } from '../lib/useWho'
 import { bridge } from '../bridge'
@@ -34,13 +34,13 @@ const SAMPLE = 'how far is the sun from Earth?'
 
 /** `mine`: the shortcuts of Mayorly's own. */
 export function OwnWords({ v, st, voice, set, again, mine }: { v: VoiceSettings; st: VoiceStatus; voice: NonNullable<Bridge['voice']>; set: SetVoice; again: () => void; mine: string[] }) {
-  const all = v.triggers
+  const all = IS_LINUX ? v.triggers.filter((t) => t.does === 'ask') : v.triggers
   const change = (id: string, patch: Partial<VoiceTrigger>) => set((v) => ({ triggers: v.triggers.map((t) => (t.id === id ? { ...t, ...patch } : t)) }))
   const [fresh, setFresh] = useState<string | null>(null)
   const add = () => {
     const id = crypto.randomUUID()
     setFresh(id)
-    set((v) => ({ triggers: [...v.triggers, { id, words: '', does: 'keys', keys: '', enter: true }] }))
+    set((v) => ({ triggers: [...v.triggers, { id, words: '', does: IS_LINUX ? 'ask' : 'keys', keys: '', enter: true }] }))
   }
   const presses = all.some((t) => t.does !== 'ask')
   // macOS tells nobody that Mayorly was let: looked at again while the question stands here.
@@ -54,7 +54,7 @@ export function OwnWords({ v, st, voice, set, again, mine }: { v: VoiceSettings;
     <>
       <Row
         title="Words of your own"
-        desc="Say one of these first, and what you say after it leaves Mayorly: for your AI, or for another app by its shortcut."
+        desc={IS_LINUX ? 'These words ask your AI a question. Mayorly cannot press shortcuts or type in other apps on Linux.' : 'Say one of these first, and what you say after it leaves Mayorly: for your AI, or for another app by its shortcut.'}
         setting="ask ai, trigger words, custom command, shortcut, keyboard, press keys, type, chatgpt, claude, gemini, siri, aside, popup, cursor, focus, autofocus, option space"
       >
         {all.length > 0 && (
@@ -132,12 +132,12 @@ function Own({ t, others, phrase, mine, fresh, change, remove }: { t: VoiceTrigg
             onKeyDown={(e) => isEnter(e) && (e.target as HTMLInputElement).blur()}
           />
         </label>
-        <label className="field">
+        {!IS_LINUX && <label className="field">
           <span className="field-label caps">It</span>
           <select aria-label={`What "${t.words || 'these words'}" does`} value={t.does} onChange={(e) => change({ does: e.target.value as VoiceTrigger['does'] })}>
             {DOES.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
           </select>
-        </label>
+        </label>}
         <button type="button" className="icon-btn" aria-label={`Remove ${t.words || 'these words'}`} title="Remove" onClick={remove}><Trash size={15} /></button>
       </div>
       {no && <span className="field-error" role="alert">{no}</span>}

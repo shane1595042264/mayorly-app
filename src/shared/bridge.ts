@@ -257,6 +257,7 @@ export interface CashInEffect {
 }
 
 export interface AppInfo {
+  wayland?: boolean
   version: string
   platform: string
   arch: string
@@ -391,6 +392,7 @@ export interface SignedIn {
 
 export interface Bridge {
   kind: 'electron' | 'web'
+  linux?: boolean
   alarms: {
     pick(): Promise<{ name: string; dataUrl: string } | null>
     save(kind: AlarmKind, name: string, dataUrl: string): Promise<void>

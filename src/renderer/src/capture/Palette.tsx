@@ -352,7 +352,7 @@ function KeyFor({ c, done }: { c: Command; done: () => void }) {
       <Keyboard size={18} aria-hidden />
       <p>
         <span className="palette-key-for"><b>{held ? `${hotkeyLabel(held)}+` : 'Press the keys'}</b> for {c.title}</span>
-        <span className={say ? 'tone-error' : 'dim'}>{say ?? (value ? `Now ${hotkeyLabel(value)}. Backspace takes it away, Esc keeps it` : `With ${bridge.kind === 'web' ? 'Alt' : HERE.mac ? 'Option, Control or Cmd' : 'Alt, Ctrl or the Windows key'}. Esc leaves it without one`)}</span>
+        <span className={say ? 'tone-error' : 'dim'}>{say ?? (value ? `Now ${hotkeyLabel(value)}. Backspace takes it away, Esc keeps it` : `With ${bridge.kind === 'web' ? 'Alt' : HERE.mac ? 'Option, Control or Cmd' : HERE.linux ? 'Alt, Ctrl or Super' : 'Alt, Ctrl or the Windows key'}. Esc leaves it without one`)}</span>
       </p>
     </div>
   )

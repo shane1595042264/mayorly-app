@@ -54,7 +54,9 @@ import { deskEnd, endLabel, type SwitchWhy } from '../shared/switchlog'
 import { addAddress, addRequest, type AddOp } from '../shared/adding'
 import { AGENT_NAME, HOOK_OF, PAIR_WAIT_MS, aiOf, askedForYou, hookSaidUntyped, pairedHook, promptStep, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
 import { awayLine, LATE_MS } from '../shared/away'
-import { lockedNow } from './locked'
+import { lockedNow, watchLock } from './locked'
+import { LINUX, linuxKey, readAction, restartX11, wayland } from '../shared/linux'
+import { installImageEntry, linuxLogin } from './linux'
 import { leagueHolds } from '../shared/leagueplay'
 import { loadHolds, onBg3 } from '../shared/gameload'
 import { IMPACT_MOMENTS, IMPACT_STYLES, deskSeen, impactFor, previewImpact, voiceImpact, type Impact } from '../shared/impact'
@@ -126,15 +128,32 @@ app.on('open-url', (e, url) => {
 // second copy is refused however it was started, a test profile included: two would both answer
 // the hotkeys, both switch the desk on every AI prompt, and race each other's saves. The second
 // says so and quits; the one running says it is the one.
-const primary = app.requestSingleInstanceLock()
+const linux = process.platform === 'linux'
+const petWindow = process.platform === 'darwin' || (linux && LINUX.petWindow)
+const request = linux ? readAction(process.argv) : null
+const restart = linux && restartX11(process.env, process.argv.slice(1))
+// Electron chooses Ozone before the main script. Leave the lock free for the corrected launch.
+const primary = !restart && !(request && 'error' in request) && app.requestSingleInstanceLock()
+let receive: ((argv: string[]) => void) | null = null
+const waiting: string[][] = []
+if (primary) app.on('second-instance', (_e, argv) => {
+  if (receive) receive(argv)
+  else waiting.push(argv)
+})
 
 // A profile of its own (scripts/e2e-drag.ps1, on a CI runner): its own save, pet place and log.
 if (process.env.MAYORLY_DATA_DIR) app.setPath('userData', process.env.MAYORLY_DATA_DIR)
 
-if (!primary) {
+if (request && 'error' in request) {
+  console.error(request.error)
+  app.exit(2)
+} else if (restart) {
+  app.relaunch({ execPath: process.env.APPIMAGE || process.execPath, args: restart })
+  app.exit(0)
+} else if (!primary) {
   // A mayorly:// link opened while Mayorly runs comes here on Windows: the one running has it
   // already (second-instance), so this copy just goes, with nothing to click.
-  if (process.argv.some((a) => a.startsWith('mayorly://'))) app.exit(0)
+  if (linux || process.argv.some((a) => a.startsWith('mayorly://'))) app.exit(0)
   else void app.whenReady().then(() => {
     dialog.showMessageBoxSync({
       type: 'warning',
@@ -192,7 +211,7 @@ function boot() {
     deviceId = randomUUID()
     writeFileSync(deviceFile, JSON.stringify({ id: deviceId }))
   }
-  const device = { id: deviceId, name: hostname().replace(/\.local$/, '') || (process.platform === 'darwin' ? 'Mac' : 'PC') }
+  const device = { id: deviceId, name: hostname().replace(/\.local$/, '') || (process.platform === 'darwin' ? 'Mac' : linux ? 'This computer' : 'PC') }
   const engine = new Engine(store, device)
   // While macOS guards the keyboard (keyguard.ts) a shortcut pressed in a window of Mayorly's own goes to that window, as
   // any key does, so it runs from there. With no guard macOS takes it first, and no window ever sees it.
@@ -372,6 +391,7 @@ function boot() {
     sayMissed()
     onFieldMode?.()
   }
+  let linuxLocked = false
   powerMonitor.on('suspend', () => leave('asleep'))
   powerMonitor.on('lock-screen', () => leave('locked'))
   powerMonitor.on('resume', () => back('asleep'))
@@ -379,7 +399,7 @@ function boot() {
   // An unlock the system never told of would leave every block waiting: somebody at the keys says so too. Not in the
   // first minutes, while the keys that locked it still count.
   setInterval(() => {
-    if (engine.away && Date.now() - goneAt > 2 * 60_000 && powerMonitor.getSystemIdleState(60) === 'active') back()
+    if (!linuxLocked && engine.away && Date.now() - goneAt > 2 * 60_000 && powerMonitor.getSystemIdleState(60) === 'active') back()
   }, 5000)
 
   // The AI clerk: a captured line goes to the user's own model first, when there is
@@ -557,7 +577,7 @@ function boot() {
     hold: () => (engine.state.settings.gaming ? 'gaming mode' : league.playing() ? 'a League match' : onBg3(engine.state) ? "Baldur's Gate 3" : null),
     open: () => overlay.inUse() || dialogOpen,
     idle: () => powerMonitor.getSystemIdleTime() * 1000,
-    busy: busyWatch(undefined, undefined, () => voice.status().phase === 'on'),
+    busy: linux && !LINUX.calls ? null : busyWatch(undefined, undefined, () => voice.status().phase === 'on'),
     covers,
     mute: muter(join(dataDir, 'mute.txt')),
     ring: (r) => send(IPC.eyesRing, r),
@@ -720,7 +740,7 @@ function boot() {
     setUp: (id) => void plans.setUp(id).catch((err: unknown) => log.warn('[ask]', 'setting it up:', err instanceof Error ? err.message : String(err))),
     tell: (who) => send(IPC.askWho, who),
     read: (pieces) => voice.read(pieces),
-    reads: () => engine.state.settings.voice.talk && engine.state.settings.voice.speak,
+    reads: () => (!linux || LINUX.narration) && engine.state.settings.voice.talk && engine.state.settings.voice.speak,
     keys: () => command('aiKeys'),
     changed: () => voice.look(),
     covered: () => overlay.mode !== 'field',
@@ -749,7 +769,7 @@ function boot() {
     apps: () => ({ skydive: skydiveHere(), gemini: geminiHere() }),
     listens: () => Date.now() - (usage.view().spells?.at(-1)?.[1] ?? 0) < 2.5 * SKYDIVE_MS,
     window: answers,
-    reach: (a, words) => theirs.reach(a, words),
+    reach: (a, words) => linux ? Promise.resolve('Mayorly cannot type in other apps on Linux') : theirs.reach(a, words),
     say: (text) => say({ phase: 'done', text, immersive: true }),
   })
   // Commands said out loud (voice/service.ts, shared/voice.ts). Off until it is turned on in Settings.
@@ -777,7 +797,7 @@ function boot() {
     understand: (room) => clerk.understand(room),
     more: (q, read) => clerk.more(q, read),
     answers: { ...theirs.answers, ask: ais.ask },
-    words: (own) => withNames(own, asking().askers, (id) => ais.rows().some((r) => r.id === id && r.is !== 'missing' && r.is !== 'keys')),
+    words: (own) => withNames(linux && !LINUX.press ? own.filter((t) => t.does === 'ask') : own, asking().askers, (id) => ais.rows().some((r) => r.id === id && r.is !== 'missing' && r.is !== 'keys')),
     press: theirs.press,
     presses: () => pressing.may(),
     letPress: () => openAccess(),
@@ -1209,7 +1229,7 @@ function boot() {
     if (!res.ok && res.status !== 401) throw new Error(`The server answered ${res.status}`)
     setSession(null)
   })
-  ipcMain.handle(IPC.getInfo, () => ({ version: BUILD.version, platform: process.platform, arch: process.arch, dataDir, packaged: app.isPackaged, commit: BUILD.commit, builtAt: BUILD.builtAt, device: device.id, region: regionHere() }))
+  ipcMain.handle(IPC.getInfo, () => ({ version: BUILD.version, platform: process.platform, arch: process.arch, dataDir, packaged: app.isPackaged, commit: BUILD.commit, builtAt: BUILD.builtAt, device: device.id, region: regionHere(), wayland: linux && wayland(process.env) }))
   // What changed: once per build on this machine. notes.json beside the save remembers the
   // build last seen. A first run has nothing to compare with and is not an update.
   const notesFile = join(dataDir, 'notes.json')
@@ -1319,7 +1339,7 @@ function boot() {
     send(IPC.events, events)
     // macOS: the coins fly across the screen in the effects window; Windows draws them in the overlay. A couch block's
     // coin, taken: the same counter, counting down.
-    if (process.platform !== 'darwin' || overlay.mode !== 'field') return
+    if (!petWindow || overlay.mode !== 'field') return
     const { tokens, settings } = engine.state
     for (const ev of events) if ((ev.type === 'harvest' || ev.type === 'spend' || ev.type === 'refund') && ev.tokens > 0) overlay.cashIn(ev.tokens, tokens.reduce((n, t) => n + t.amount, 0), settings.sound, ev.type === 'spend')
   }
@@ -1686,10 +1706,10 @@ function boot() {
     hide: () => overlay.toggleVisible(),
     switch: opens(() => command('switcher')),
     move: opens(() => command('move')),
-    // macOS: the drawer is the shell's own window beside the pet. Elsewhere the overlay draws it.
-    drawer: opens(() => (process.platform === 'darwin' ? overlay.toggleDrawer() : command('drawer'))),
-    // The switch log, the same way: a window of its own under the pet on a Mac.
-    switchLog: opens(() => (process.platform === 'darwin' ? overlay.toggleSwitchLog() : command('switchLog'))),
+    // A compact pet has a window beside it for the drawer.
+    drawer: opens(() => (petWindow ? overlay.toggleDrawer() : command('drawer'))),
+    // The switch log has one under the pet.
+    switchLog: opens(() => (petWindow ? overlay.toggleSwitchLog() : command('switchLog'))),
     immersive: opens(() => overlay.toggleImmersive()),
     clear: clearDesk,
     chore: otherChore,
@@ -1705,7 +1725,7 @@ function boot() {
     eyes: toggleEyes,
     ...ruleHandlers,
   }
-  const ON: On = { mac: process.platform === 'darwin', app: true }
+  const ON: On = { mac: process.platform === 'darwin', app: true, linux }
   const shellDoes: Record<Shell, () => void> = {
     sync: () => {
       sync.poke()
@@ -1763,7 +1783,7 @@ function boot() {
     const asks = s.voice.triggers.some((t) => t.does === 'ask') ? s.voice.askers.filter((a) => a.keys && (a.id !== 'skydive' || skydiveHere())).map((a) => ({ keys: a.keys!, at: a.at })) : []
     const typing = s.voice.triggers.filter((t) => t.does === 'type' && !!t.keys)
     const byHand = s.gaming || process.platform !== 'darwin' ? [] : [...typing.filter((t) => t.cursor !== false), ...asks.filter((a) => !typing.some((t) => t.keys === a.keys))]
-    pressing.ready(s.voice.on && (asks.length > 0 || s.voice.triggers.some((t) => t.does !== 'ask' && !!t.keys)), byHand.length > 0)
+    pressing.ready((!linux || LINUX.press) && s.voice.on && (asks.length > 0 || s.voice.triggers.some((t) => t.does !== 'ask' && !!t.keys)), byHand.length > 0)
     answers.look()
     overlay.setScale(s.hudScale)
     overlay.setTextSize(s.text.pet)
@@ -1792,7 +1812,8 @@ function boot() {
       appliedRecipes = recipes
       // In gaming mode only the gaming key is held; every other combo goes to the game.
       const keys = s.gaming ? { ...Object.fromEntries(Object.keys(s.hotkeys).map((k) => [k, ''])), gaming: s.hotkeys.gaming || DEFAULT_HOTKEYS.gaming } as Settings['hotkeys'] : s.hotkeys
-      const failed = registerHotkeys(keys, handlers, s.gaming ? [] : [...recipeKeys(engine.state).map((r) => ({ key: r.key, run: () => runKeyRecipe(r.id) })), ...ownKeysOf(engine.state, ON).map((x) => ({ key: x.key, run: opens(() => runCommand(x.id)) }))])
+      const available = linux ? Object.fromEntries(Object.entries(keys).filter(([a]) => linuxKey(a as HotkeyAction))) as Settings['hotkeys'] : keys
+      const failed = registerHotkeys(available, handlers, s.gaming ? [] : [...recipeKeys(engine.state).map((r) => ({ key: r.key, run: () => runKeyRecipe(r.id) })), ...ownKeysOf(engine.state, ON).map((x) => ({ key: x.key, run: opens(() => runCommand(x.id)) }))])
       withControl()
       hearThem()
       // Every shortcut was let go of: those of a reminder that is up are held again, but not in a game.
@@ -1804,7 +1825,9 @@ function boot() {
         send(IPC.hotkeyFailures, failures)
       }
     }
-    if (app.isPackaged) {
+    if (app.isPackaged && linux) {
+      if (applied?.openAtLogin !== s.openAtLogin) linuxLogin(s.openAtLogin)
+    } else if (app.isPackaged) {
       // Only touch the system when the setting differs from it. On macOS each call is a
       // launch-services registration that logs an error when there is nothing to change,
       // and an unsigned build may be refused; the system's answer is what counts.
@@ -2347,7 +2370,10 @@ function boot() {
   }
   overlay.load()
   // The first launch opens the deck, which starts on the shelf and says what the keys are.
-  if (engine.fresh) overlay.win.webContents.once('did-finish-load', () => setTimeout(() => command('deck'), 1200))
+  let shortcutRequested = !!request
+  if (engine.fresh) overlay.win.webContents.once('did-finish-load', () => setTimeout(() => {
+    if (!shortcutRequested) command('deck')
+  }, 1200))
   // A save that could not be read: say which backup stood in, where the user will see it.
   if (trouble?.from) overlay.win.webContents.once('did-finish-load', () => setTimeout(() => say({ phase: 'done', oops: true, stay: 12_000, text: restoredWords(trouble, !!session) }), 2500))
   if (updates.failedBefore) overlay.win.webContents.once('did-finish-load', () => setTimeout(() => say({ phase: 'done', oops: true, stay: 9000, text: DID_NOT_INSTALL }), 2500))
@@ -2358,7 +2384,15 @@ function boot() {
     sayMissed(3500)
   })
   // Behind a locked screen itself, this launch has nobody at it: what an agent starts here runs its block, and no more.
-  void lockedNow().then((locked) => {
+  if (linux) {
+    const stop = watchLock((locked) => {
+      linuxLocked = locked
+      // Tell the timer, the eye break and the background clocks together.
+      if (locked) powerMonitor.emit('lock-screen')
+      else powerMonitor.emit('unlock-screen')
+    })
+    app.once('before-quit', stop)
+  } else void lockedNow().then((locked) => {
     if (locked) {
       goneAt = Date.now()
       engine.leave('locked')
@@ -2427,16 +2461,31 @@ function boot() {
   })
   // The portable Windows exe unpacks to a fresh temp folder each run, so registering it would
   // point every mayorly:// link at a path that is gone by the next launch.
+  if (app.isPackaged && linux) installImageEntry()
   if (app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR) app.setAsDefaultProtocolClient('mayorly')
   onUrl = handleUrl
   for (const u of queuedUrls.splice(0)) handleUrl(u)
   for (const a of process.argv) if (a.startsWith('mayorly://')) handleUrl(a)
   // Another copy was started and refused itself; a mayorly:// link it carried is still followed.
-  app.on('second-instance', (_e, argv) => {
+  const act = (action: HotkeyAction, source: string) => {
+    shortcutRequested = true
+    const run = () => {
+      handlers[action]()
+      log.info('[shortcut]', source, action)
+    }
+    if (pageUp) run()
+    else overlay.win.webContents.once('did-finish-load', run)
+  }
+  if (request && 'action' in request) act(request.action, 'launch')
+  receive = (argv) => {
+    const next = linux ? readAction(argv) : null
+    if (next) return 'action' in next ? act(next.action, 'second-instance') : console.error(next.error)
     const u = argv.find((a) => a.startsWith('mayorly://'))
     if (u) handleUrl(u)
+    else if (linux && !overlay.win.isVisible()) overlay.toggleVisible()
     else say({ phase: 'done', text: 'Mayorly is already running: this one' })
-  })
+  }
+  for (const argv of waiting.splice(0)) receive(argv)
   // macOS: opening the app again from Finder or Launchpad arrives here, not as a second instance.
   app.on('activate', () => command('deck'))
   // The next launch pauses a desk left running anyway. Paused as the app goes, the server is told: an AI

@@ -4,6 +4,7 @@ import {
 } from '../core/index'
 import { IMPACT_MOMENTS, IMPACT_STYLES } from './impact'
 import { WEB_FOR, WEB_FOREVER, webAllOff, webSet, webUntil } from './weboff'
+import { linuxKey } from './linux'
 import { dayKey, machineZone, workOn } from './windows'
 
 // Everything that can be done or set, by name: the box that Option+K opens (capture/Palette.tsx), and a key of its own
@@ -26,6 +27,7 @@ export type Choice = readonly [value: Value, label: string]
 
 /** Which computer this is, for what only some have. */
 export interface On {
+  linux?: boolean
   mac: boolean
   /** The app, not the browser build. */
   app: boolean
@@ -408,17 +410,19 @@ export interface Command {
 const AREA_NAME: Record<AreaId, string> = { timer: 'Timer', switch: 'Auto switch', voice: 'Voice', sound: 'Sound and impact', pet: 'Pet and text', calendar: 'Calendar', clerk: 'Clerk', keys: 'Hotkeys', account: 'Account and data', admin: 'Admin' }
 const here = (x: { only?: 'mac' | 'app' }, o: On) => !x.only || (x.only === 'mac' ? o.mac && o.app : o.app)
 /** The shortcuts that turn a setting: it stands for them. */
+const knobHere = (path: string, k: Knob, o: On) =>
+  here(k, o) && (!o.linux || (!['voice.offInCalls', 'voice.playing', 'voice.speak'].includes(path) && (!k.hotkey || linuxKey(k.hotkey))))
 const SETS = new Set(Object.values(KNOBS).flatMap((k) => k.hotkey ?? []))
 
 /** Everything there is to do or to set, this account's ledgers and supersets among it. Its tasks are found as ever (`findTasks`). */
 export function commandsOf(s: MayorlyState, o: On): Command[] {
   return [
-    ...HOTKEY_LABELS.filter(([a]) => a !== 'palette' && !SETS.has(a) && (o.app || a !== 'voice')).map(([a, label]): Command => {
+    ...HOTKEY_LABELS.filter(([a]) => a !== 'palette' && (!o.linux || linuxKey(a)) && !SETS.has(a) && (o.app || a !== 'voice')).map(([a, label]): Command => {
       const [title, ...rest] = label.split(/[,:] /)
       return { id: `key:${a}`, title, group: 'Anywhere', words: [rest.join(', '), HOTKEY_WORDS[a]].filter(Boolean).join(', '), hotkey: a }
     }),
     ...Object.entries(DEEDS).filter(([, d]) => here(d, o)).map(([id, d]): Command => ({ id, title: d.title, group: d.group, words: d.words, ...(d.sure ? { sure: d.sure } : {}) })),
-    ...Object.entries(KNOBS).filter(([, k]) => here(k, o)).map(([path, k]): Command => ({ id: `set:${path}`, title: k.title, group: AREA_NAME[k.area], words: k.words, is: k.is, ...(k.hotkey ? { hotkey: k.hotkey } : {}) })),
+    ...Object.entries(KNOBS).filter(([path, k]) => knobHere(path, k, o)).map(([path, k]): Command => ({ id: `set:${path}`, title: k.title, group: AREA_NAME[k.area], words: k.words, is: k.is, ...(k.hotkey ? { hotkey: k.hotkey } : {}) })),
     ...s.ledgers.flatMap((l): Command[] => [
       { id: `start:l:${l.id}`, title: `Focus on ${l.name}`, group: 'Ledger', words: `${l.code}, ledger, start, pomodoro` },
       { id: `open:l:${l.id}`, title: `Open ${l.name}`, group: 'Ledger', words: `${l.code}, ledger, list, tasks` },
@@ -504,7 +508,7 @@ export function stepOf(s: MayorlyState, id: string, o: On, now: number, value?: 
   if (id.startsWith('set:')) {
     const path = id.slice(4)
     const k = Object.hasOwn(KNOBS, path) ? KNOBS[path] : null
-    if (!k || !here(k, o)) return null
+    if (!k || !knobHere(path, k, o)) return null
     const was = valueOf(s.settings, path, o)
     if (value === undefined && k.is.kind === 'number') return { do: 'ask', id }
     const v = value === undefined ? stepped(k.is, was, 1) : valueFrom(k.is, value)
@@ -515,7 +519,7 @@ export function stepOf(s: MayorlyState, id: string, o: On, now: number, value?: 
   }
   if (id.startsWith('key:')) {
     const a = id.slice(4) as HotkeyAction
-    return HOTKEY_LABELS.some(([x]) => x === a) ? { do: 'key', action: a } : null
+    return (!o.linux || linuxKey(a)) && HOTKEY_LABELS.some(([x]) => x === a) ? { do: 'key', action: a } : null
   }
   const task = TASK.exec(id)
   if (task) return commandOf(s, id, o) ? { do: 'task', kind: task[1] as 'e' | 'c', id: task[2] } : { do: 'no', why: 'That task is off your list' }

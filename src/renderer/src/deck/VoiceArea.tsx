@@ -4,7 +4,8 @@ import type { Bridge, VoiceStatus } from '../../../shared/bridge'
 import { isEnter } from '../../../shared/ime'
 import { shutOut } from '../../../shared/triggers'
 import { sayable, wakeWords } from '../../../shared/voice'
-import { hotkeyLabel, IS_MAC } from '../lib/keys'
+import { LINUX } from '../../../shared/linux'
+import { hotkeyLabel, IS_MAC, IS_LINUX } from '../lib/keys'
 import { tip } from '../lib/tips'
 import { useLeave } from '../lib/useLeave'
 import { current, dispatch } from '../store'
@@ -16,7 +17,7 @@ import { Check, Row, Seg } from './SettingsParts'
 
 type Voice = NonNullable<Bridge['voice']>
 
-const SYSTEM = IS_MAC ? 'macOS' : 'Windows'
+const SYSTEM = IS_MAC ? 'macOS' : IS_LINUX ? 'Linux' : 'Windows'
 
 /** What can be said, as it is said, what it does, and the same in other words. `key`: the one that switches back, as it is bound here. */
 const sayings = (key: string): [string, string, string][] => [
@@ -146,6 +147,7 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
       >
         <div className="checks">
           <Check knob="voice.any" label="Let my AI work out what I mean" value={v.any} onChange={(any) => set({ any })} />
+          {v.any && IS_LINUX && <p className="field-help">Linux cannot tell when you are in a call. Allow this during calls only if you want speech sent to your AI at any time.</p>}
           {v.any && <Check knob="voice.anyInCalls" label="Also while I am in a call" value={v.anyInCalls} onChange={(anyInCalls) => set({ anyInCalls })} />}
         </div>
         <p className="field-help">{reads(v, st)}</p>
@@ -153,7 +155,7 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
 
       <Row title="What you can say" desc={`These act at once, on this computer, with no AI and no internet; a line you add goes to the clerk, as if you had typed it.${any ? ' Anything else that means the same is for your AI.' : ''} Talk about a switch does nothing.`} setting="voice commands, switch, pause, resume, undo, done, what can I say">
         <dl className="sayings">
-          {sayings(hotkeyLabel(s.settings.hotkeys.switch)).map(([say, does, or]) => (
+          {sayings(hotkeyLabel(s.settings.hotkeys.switch)).filter(([say]) => !IS_LINUX || say !== 'Shut up').map(([say, does, or]) => (
             <div key={say}>
               <dt>{say}</dt>
               <dd>
@@ -180,13 +182,13 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
 
       <OwnWords v={v} st={st} voice={voice} set={set} again={again} mine={[...Object.values(s.settings.hotkeys).filter(Boolean), ...s.recipes.flatMap((r) => (r.when.kind === 'key' ? [r.when.key] : []))]} />
 
-      <Row title="Narration" desc="When it does not know which one you mean it asks out loud, and reads you the choices. Talk over it whenever you like: it stops and listens. From the next room, let it finish first." setting="narration, narrate, narrator, talk, speak, ask out loud, questions, voice, shut up, quiet, mute, answers, read aloud, interrupt">
+      {IS_LINUX && !LINUX.narration ? <p className="field-help">Mayorly shows its answers on screen and cannot read them aloud on Linux.</p> : <Row title="Narration" desc="When it does not know which one you mean it asks out loud, and reads you the choices. Talk over it whenever you like: it stops and listens. From the next room, let it finish first." setting="narration, narrate, narrator, talk, speak, ask out loud, questions, voice, shut up, quiet, mute, answers, read aloud, interrupt">
         <div className="checks">
           <Check knob="voice.talk" label="Narration: ask its questions out loud" value={v.talk} onChange={(talk) => set({ talk })} tip={s.settings.hotkeys.voiceTalk ? tip('hotkey:voiceTalk') : undefined} />
           {v.talk && <Check knob="voice.speak" label="Narrate its answers too" value={v.speak} onChange={(speak) => set({ speak })} />}
         </div>
         <p className="field-help">{asks(v, st, hotkeyLabel(s.settings.hotkeys.voiceTalk))}</p>
-      </Row>
+      </Row>}
 
       <Row title="Your voice" desc="Until it knows your voice, anybody in the room can give it commands, and so can a TV." setting="only my voice, speaker, voice print, recognise me, teach, learn">
         <YourVoice v={v} st={st} voice={voice} set={set} />
@@ -221,10 +223,10 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
         <div className="checks">
           <Check knob="voice.awake" label="Keep the screen on while it listens and is plugged in, for an hour after you were last here" value={v.awake} onChange={(awake) => set({ awake })} />
           <Check knob="voice.offOnBattery" label="Stop while this computer runs on its battery" value={v.offOnBattery} onChange={(offOnBattery) => set({ offOnBattery })} />
-          <Check knob="voice.offInCalls" label={`Stop while you are in a call${IS_MAC ? ' (macOS 14.2 or later)' : ''}`} value={v.offInCalls} onChange={(offInCalls) => set({ offInCalls })} />
+          {(!IS_LINUX || LINUX.calls) && <Check knob="voice.offInCalls" label={`Stop while you are in a call${IS_MAC ? ' (macOS 14.2 or later)' : ''}`} value={v.offInCalls} onChange={(offInCalls) => set({ offInCalls })} />}
         </div>
-        <Seg knob="voice.playing" label={`While a stream, a film or music plays${IS_MAC ? ' (macOS 14.2 or later)' : ''}`} value={v.playing} options={PLAYING} onChange={(playing) => set({ playing })} />
-        <p className="field-help">{PLAYING.find((x) => x.id === v.playing)!.says}</p>
+        {(!IS_LINUX || LINUX.playing) && <><Seg knob="voice.playing" label={`While a stream, a film or music plays${IS_MAC ? ' (macOS 14.2 or later)' : ''}`} value={v.playing} options={PLAYING} onChange={(playing) => set({ playing })} />
+        <p className="field-help">{PLAYING.find((x) => x.id === v.playing)!.says}</p></>}
       </Row>
 
       <Row title="What it heard" desc="The last few things, to see what it makes of your words. Kept only while you look at this page." setting="heard, transcript, last command, test voice">
@@ -263,7 +265,7 @@ function Stands({ st, voice, phrase }: { st: VoiceStatus; voice: Voice; phrase: 
     case 'unasked':
       return line(`${SYSTEM} has not been asked for the microphone yet.`, act('Ask now', true))
     case 'refused':
-      return line(`${SYSTEM} does not let Mayorly use the microphone. Turn Mayorly on in its settings${IS_MAC ? '' : ': Let desktop apps access your microphone'}, then come back here.`, act('Open the settings', true))
+      return line(`${SYSTEM} does not let Mayorly use the microphone. Turn Mayorly on in its settings${IS_MAC || IS_LINUX ? '' : ': Let desktop apps access your microphone'}, then come back here.`, act('Open the settings', true))
     case 'fetching':
       return (
         <div className="voice-stands" role="status">

@@ -5,7 +5,7 @@ import { safeStorage } from 'electron'
 
 // How secrets rest on disk: the sign-in (session.bin) and the AI keys (ai.bin).
 //
-// Windows and Linux: Electron's safeStorage (DPAPI, the keyring), which never asks.
+// Windows and Linux use safeStorage with DPAPI or a real keyring. Without one Linux uses the Mac file.
 // macOS: safeStorage is the keychain, and the keychain ties its Always Allow to a partition
 // list that, for an app without an Apple team identifier, holds one cdhash per build. A
 // self-signed certificate cannot carry a team identifier, so every ship asked for the login
@@ -17,13 +17,18 @@ const MAGIC = Buffer.from('MYS1')
 const IV = 12
 const TAG = 16
 
+function hasKeyring() {
+  if (!safeStorage.isEncryptionAvailable()) return false
+  const backend = safeStorage.getSelectedStorageBackend()
+  return backend !== 'basic_text' && backend !== 'unknown'
+}
+
 export class Seal {
   private key: Buffer | null = null
 
   constructor(
     private readonly dir: string,
-    /** True on macOS: the local key. Elsewhere safeStorage. */
-    private readonly local = process.platform === 'darwin',
+    private readonly local = process.platform === 'darwin' || (process.platform === 'linux' && !hasKeyring()),
   ) {}
 
   /** Whether anything can be sealed at all. On a Mac always; elsewhere when the OS store is up. */
@@ -49,7 +54,7 @@ export class Seal {
       const ct = raw.subarray(MAGIC.length + IV + TAG)
       const d = createDecipheriv('aes-256-gcm', key, iv)
       d.setAuthTag(tag)
-      return { text: Buffer.concat([d.update(ct), d.final()]).toString('utf8'), reseal: false }
+      return { text: Buffer.concat([d.update(ct), d.final()]).toString('utf8'), reseal: process.platform === 'linux' && !this.local }
     }
     if (!safeStorage.isEncryptionAvailable()) return null
     return { text: safeStorage.decryptString(raw), reseal: this.local }

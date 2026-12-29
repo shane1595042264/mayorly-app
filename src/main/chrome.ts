@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { onLinuxPath } from './linux'
 import { shell } from 'electron'
 
 /**
@@ -17,7 +18,7 @@ export function openInChrome(url: string): Promise<'chrome' | 'default'> {
       execFile('/usr/bin/open', ['-b', 'com.google.Chrome', url], (err) => (err ? fallback().then(done, fail) : done('chrome')))
     })
   }
-  const exe = process.platform === 'win32' ? chromeExe() : null
+  const exe = process.platform === 'win32' ? chromeExe() : onLinuxPath('google-chrome') ?? onLinuxPath('google-chrome-stable') ?? onLinuxPath('chromium') ?? onLinuxPath('chromium-browser')
   if (!exe) return fallback()
   return new Promise((done, fail) => {
     const c = spawn(exe, [url], { detached: true, stdio: 'ignore' })
