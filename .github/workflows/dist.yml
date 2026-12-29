@@ -135,6 +135,9 @@ jobs:
       scheme: App
       sdk: iphonesimulator
       system: iOS
+      bundle: app.mayorly
+      # As iphone.yml has it by itself.
+      looks: open:0 open:0@Duo
   watch:
     needs: version
     uses: ./.github/workflows/watch.yml

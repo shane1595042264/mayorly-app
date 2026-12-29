@@ -8,7 +8,35 @@ const at = new URL('../../.github/workflows/', import.meta.url)
 const files = readdirSync(at).filter((f) => f.endsWith('.yml')).map((f) => ({ f, text: readFileSync(new URL(f, at), 'utf8').replace(/\r\n/g, '\n') }))
 const of = (f: string) => files.find((x) => x.f === f)!.text
 
+/** The keys of a workflow and what stands under each, by how far in they are: enough for what one asks of another. */
+interface Keys { is: string; of: Record<string, Keys> }
+function keysOf(text: string): Keys {
+  const all: Keys = { is: '', of: {} }
+  const open: [number, Keys][] = [[-1, all]]
+  for (const [, space, name, is] of text.matchAll(/^( *)([\w-]+):(?: +([^#\n]*?))? *(?:#.*)?$/gm)) {
+    while (open.at(-1)![0] >= space.length) open.pop()
+    const here: Keys = { is: is ?? '', of: {} }
+    open.at(-1)![1].of[name] = here
+    open.push([space.length, here])
+  }
+  return all
+}
+
 describe('the workflows', () => {
+  // GitHub looks at that only as the first of them starts, and then starts none: a push to main was no release for it.
+  it('give each one they call all it asks for, and nothing it does not know', () => {
+    const calls = files.flatMap(({ f, text }) => Object.entries(keysOf(text).of.jobs.of).flatMap(([job, { of: j }]) => {
+      const to = j.uses?.is.match(/^\.\/\.github\/workflows\/(.+)$/)?.[1]
+      return to ? [{ from: `${f}, ${job}`, asks: keysOf(of(to)).of.on.of.workflow_call.of, gives: { inputs: j.with?.of ?? {}, secrets: j.secrets?.of ?? {} } }] : []
+    }))
+    expect(calls.length).toBeGreaterThan(12)
+    for (const { from, asks, gives } of calls) for (const kind of ['inputs', 'secrets'] as const) {
+      const known = asks[kind]?.of ?? {}
+      expect(Object.keys(gives[kind]).filter((x) => !known[x]), `${from}, ${kind} it does not know`).toEqual([])
+      expect(Object.keys(known).filter((x) => known[x].of.required?.is === 'true' && !gives[kind][x]), `${from}, ${kind} it has to have`).toEqual([])
+    }
+  })
+
   it('name every action by its commit, with its version beside it', () => {
     const uses = files.flatMap(({ f, text }) => [...text.matchAll(/^ *- uses: (.*)$/gm)].map((m) => `${f}: ${m[1]}`))
     expect(uses.length).toBeGreaterThan(20)
