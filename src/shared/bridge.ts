@@ -670,8 +670,8 @@ export interface Bridge {
     again(): void
     /** The picture taken as it was opened stays behind. */
     leave(): void
-    /** They write the question, so nothing said meanwhile is one. */
-    writes(): void
+    /** They have begun to write the question, so nothing said meanwhile is one; or they took it all out again. */
+    writes(some: boolean): void
     stop(): void
     /** Read the last answer out loud, or no more of it. */
     say(on: boolean): void

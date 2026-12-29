@@ -16,6 +16,13 @@ export function automatic(who: AskWho): string {
   return who.plans.find((p) => p.id === first.by)?.models.find((m) => m.id === first.model)?.name ?? PLAN_NAME[first.by]
 }
 
+/** In a word or two, where there is room for no more. */
+export function whoSaid(who: AskWho): string {
+  if (!who.pick) return who.by === 'turns' && who.round.filter((r) => r.on && r.is === 'ready').length > 1 ? 'By turns' : automatic(who)
+  const [by, ...id] = who.pick.split(':')
+  return (by === 'keys' ? who.keys : who.plans.find((p) => p.id === by)?.models)?.find((m) => m.id === id.join(':'))?.name ?? modelName(id.join(':'))
+}
+
 export function AskPick({ who, onPick, ...rest }: { who: AskWho; onPick: (pick: string) => void; id?: string; className?: string; 'aria-label'?: string; title?: string }) {
   const ids = [...who.plans.flatMap((p) => p.models.map((m) => `${p.id}:${m.id}`)), ...who.keys.map((m) => `keys:${m.id}`)]
   return (

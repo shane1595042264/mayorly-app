@@ -1,18 +1,18 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { motion } from 'motion/react'
-import { AppWindow, ArrowClockwise, ArrowElbowDownLeft, Check, Copy, GearSix, Monitor, SidebarSimple, Sparkle, SpeakerHigh, SpeakerSlash, Stop, X } from '@phosphor-icons/react'
+import { AppWindow, ArrowClockwise, ArrowUp, CaretDown, Check, Copy, GearSix, Monitor, SidebarSimple, Sparkle, SpeakerHigh, SpeakerSlash, Stop, X } from '@phosphor-icons/react'
 import { somebody, type AskTurn, type AskView, type AskWho } from '../../../shared/ask'
 import type { Bridge } from '../../../shared/bridge'
 import { isEnter } from '../../../shared/ime'
 import { blocksOf, type Block, type Inline } from '../../../shared/markdown'
 import { bridge } from '../bridge'
-import { AskPick } from '../lib/AskPick'
+import { AskPick, whoSaid } from '../lib/AskPick'
 import { setSoundEnabled, sfx } from '../lib/sfx'
 
-// Ask AI (MAYOR-89, shared/ask.ts): the question that was said, and the answer as it is written, big enough to read from a
-// few steps away. A window of its own (?answer, main/answer.ts), down the side of the screen or anywhere, which takes the
-// keyboard only once it is clicked; the browser build shows it in its page. Its answers are Markdown read into elements
-// here, never HTML.
+// Ask AI (MAYOR-89, shared/ask.ts): one line to write in, and once something is asked, the question and the answer as it is
+// written, big enough to read from a few steps away where it was asked out loud. A window of its own (?answer,
+// main/answer.ts) that is as tall as what is in it, or a panel down the side; asked out loud it takes the keyboard only once
+// it is clicked. The browser build shows it in its page. Its answers are Markdown read into elements here, never HTML.
 
 type Answers = NonNullable<Bridge['answers']>
 
@@ -42,12 +42,21 @@ const hostOf = (s: { url: string; title: string }) => {
   }
 }
 
+/** Letters for somebody who sits before it, and for somebody a few steps away. */
+const NEAR = 0.78
+const SIDE = 0.86
+
 export function Answer({ v, b, style }: { v: AskView; b: Answers; style?: CSSProperties }) {
   const body = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
-  const frame = useRef<HTMLElement>(null)
+  const head = useRef<HTMLElement>(null)
+  const foot = useRef<HTMLElement>(null)
   const last = v.turns.at(-1)
   const busy = !!last && last.at !== 'done'
+  const side = v.who.place === 'panel'
+  /** Nothing asked yet: only the line to write in (MAYOR-146). */
+  const bar = !side && !last
+  const k = v.text * (v.opened ? NEAR : side ? SIDE : 1)
   const [copied, setCopied] = useState(false)
   /** They scrolled by themselves: it stays where they put it, until the next question. */
   const theirs = useRef(false)
@@ -65,24 +74,23 @@ export function Answer({ v, b, style }: { v: AskView; b: Answers; style?: CSSPro
 
   // As tall as what it shows, by whole lines while it is written, and from the question on where that is more than it may be.
   const fit = () => {
+    if (!foot.current) return
+    const line = 30 * k
+    const height = (inner.current?.offsetHeight ?? 0) + (busy ? line : 0)
+    b.fit(Math.ceil(2 + (head.current?.offsetHeight ?? 0) + (busy ? Math.ceil(height / line) * line : height) + foot.current.offsetHeight))
     const el = body.current
-    if (!el || !inner.current || !frame.current) return
-    const line = 30 * v.text
-    const height = inner.current.offsetHeight + (busy ? line : 0)
-    b.fit(Math.ceil(frame.current.offsetHeight - el.clientHeight + (busy ? Math.ceil(height / line) * line : height)))
-    if (theirs.current) return
-    const turn = inner.current.querySelector<HTMLElement>('.answer-turn:last-of-type')
-    if (turn) el.scrollTop = Math.min(turn.offsetTop - 14, el.scrollHeight - el.clientHeight)
+    if (theirs.current || !el) return
+    const turn = inner.current?.querySelector<HTMLElement>('.answer-turn:last-of-type')
+    if (turn) el.scrollTop = Math.min(turn.offsetTop - 10, el.scrollHeight - el.clientHeight)
   }
   const now = useRef(fit)
   now.current = fit
   useLayoutEffect(() => now.current(), [v])
   useEffect(() => {
     const o = new ResizeObserver(() => now.current())
-    o.observe(inner.current!)
-    o.observe(body.current!)
+    for (const x of [inner.current, body.current, foot.current]) if (x) o.observe(x)
     return () => o.disconnect()
-  }, [])
+  }, [bar])
   useEffect(() => void (theirs.current = false), [last?.id])
 
   useEffect(() => {
@@ -106,49 +114,104 @@ export function Answer({ v, b, style }: { v: AskView; b: Answers; style?: CSSPro
   }, [copied])
 
   const has = v.turns.some((t) => t.answer)
-  const side = v.who.place === 'side'
   return (
-    <section ref={frame} className={`answer ${busy ? 'is-busy' : ''} ${side ? 'is-side' : ''}`} style={{ '--k': v.text * (side ? 0.86 : 1), ...style } as CSSProperties} role="dialog" aria-label="Ask AI" data-hit>
-      <header className="answer-head">
-        <Sparkle className="answer-mark" size={16} weight="fill" aria-hidden />
-        <h1 className="answer-name">Ask AI</h1>
-        <span className="answer-model" title={last?.model ? `${last.model}, ${last.by}` : undefined}>{last?.model}{last?.model && last.by && <i>{last.by}</i>}</span>
-        {has && v.says !== 'cannot' && !busy && (
-          <button type="button" className={`icon-btn ${v.says === 'now' ? 'is-on' : ''}`} onClick={() => b.say(v.says !== 'now')} aria-label={v.says === 'now' ? 'Stop reading it out loud' : 'Read it out loud'} title={v.says === 'now' ? 'Stop reading' : 'Read it out loud'}>
-            {v.says === 'now' ? <SpeakerSlash size={17} weight="fill" /> : <SpeakerHigh size={17} />}
+    <section className={`answer ${busy ? 'is-busy' : ''} ${side ? 'is-side' : ''} ${bar ? 'is-bar' : ''}`} style={{ '--k': k, ...style } as CSSProperties} role="dialog" aria-label="Ask AI" data-hit>
+      {!bar && (
+        <header ref={head} className="answer-head">
+          <Sparkle className="answer-mark" size={15} weight="fill" aria-hidden />
+          <h1 className="answer-name" title={last?.model ? `${last.model}, ${last.by}` : undefined}>{last?.model ?? 'Ask AI'}{last?.model && last.by && <i>{last.by}</i>}</h1>
+          {has && v.says !== 'cannot' && !busy && (
+            <button type="button" className={`icon-btn ${v.says === 'now' ? 'is-on' : ''}`} onClick={() => b.say(v.says !== 'now')} aria-label={v.says === 'now' ? 'Stop reading it out loud' : 'Read it out loud'} title={v.says === 'now' ? 'Stop reading' : 'Read it out loud'}>
+              {v.says === 'now' ? <SpeakerSlash size={16} weight="fill" /> : <SpeakerHigh size={16} />}
+            </button>
+          )}
+          {has && !busy && (
+            <button type="button" className={`icon-btn ${copied ? 'is-on' : ''}`} onClick={copy} aria-label="Copy the answer" title={copied ? 'Copied' : 'Copy'}>
+              {copied ? <Check size={16} weight="bold" /> : <Copy size={16} />}
+            </button>
+          )}
+          <button type="button" className="icon-btn" onClick={() => b.set({ askPlace: side ? 'window' : 'panel' })} aria-label={side ? 'Make it a small window' : 'Put it down the side'} title={side ? 'A small window' : 'Down the side'}>
+            {side ? <AppWindow size={16} /> : <SidebarSimple size={16} />}
           </button>
-        )}
-        {has && !busy && (
-          <button type="button" className={`icon-btn ${copied ? 'is-on' : ''}`} onClick={copy} aria-label="Copy the answer" title={copied ? 'Copied' : 'Copy'}>
-            {copied ? <Check size={17} weight="bold" /> : <Copy size={17} />}
+          <button type="button" className="icon-btn" onClick={() => b.close()} aria-label="Close" title="Close (Esc)">
+            <X size={16} weight="bold" />
           </button>
-        )}
-        {busy && (
-          <button type="button" className="icon-btn" onClick={() => b.stop()} aria-label="Stop the answer" title="Stop">
-            <Stop size={16} weight="fill" />
-          </button>
-        )}
-        <button type="button" className="icon-btn" onClick={() => b.set({ askPlace: side ? 'window' : 'side' })} aria-label={side ? 'Make it a window' : 'Put it down the side'} title={side ? 'A window' : 'Down the side'}>
-          {side ? <AppWindow size={17} /> : <SidebarSimple size={17} />}
-        </button>
-        <button type="button" className="icon-btn" onClick={() => b.close()} aria-label="Close" title="Close (Esc)">
-          <X size={17} weight="bold" />
-        </button>
-        <i className="answer-sweep" aria-hidden />
-      </header>
-      <div ref={body} className="answer-body" onWheel={() => (theirs.current = true)} onPointerDown={() => (theirs.current = true)}>
-        <div ref={inner} className="answer-turns" role="log" aria-live="polite" aria-busy={busy}>
-          {!v.turns.length && <p className="answer-state">{v.hears ? 'Say it, or type it' : 'What do you want to know?'}</p>}
-          {v.turns.map((t) => (
-            <Turn key={t.id} t={t} old={t !== last} b={b} who={v.who} />
-          ))}
+          <i className="answer-sweep" aria-hidden />
+        </header>
+      )}
+      {!bar && (
+        <div ref={body} className="answer-body" onWheel={() => (theirs.current = true)} onPointerDown={() => (theirs.current = true)}>
+          <div ref={inner} className="answer-turns" role="log" aria-live="polite" aria-busy={busy}>
+            {!last && <p className="answer-state">{v.hears ? 'Say it, or type it' : 'What do you want to know?'}</p>}
+            {v.turns.map((t) => (
+              <Turn key={t.id} t={t} old={t !== last} b={b} who={v.who} />
+            ))}
+          </div>
         </div>
-      </div>
-      {v.shot && <Shot shot={v.shot} who={v.who} b={b} />}
-      {/* What was typed there belongs to the conversation, and goes with it. */}
-      <AskBox key={v.turns[0]?.id ?? 'none'} b={b} busy={busy} opened={v.opened} first={!v.turns.length} />
-      <Goes who={v.who} b={b} />
+      )}
+      <footer ref={foot} className="answer-foot">
+        <AskLine v={v} b={b} busy={busy} bar={bar} />
+        {v.shot && typeof v.shot === 'object' && (
+          <p className="answer-saw is-not answer-shot" role="status">
+            <span>Without your screen: {v.shot.not.replace(/[.\s]+$/, '')}.</span>
+            {v.who.sees === false && <button type="button" onClick={() => b.letSee()}>Allow it</button>}
+          </p>
+        )}
+      </footer>
     </section>
+  )
+}
+
+/** The line to write in: what goes along with it, who gets it, and Enter. All there is until something is asked. */
+function AskLine({ v, b, busy, bar }: { v: AskView; b: Answers; busy: boolean; bar: boolean }) {
+  const [text, setText] = useState('')
+  const box = useRef<HTMLTextAreaElement>(null)
+  const { opened, shot, who } = v
+  // Its shortcut was pressed: the cursor is here, each time, and what was left in it gives way to what is typed.
+  useEffect(() => void (opened && (box.current?.focus(), box.current?.select())), [opened])
+  // What was typed there belongs to the conversation, and goes with it.
+  const talk = v.turns[0]?.id ?? 0
+  const was = useRef(talk)
+  useEffect(() => {
+    if (was.current && was.current !== talk) setText('')
+    was.current = talk
+  }, [talk])
+  const write = (to: string) => {
+    if (!text !== !to) b.writes(!!to)
+    setText(to)
+  }
+  const send = () => {
+    if (!text.trim()) return
+    b.ask(text.trim())
+    write('')
+  }
+  /** The picture taken as it was opened, for this question; else whether each one takes one along. */
+  const taken = shot === true || shot === 'takes'
+  const each = who.screen !== 'off'
+  const sees = taken ? 'Your screen goes along, as it was as this came up. Leave it out' : !each ? 'Send a picture of the screen with each question' : who.sees === false ? 'macOS has not allowed Mayorly to see the screen' : 'A picture of the screen goes with each question. Leave it out'
+  return (
+    <form className="answer-ask" onSubmit={(e) => (e.preventDefault(), send())}>
+      {bar && <Sparkle className="answer-mark" size={19} weight="fill" aria-hidden />}
+      <textarea
+        ref={box} rows={1} value={text} maxLength={2000} onChange={(e) => write(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.shiftKey || e.altKey) return
+          // The Enter that ends a word of an input method is that word's.
+          if (isEnter(e)) (e.preventDefault(), send())
+        }}
+        placeholder={v.turns.length ? (busy ? 'Ask something else' : 'Ask on') : v.hears ? 'Ask anything, or say it' : 'Ask anything'} aria-label={v.turns.length ? 'Ask something more' : 'Ask AI'}
+      />
+      <button type="button" className={`answer-see ${taken || each ? 'is-on' : ''} ${!taken && each && who.sees === false ? 'is-not' : ''}`} aria-pressed={taken || each} aria-label={sees} title={sees} onClick={() => (taken ? b.leave() : b.set({ askScreen: each ? 'off' : 'active' }))}>
+        <Monitor size={17} weight={taken || each ? 'fill' : 'regular'} aria-hidden /> {taken && <>Screen <X size={11} weight="bold" aria-hidden /></>}
+      </button>
+      <span className="answer-who" title="Who answers">
+        <span aria-hidden>{whoSaid(who)}</span> <CaretDown size={11} weight="bold" aria-hidden />
+        <AskPick who={who} onPick={(askModel) => b.set({ askModel })} aria-label="Who answers" title="Who answers" />
+      </span>
+      {text.trim() || !(busy || bar) ? <button type="submit" className="icon-btn answer-go" disabled={!text.trim()} aria-label="Ask" title="Ask (Enter)"><ArrowUp size={17} weight="bold" /></button>
+        : busy ? <button type="button" className="icon-btn answer-go" onClick={() => b.stop()} aria-label="Stop the answer" title="Stop"><Stop size={14} weight="fill" /></button>
+          : <button type="button" className="icon-btn" onClick={() => b.close()} aria-label="Close" title="Close (Esc)"><X size={16} weight="bold" /></button>}
+    </form>
   )
 }
 
@@ -189,49 +252,6 @@ function Turn({ t, old, b, who }: { t: AskTurn; old: boolean; b: Answers; who: A
       {/* Google's own, in a frame that can do nothing but open a page: the shell opens it in the browser. */}
       {t.at === 'done' && t.html && <iframe className="answer-shown" title="Google Search suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={`<base target="_blank"><style>body{margin:0}</style>${t.html}`} />}
     </motion.article>
-  )
-}
-
-/** Something more to ask, for who has a hand free. */
-function AskBox({ b, busy, opened, first }: { b: Answers; busy: boolean; opened: number; first: boolean }) {
-  const [text, setText] = useState('')
-  const box = useRef<HTMLInputElement>(null)
-  // Its shortcut was pressed: the cursor is here, each time.
-  useEffect(() => void (opened && box.current?.focus()), [opened])
-  const send = () => {
-    if (!text.trim()) return
-    b.ask(text.trim())
-    setText('')
-  }
-  return (
-    <form className="answer-ask" onSubmit={(e) => (e.preventDefault(), send())}>
-      <input ref={box} value={text} maxLength={2000} onChange={(e) => (text || b.writes(), setText(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && !isEnter(e) && e.preventDefault()} placeholder={first ? 'Ask anything' : busy ? 'Ask something else' : 'Ask on: say "ask AI" again, or type'} aria-label="Ask something more" />
-      <button type="submit" className="icon-btn" disabled={!text.trim()} aria-label="Ask"><ArrowElbowDownLeft size={17} weight="bold" /></button>
-    </form>
-  )
-}
-
-/** The picture that goes with the next question, taken as the window was opened. */
-function Shot({ shot, who, b }: { shot: NonNullable<AskView['shot']>; who: AskWho; b: Answers }) {
-  const not = typeof shot === 'object'
-  return (
-    <p className={`answer-saw answer-shot ${not ? 'is-not' : ''}`} role="status">
-      <Monitor size={15} aria-hidden /> <span>{not ? `Without your screen: ${shot.not.replace(/[.\s]+$/, '')}.` : 'Your screen goes along, as it was just now.'}</span>
-      {not ? who.sees === false && <button type="button" onClick={() => b.letSee()}>Allow it</button> : <button type="button" onClick={() => b.leave()}>Leave it out</button>}
-    </p>
-  )
-}
-
-/** Who it goes to, and whether the screen goes along: where the next question is written, as in a browser's own panel. */
-function Goes({ who, b }: { who: AskWho; b: Answers }) {
-  const on = who.screen !== 'off'
-  return (
-    <div className="answer-goes">
-      <AskPick who={who} onPick={(askModel) => b.set({ askModel })} className="answer-pick" aria-label="Who answers" title="Who answers" />
-      <button type="button" className={`answer-see ${on ? 'is-on' : ''} ${on && who.sees === false ? 'is-not' : ''}`} aria-pressed={on} onClick={() => b.set({ askScreen: on ? 'off' : 'active' })} title={!on ? 'Send a picture of the screen with each question' : who.sees === false ? 'macOS has not allowed Mayorly to see the screen' : 'A picture of the screen goes with each question'}>
-        <Monitor size={16} weight={on ? 'fill' : 'regular'} aria-hidden /> {on ? 'Screen on' : 'Screen off'}
-      </button>
-    </div>
   )
 }
 

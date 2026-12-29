@@ -2975,7 +2975,7 @@ function sanitiseVoice(v: Partial<VoiceSettings> | undefined): VoiceSettings {
     offOnBattery: v?.offOnBattery === true, offInCalls: v?.offInCalls === true, playing: v?.playing === 'wake' || v?.playing === 'listen' ? v.playing : 'rest', awake: v?.awake !== false, ownSound: typeof v?.ownSound === 'boolean' ? v.ownSound : null,
     triggers, askers: cleanAskers(v?.askers), askBy: v?.askBy === 'turns' ? 'turns' : 'order',
     askWith: v?.askWith === 'quick' ? 'quick' : 'better', askModel: line(v?.askModel, 120), askWeb: v?.askWeb !== false,
-    askScreen: v?.askScreen === 'active' || v?.askScreen === 'main' ? v.askScreen : 'off', askPlace: v?.askPlace === 'window' ? 'window' : 'side',
+    askScreen: v?.askScreen === 'active' || v?.askScreen === 'main' ? v.askScreen : 'off', askPlace: v?.askPlace === 'panel' ? 'panel' : 'window',
   }
 }
 /** The AIs Mayorly knows how to ask, always, and those of one's own, in the order they are in. */

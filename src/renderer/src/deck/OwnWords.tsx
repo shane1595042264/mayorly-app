@@ -191,7 +191,7 @@ function AskingWith({ v, set, b, mine }: { v: VoiceSettings; set: SetVoice; b: N
           <button type="button" className="btn primary" onClick={() => b.letSee()}>Open that page</button>
         </div>
       )}
-      <Seg knob="voice.askPlace" label="The answer comes up" value={v.askPlace} options={[{ id: 'side', label: 'Down the side' }, { id: 'window', label: 'In a window' }]} onChange={(askPlace) => set({ askPlace })} />
+      <Seg knob="voice.askPlace" label="The answer comes up" value={v.askPlace} options={[{ id: 'window', label: 'In a small box that grows' }, { id: 'panel', label: 'Down the side' }]} onChange={(askPlace) => set({ askPlace })} />
       <div className="checks">
         <Check knob="voice.askWeb" label="Let it look things up on the web" value={v.askWeb} onChange={(askWeb) => set({ askWeb })} />
       </div>

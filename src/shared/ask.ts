@@ -34,7 +34,7 @@ export interface AskTurn {
 
 export interface AskView {
   turns: AskTurn[]
-  /** Opened by its shortcut to ask something: how often, so that its page puts the cursor there each time; 0 when it only shows an answer. */
+  /** Opened by its shortcut to ask something: how often, so that its page puts the cursor there each time, and who sits at the keyboard needs no big letters; 0 when it only shows an answer. */
   opened: number
   /** The picture of the screen that goes with the next question, taken as it was opened: still being taken, there, or why there is none. Null: none was, or it was left out. */
   shot: 'takes' | true | { not: string } | null
@@ -59,7 +59,7 @@ export interface AskWho {
   screen: 'off' | 'active' | 'main'
   /** The computer lets Mayorly see the screen; null where nobody has been asked yet, or where that cannot be told. */
   sees: boolean | null
-  place: 'side' | 'window'
+  place: 'window' | 'panel'
   /** The AIs there are where none is picked, in their order, how each stands, whether they take turns, and who is next. */
   round: RoundRow[]
   by: 'order' | 'turns'

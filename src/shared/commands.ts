@@ -125,7 +125,7 @@ export const KNOBS: Record<string, Knob> = {
   'voice.askBy': { title: 'Ask AI: who answers', area: 'voice', is: one([['order', 'The first that can'], ['turns', 'They take turns']]), words: 'claude, chatgpt, gemini, skydive, order, round robin', only: 'app' },
   'voice.askWith': { title: 'Ask AI: which model', area: 'voice', is: one([['better', 'The better model'], ['quick', 'The quickest']]), words: 'claude, chatgpt, fast, smart', only: 'app' },
   'voice.askScreen': { title: 'Ask AI: send a picture of my screen', area: 'voice', is: one([['off', 'No'], ['active', 'The one in use'], ['main', 'The main one']]), words: 'screenshot, see my screen', only: 'app' },
-  'voice.askPlace': { title: 'Ask AI: where the answer comes up', area: 'voice', is: one([['side', 'Down the side'], ['window', 'In a window']]), words: 'panel, popup', only: 'app' },
+  'voice.askPlace': { title: 'Ask AI: where the answer comes up', area: 'voice', is: one([['window', 'In a small box'], ['panel', 'Down the side']]), words: 'panel, popup, window, bar, size, bigger, smaller', only: 'app' },
   'voice.askWeb': { title: 'Ask AI: let it look things up on the web', area: 'voice', is: on, words: 'search, internet, browse', only: 'app' },
 
   sound: { title: 'Sound cues', area: 'sound', is: on, words: 'mute, audio, quiet, silent, noise, effects' },

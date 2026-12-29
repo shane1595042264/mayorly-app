@@ -1,16 +1,16 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BrowserWindow, clipboard, ipcMain, screen, shell, type Rectangle } from 'electron'
+import { BrowserWindow, clipboard, ipcMain, screen, shell, systemPreferences, type Rectangle } from 'electron'
 import { makeAsks, type AsksDeps, type AskWho } from '../shared/ask'
-import { ASK, askBox, askPlace, askSide, movedTo, SIDE, sideBox, sidedTo, type AskPlace, type AskSide } from '../shared/askbox'
+import { ASK, askBox, askPlace, askSide, GLIDE_MS, glided, movedTo, SIDE, sideBox, sidedTo, type AskPlace, type AskSide } from '../shared/askbox'
 import { PLAN_IDS, type PlanId } from '../shared/ai/plans'
 import { IPC, type AskSet } from '../shared/bridge'
 import { log } from './log'
 
 // The window with an AI's answer (MAYOR-89, shared/ask.ts, hud/Answer.tsx): over everything, on every desktop, and it never
-// takes the keyboard by itself, since "ask AI" is said while one types somewhere else. Down the side of the screen, as a
-// browser's own panel, or a window as tall as what is in it, unless somebody has made it another size; where it was moved
-// to is kept for the next time (answer.json beside the save).
+// takes the keyboard by itself, since "ask AI" is said while one types somewhere else. As tall as what is in it, so its
+// shortcut brings up one line to write in, which grows with the answer (MAYOR-146); or a panel down the side of the screen,
+// as a browser's own. Where it was moved to is kept for the next time (answer.json beside the save).
 
 const mac = process.platform === 'darwin'
 /** Kept unseen so long after it was closed: the next question is up at once, and then its page is given back. */
@@ -21,6 +21,8 @@ const SHOW_MS = 700
 const STILL_MS = 250
 /** As a screen comes or goes the system moves windows by itself for a moment. */
 const SCREENS_MS = 1_500
+/** The keyboard may come and go as it is brought up. */
+const COMES_MS = 400
 
 export interface AnswersDeps extends Pick<AsksDeps, 'tz' | 'how' | 'answer' | 'look'> {
   dataDir: string
@@ -68,20 +70,26 @@ export function makeAnswers(o: AnswersDeps) {
       return [null, null]
     }
   })()
-  const sided = () => o.about().who.place === 'side'
+  const sided = () => o.about().who.place === 'panel'
+  /** Only the line to write in: nothing has been asked. */
+  const bare = () => !sided() && !asks.view().turns.length
   const areas = () => screen.getAllDisplays().map((d) => d.workArea)
   const box = () => (sided() ? sideBox(o.about().text, side, areas(), o.home(), o.free()) : askBox(wants, o.about().text, place, areas(), o.home()))
   let win: BrowserWindow | null = null
   let up = false
-  let wants: number = ASK.least.height
+  let wants: number = ASK.bar
   /** The box it was given last: what differs from it was done by hand. */
   let given: Rectangle | null = null
+  let glides: NodeJS.Timeout | undefined
   let still: NodeJS.Timeout | undefined
   let late: NodeJS.Timeout | undefined
   let gone: NodeJS.Timeout | undefined
   let screens = 0
   /** Opened by its shortcut: it has the keyboard as it comes up. */
   let keys = false
+  let came = 0
+  /** Something is written in it that nobody was asked yet. */
+  let typed = false
   let seen = ''
   /** When it was asked for last, or came, or was read: "say that again" is of it for a while. */
   let at = 0
@@ -110,7 +118,7 @@ export function makeAnswers(o: AnswersDeps) {
       given = box()
       w.setBounds(given)
     } else {
-      const now = movedTo(given, is, place)
+      const now = movedTo(given, is, place, bare())
       if (!now) return
       place = now
       given = is
@@ -140,19 +148,32 @@ export function makeAnswers(o: AnswersDeps) {
     if (covered) w.moveTop()
     else o.under()
   }
+  const put = (w: BrowserWindow, to: Rectangle) => w.setBounds((given = to))
   /** `screens`: they have changed, and what the system did with the window meanwhile was nobody's doing. */
   function stand(screens = false) {
     const w = alive()
     if (!w || !up) return
+    clearInterval(glides)
     if (!screens) byHand()
-    given = box()
-    w.setBounds(given)
+    const [from, to] = [given, box()]
+    // It grows and shrinks before one's eyes, and jumps only where there is nothing to see of it, or somebody wants no motion.
+    if (screens || !from || !w.isVisible() || sided() || Math.abs(from.height - to.height) < 2 || systemPreferences.getAnimationSettings().prefersReducedMotion) return put(w, to)
+    const t0 = Date.now()
+    glides = setInterval(() => {
+      if (w.isDestroyed() || !up || Date.now() - t0 >= GLIDE_MS) clearInterval(glides)
+      if (w.isDestroyed() || !up) return
+      // Taken hold of on its way, it goes with the hand.
+      if (movedTo(given!, w.getBounds(), place, true)) return stand()
+      put(w, glided(from, to, Date.now() - t0))
+    }, 1000 / 60)
   }
   function reveal() {
     clearTimeout(late)
     const w = alive()
     if (!w || !up || w.isVisible()) return
+    given = null
     stand()
+    came = Date.now()
     if (keys) toKeys(w)
     else w.showInactive()
     level()
@@ -205,6 +226,10 @@ export function makeAnswers(o: AnswersDeps) {
       clearTimeout(still)
       still = setTimeout(byHand, STILL_MS)
     })
+    // Left with nothing asked and nothing written, the line would only stand in the way.
+    w.on('blur', () => {
+      if (up && !typed && Date.now() - came > COMES_MS && bare()) close()
+    })
     w.on('closed', () => {
       if (win !== w) return
       win = null
@@ -242,7 +267,7 @@ export function makeAnswers(o: AnswersDeps) {
     o.read(null)
     clearTimeout(gone)
     up = keys = true
-    at = Date.now()
+    at = came = Date.now()
     const looked = asks.open(o.look())
     if (!alive()) win = make()
     // On a Mac the picture leaves Mayorly's own windows out. Elsewhere it is taken first, or this one would be on it.
@@ -259,8 +284,9 @@ export function makeAnswers(o: AnswersDeps) {
   }
   function close() {
     if (!up) return
+    clearInterval(glides)
     byHand()
-    up = false
+    up = typed = false
     if (keys) o.listen(false)
     keys = false
     clearTimeout(late)
@@ -305,7 +331,11 @@ export function makeAnswers(o: AnswersDeps) {
       if (!asks.view().turns.length) close()
     }
     else if (what === 'leave') asks.leave()
-    else if (what === 'writes') o.listen(false)
+    else if (what === 'writes') {
+      typed = true
+      o.listen(false)
+    }
+    else if (what === 'empty') typed = false
     else if (what === 'copy') copy()
     // Settings opens over the same place, and a click on this window would close it again.
     else if (what === 'keys') {
@@ -322,7 +352,7 @@ export function makeAnswers(o: AnswersDeps) {
     o.set({
       ...(typeof p.askModel === 'string' ? { askModel: p.askModel } : {}),
       ...(p.askScreen === 'off' || p.askScreen === 'active' || p.askScreen === 'main' ? { askScreen: p.askScreen } : {}),
-      ...(p.askPlace === 'side' || p.askPlace === 'window' ? { askPlace: p.askPlace } : {}),
+      ...(p.askPlace === 'panel' || p.askPlace === 'window' ? { askPlace: p.askPlace } : {}),
     })
   })
   ipcMain.on(IPC.askCheck, (_e, anew: unknown) => o.check(anew === true))
@@ -332,9 +362,10 @@ export function makeAnswers(o: AnswersDeps) {
   ipcMain.on(IPC.askOpen, (_e, url: unknown) => open(url))
   ipcMain.on(IPC.askFit, (e, height: unknown) => {
     if (e.sender !== alive()?.webContents || typeof height !== 'number' || !(height > 0)) return
+    const same = Math.ceil(height) === wants
     wants = Math.ceil(height)
-    if (win!.isVisible()) stand()
-    else reveal()
+    if (!win!.isVisible()) reveal()
+    else if (!same) stand()
   })
 
   return {

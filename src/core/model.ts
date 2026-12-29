@@ -1034,8 +1034,8 @@ export interface VoiceSettings {
   askWeb: boolean
   /** A picture of the screen goes along with every question: of the one in use, or of the main one. */
   askScreen: 'off' | 'active' | 'main'
-  /** Where the answer comes up: down the side of the screen, or in a window. */
-  askPlace: 'side' | 'window'
+  /** Where it comes up: a line to write in that grows with the answer, or a panel down the side of the screen (`side`, until that was no longer how it starts). */
+  askPlace: 'window' | 'panel'
   /** Takes out what this computer itself plays, so a stream cannot give it commands. Null: where that asks for nothing, so not on a Mac, where macOS has a question of its own for it. */
   ownSound: boolean | null
 }

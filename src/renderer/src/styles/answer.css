@@ -1,41 +1,41 @@
 /* ------------------------------------------------------------ Ask AI (hud/Answer.tsx)
-   A window of its own over everything else: a question, and its answer big enough to read from the
-   stove. Its frame is as tall as what is in it (main/answer.ts), so nothing here has a height. */
+   A window of its own over everything else: one line to write in, and once something is asked, its
+   answer, big enough to read from the stove where it was asked out loud (--k). Its frame is as tall
+   as what is in it (main/answer.ts), so nothing here has a height. */
 body.answer-page { background: #101315; }
 body.answer-page .answer { position: fixed; inset: 0; width: auto; max-height: none; border: 1px solid var(--line-2); box-shadow: none; clip-path: none; }
 .answer {
   --k: 1;
-  position: absolute; z-index: var(--z-modal); top: 13vh; left: 50%; translate: -50% 0; width: calc(560px * var(--k)); max-width: 94vw; max-height: 70vh;
-  display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
+  position: absolute; z-index: var(--z-modal); top: 18vh; left: 50%; translate: -50% 0; width: 600px; max-width: 94vw; max-height: 66vh;
+  display: flex; flex-direction: column;
   background: #101315; border: 1px solid var(--line-2); color: var(--ink); box-shadow: 0 24px 70px rgb(0 0 0 / 0.55);
 }
 body.answer-page .answer { translate: none; }
 /* Down the side, as a browser's own panel. */
 .answer.is-side { top: 0; bottom: 0; left: 0; translate: none; width: 430px; max-height: none; }
-.answer.is-side .answer-body { align-self: stretch; }
 
-.answer-head { position: relative; display: flex; align-items: center; gap: 2px; height: 42px; padding: 0 8px 0 18px; -webkit-app-region: drag; }
+.answer-head { position: relative; flex: none; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 6px 0 16px; -webkit-app-region: drag; }
 .answer-head button { -webkit-app-region: no-drag; }
 .answer-mark { flex: none; color: var(--accent); }
-.answer-name { margin: 0 0 0 6px; font-size: 15px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
-.answer-model { flex: 1; min-width: 0; margin-left: 10px; font-size: 14px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.answer-model i { font-style: normal; margin-left: 8px; opacity: 0.75; }
-.answer-head .icon-btn { flex: none; width: 32px; height: 32px; }
+.answer-name { flex: 1; min-width: 0; margin: 0 0 0 8px; font-size: 14px; font-weight: 500; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.answer-name i { font-style: normal; margin-left: 8px; font-weight: 400; color: var(--ink-3); }
+.answer-head .icon-btn { flex: none; width: 30px; height: 30px; }
 .answer-head .icon-btn.is-on { color: var(--accent); }
 /* It is at it: a light runs along the foot of the head. Nothing is drawn while it is not. */
 .answer-sweep { position: absolute; inset: auto 0 0; height: 2px; overflow: hidden; background: var(--line); }
 .answer.is-busy .answer-sweep::after { content: ''; position: absolute; inset: 0; width: 34%; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: answer-sweep 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
 @keyframes answer-sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 
-.answer-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; user-select: text; cursor: auto; position: relative; }
-.answer-turns { display: grid; gap: calc(22px * var(--k)); padding: calc(14px * var(--k)) 20px calc(16px * var(--k)); }
-.answer-turn { display: grid; gap: calc(8px * var(--k)); min-width: 0; }
+.answer-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; user-select: text; cursor: auto; position: relative; }
+.answer-turns { display: grid; gap: calc(22px * var(--k)); padding: calc(12px * var(--k)) 18px calc(16px * var(--k)); }
+.answer-turn { display: grid; gap: calc(7px * var(--k)); min-width: 0; }
 .answer-turn.is-old { opacity: 0.6 !important; }
 .answer-asked { margin: 0; font-size: calc(18px * var(--k)); font-weight: 500; line-height: 1.25; color: var(--ink-2); overflow-wrap: anywhere; }
-.answer-saw { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; margin: 0; font-size: calc(14px * var(--k)); color: var(--ink-3); }
+.answer-saw { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; margin: 0; font-size: max(13px, calc(14px * var(--k))); color: var(--ink-3); }
 .answer-saw.is-not { color: #ff9b8c; }
 .answer-saw button { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-.answer-shot { padding: calc(8px * var(--k)) 20px; border-top: 1px solid var(--line); }
+.answer-shot { padding: 0 18px 12px 48px; }
+.answer:not(.is-bar) .answer-shot { padding-left: 18px; }
 .answer-state { margin: 0; font-size: calc(23px * var(--k)); line-height: 1.3; color: var(--ink-3); }
 
 .answer-words { display: grid; gap: calc(10px * var(--k)); min-width: 0; font-size: calc(23px * var(--k)); line-height: 1.32; font-weight: 500; overflow-wrap: anywhere; }
@@ -65,28 +65,43 @@ body.answer-page .answer { translate: none; }
 .answer-why p { margin: 0; }
 .answer-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .answer-acts .btn { height: 34px; padding: 0 12px; font-size: 13px; letter-spacing: 0.06em; color: var(--ink); }
-.answer-sources { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0; font-size: calc(14px * var(--k)); color: var(--ink-3); }
-.answer-sources .caps { font-size: 0.86em; }
+.answer-sources { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0; font-size: max(13px, calc(14px * var(--k))); color: var(--ink-3); }
+.answer-sources .caps { font-size: 12px; }
 .answer-sources button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
 .answer-sources button:hover { color: var(--ink); text-decoration-color: currentColor; }
 .answer-shown { display: block; width: 100%; height: 60px; border: 0; background: none; color-scheme: normal; }
 
-.answer-ask { display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 8px 0 20px; border-top: 1px solid var(--line); }
-.answer-ask input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font-size: calc(17px * min(var(--k), 1.2)); color: var(--ink); }
-.answer-ask input:focus-visible { outline: none; }
-.answer-ask input::placeholder { color: var(--ink-3); }
-.answer-ask:focus-within { background: rgb(237 240 241 / 0.04); }
+/* The line to write in: all there is until something is asked, then the foot. It grows by lines as one writes. */
+.answer-foot { flex: none; }
+.answer:not(.is-bar) .answer-foot { border-top: 1px solid var(--line); }
+.answer-ask { display: flex; align-items: flex-end; gap: 4px; padding: 7px 8px 7px 18px; }
+.answer.is-bar .answer-ask { padding: 12px 11px 12px 17px; -webkit-app-region: drag; }
+.answer-ask :is(textarea, button, .answer-who) { -webkit-app-region: no-drag; }
+.answer-ask .answer-mark { align-self: flex-start; margin: 6px 9px 0 0; }
+.answer-ask textarea {
+  flex: 1; min-width: 0; field-sizing: content; min-height: 32px; max-height: 152px; padding: 5px 0; border: 0; resize: none; overflow-y: auto; overscroll-behavior: contain;
+  background: none; font: inherit; font-size: 17px; line-height: 22px; color: var(--ink);
+}
+.answer.is-bar .answer-ask textarea { font-size: 19px; }
+/* The cursor says where one is: the line is all there is to be in. */
+.answer-ask textarea:focus-visible { outline: none; }
+.answer-ask textarea::placeholder { color: var(--ink-3); }
 .answer-ask .icon-btn { flex: none; width: 32px; height: 32px; }
-.answer-ask .icon-btn:not(:disabled) { color: var(--accent); }
-.answer-ask .icon-btn:disabled { opacity: 0.4; cursor: default; }
-.answer-goes { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 40px; padding: 0 10px 0 16px; border-top: 1px solid var(--line); }
-.answer-pick { flex: 0 1 auto; min-width: 0; max-width: 62%; height: 28px; padding: 0 4px; border: 0; background: none; color: var(--ink-2); font-size: 14px; text-overflow: ellipsis; cursor: pointer; }
-.answer-pick:hover { color: var(--ink); }
-.answer-pick option, .answer-pick optgroup { background: #15181a; color: var(--ink); }
-.answer-see { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; font-size: 14px; color: var(--ink-3); }
+.answer-go { color: #101315; background: var(--accent); }
+.answer-go:hover:not(:disabled) { color: #101315; background: color-mix(in srgb, var(--accent) 82%, #fff); }
+.answer-go:disabled { color: var(--ink-3); background: rgb(237 240 241 / 0.08); cursor: default; }
+.answer-see { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 8px; font-size: 14px; color: var(--ink-3); }
 .answer-see:hover { color: var(--ink); }
 .answer-see.is-on { color: var(--accent); }
 .answer-see.is-not { color: #ff9b8c; }
+/* Who gets it, in a word, under the system's own list of them all. */
+.answer-who { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 150px; height: 32px; padding: 0 8px; margin-right: 4px; font-size: 14px; color: var(--ink-2); }
+.answer-who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.answer-who > svg { flex: none; }
+.answer-who select { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.answer-who:hover { color: var(--ink); }
+.answer-who:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.answer-who option, .answer-who optgroup { background: #15181a; color: var(--ink); }
 @media (prefers-reduced-motion: reduce) {
   .answer.is-busy .answer-sweep::after { width: 100%; animation: none; opacity: 0.5; }
   .answer-words.is-open ::after { animation: none; }
