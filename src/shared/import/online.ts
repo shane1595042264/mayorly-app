@@ -43,6 +43,7 @@ function todoist(data: Item, here: Here) {
   return got
 }
 
+/** Recognize a provider reply by its source and lists. Leave ordinary JSON to the file readers. */
 export function online(data: Item, here: Here, google: (lists: Item[], here: Here) => Read): Read | null {
   if (data.from === 'todoist' && Array.isArray(data.items)) return todoist(data, here)
   if (data.from === 'google' && Array.isArray(data.lists)) return google(items(data.lists), here)

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { emptyState, LEDGER_CAP } from '../../core/index'
 import { blankRow, planOf, read } from './index'
 import { APPS, signIns, together } from './apps'
-import { ticket } from './claim'
+import { signInUrl, ticket } from './claim'
 import { things } from './local/things'
 import { plist } from './local/plist'
 import { ticktick } from './local/ticktick'
@@ -20,6 +20,9 @@ it('lists all ways once and prepares a private claim verifier', async () => {
   const t = await ticket()
   expect(t.verifier).not.toBe(t.challenge)
   expect(t.challenge).toHaveLength(43)
+  for (const back of [12345, 'app', 'page'] as const) {
+    expect(signInUrl('https://api.test', 'todoist', t.challenge, back)).toBe('https://api.test/movein/todoist/start?c=' + t.challenge + '&back=' + back)
+  }
 })
 
 it('reads a binary plist and rejects broken references', () => {
@@ -94,4 +97,20 @@ it('keeps the bounds and completion condition of rules that cannot run forever',
 it('anchors root tasks to the vault and ignores fenced examples', () => {
   const got = obsidian('Home', 'List.md', '~~~\n- [ ] Sample\n~~~\n- [ ] Water [start:: 2026-12-30] [repeat:: every day] 🔽', here)
   expect(got.rows).toMatchObject([{ title: 'Water', group: 'Home', notBefore: { day: '2026-12-30' }, repeat: { as: { every: 'day' } }, priority: 'low' }])
+})
+
+it('offers a local TickTick read only for Windows and Linux', () => {
+  expect(APPS.find((a) => a.id === 'ticktick')).toMatchObject({ here: ['win32', 'linux'], signIn: 'ticktick' })
+})
+
+it('keeps Things Someday apart from actual tags', () => {
+  const got = things({ TMTask: [{ uuid: 'a', title: 'Water the plants', start: 2 }] }, here)
+  expect(got.rows[0]).toMatchObject({ someday: true, tags: [] })
+})
+
+it.each(['first', 'second', 'third', 'fourth', 'last'])('keeps the %s Monday of the month and accepts mixed case completion', (index) => {
+  const task = { title: 'Water the plants', status: 'CoMpleTed', recurrence: { pattern: { type: 'relativeMonthly', index, daysOfWeek: ['monday'] } } }
+  expect(json({ from: 'microsoft', lists: [{ id: 'one', tasks: [task] }] })[0]).toMatchObject({
+    repeat: { words: 'every month on the ' + index + ' Monday', as: null }, done: true,
+  })
 })

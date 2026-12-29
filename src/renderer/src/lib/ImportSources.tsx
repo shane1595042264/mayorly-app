@@ -1,86 +1,54 @@
-import { useEffect, useRef, useState } from 'react'
-import { APPS, together, type Online, type Platform, type Source } from '../../../shared/import/apps'
+import { useEffect, useState } from 'react'
+import { APPS, suggestions, together, type Online, type Platform, type Source } from '../../../shared/import/apps'
 import { ticket, type Connection } from '../../../shared/import/claim'
 import type { ImportFile } from '../../../shared/import'
 import '../styles/sources.css'
 
 interface Props {
   phone?: boolean
+  /** Where to offer another way in after an unsuccessful read. */
   initial?: Source
   device: { platform: string; ids: string[] }
   connection: Connection
+  /** The deck can disappear while the browser is open, so the caller owns the sign-in. */
+  sign: (app: Source, pass: Awaited<ReturnType<typeof ticket>>) => void
   local: (apps: Source[]) => void
   files: (picked: ImportFile[]) => void
   choose: () => void
+  /** Present in the welcome, which can also go straight to choosing ledgers. */
   fresh?: () => void
   open: (url: string) => void
 }
 const nameOf = (a: Source) => a.id === 'reminders' ? 'Reminders' : a.name
 
-export function ImportSources({ device, phone, initial, connection, local, files, choose, fresh, open }: Props) {
-  const [selected, select] = useState<Source | undefined>(initial)
+export function Waiting({ cancel }: { cancel: () => void }) {
+  return <div className="move-line">
+    <span role="status">Waiting for sign-in in your browser</span>
+    <button autoFocus className="btn" onClick={cancel}>Cancel</button>
+  </div>
+}
+
+/** Every route leads to the same preview before anything is made. */
+export function ImportSources({ device, phone, initial, connection, sign, local, files, choose, fresh, open }: Props) {
+  const [selected, pick] = useState<Source | undefined>(initial)
   const [skip, setSkip] = useState<string[]>([])
   const [query, search] = useState('')
   const [text, setText] = useState('')
   const [enabled, setEnabled] = useState<Online[]>([])
   const [pass, setPass] = useState<Awaited<ReturnType<typeof ticket>>>()
-  const [waiting, setWaiting] = useState(false)
-  const [error, say] = useState('')
-  const run = useRef(0)
+  const [all, expand] = useState(false)
   const found = APPS.filter((a) => device.ids.includes(a.id))
   const readable = (a: Source) => found.includes(a) && (a.here.includes(device.platform as Platform) || (device.platform === 'ios' && a.id === 'reminders'))
   const here = found.filter(readable)
   const checked = here.filter((a) => !skip.includes(a.id))
   const installed = found.filter((a) => !readable(a))
-  const others = APPS.filter((a) => !found.includes(a) || !!query)
-    .filter((a) => a.name.toLowerCase().includes(query.trim().toLowerCase()))
+  const others = suggestions(device, query, all)
   const where = device.platform === 'darwin' ? 'Mac' : device.platform === 'ios' ? 'iPhone' : 'computer'
   const primary = phone ? 'btn white' : 'btn primary'
-  const cancel = () => {
-    run.current++
-    setWaiting(false)
-    say('')
-    if (waiting) {
-      setPass(undefined)
-      void ticket().then(setPass).catch(() => {})
-    }
-  }
   useEffect(() => {
     void connection.enabled().then(setEnabled).catch(() => {})
     void ticket().then(setPass).catch(() => {})
-    return () => { run.current++ }
   }, [connection])
-  const sign = async (app: Source) => {
-    if (!pass || !app.signIn) return
-    const n = ++run.current
-    setWaiting(true)
-    say('')
-    try {
-      connection.start(app.signIn, pass.challenge)
-      const end = Date.now() + 600000
-      while (Date.now() < end) {
-        await new Promise((done) => setTimeout(done, 1400))
-        if (run.current !== n) return
-        const text = await connection.claim(pass.verifier)
-        if (run.current !== n) return
-        if (text === null) continue
-        const result = JSON.parse(text)
-        if (result.error) say(result.error)
-        else files([{ name: app.name, text }])
-        return
-      }
-      say('That sign-in expired. Try again.')
-    } catch {
-      if (run.current === n) say('Mayorly could not finish signing in. Try again or choose a file.')
-    } finally {
-      if (run.current === n) {
-        setWaiting(false)
-        setPass(undefined)
-        void ticket().then(setPass).catch(() => {})
-      }
-    }
-  }
-  const pick = (a: Source | undefined) => { cancel(); select(a) }
   const page = selected?.file
   return (
     <div className="move-sources" onPaste={(e) => {
@@ -92,22 +60,14 @@ export function ImportSources({ device, phone, initial, connection, local, files
     }}>
       {selected ? <>
         <div className="move-line">
-          <button autoFocus={!readable(selected) && !(selected.signIn && enabled.includes(selected.signIn) && pass)} className="btn ghost" onClick={() => pick(undefined)}>All apps</button>
+          <button autoFocus={!readable(selected) && !(selected.signIn && enabled.includes(selected.signIn) && pass)} className="btn ghost" onClick={() => pick(undefined)}>Back</button>
           <strong>{selected.name}</strong>
         </div>
         {selected.note && <p>{selected.note}</p>}
         {readable(selected) && <button autoFocus className={primary} onClick={() => local([selected])}>Import from {nameOf(selected)}</button>}
-        {waiting ? <div className="move-line">
-          <span role="status">Waiting for sign-in in your browser.</span>
-          <button autoFocus className="btn" onClick={cancel}>Cancel</button>
-        </div> : selected.signIn && enabled.includes(selected.signIn) && pass && <>
-          <button autoFocus={!readable(selected)} className={readable(selected) ? 'btn' : primary} onClick={() => void sign(selected)}>Sign in to {selected.name}</button>
+        {selected.signIn && enabled.includes(selected.signIn) && pass && <>
+          <button autoFocus={!readable(selected)} className={readable(selected) ? 'btn' : primary} onClick={() => sign(selected, pass)}>Sign in to {selected.name}</button>
           <p>Mayorly reads your tasks through its server once. It forgets the sign-in.</p>
-        </>}
-        {error && <p role="alert">{error}</p>}
-        {page && <>
-          <ol>{page.steps.map((s) => <li key={s}>{s}</li>)}</ol>
-          <button className="btn" onClick={() => open(page.page)}>Open {selected.name}</button>
         </>}
       </> : <>
         {fresh && !!here.length && <strong>You have {together(here.map(nameOf))} on this {where}. Bring your tasks along?</strong>}
@@ -121,9 +81,9 @@ export function ImportSources({ device, phone, initial, connection, local, files
           {!!here.length && <button className={primary} disabled={!checked.length} onClick={() => local(checked)}>
             {checked.length ? 'Import from ' + together(checked.map(nameOf)) : 'Select an app'}
           </button>}
-          {fresh && <button className="btn ghost" onClick={fresh}>Start fresh</button>}
+          {fresh && !phone && <button className="btn ghost" onClick={fresh}>Start fresh</button>}
         </div>
-        {!query && installed.map((a, i) => <div className="move-line" key={a.id}>
+        {!query.trim() && installed.map((a, i) => <div className="move-line" key={a.id}>
           <strong>{a.name} · On this {where}</strong>
           <button className={!here.length && !i ? primary : 'btn'} onClick={() => pick(a)}>Import from {a.name}</button>
         </div>)}
@@ -131,8 +91,8 @@ export function ImportSources({ device, phone, initial, connection, local, files
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.repeat) return
             e.preventDefault()
-            if (!query && checked.length) local(checked)
-            else if (!query && installed[0]) pick(installed[0])
+            if (!query.trim() && checked.length) local(checked)
+            else if (!query.trim() && installed[0]) pick(installed[0])
             else if (others[0]) pick(others[0])
           }} />
         <div className="move-apps">
@@ -141,6 +101,13 @@ export function ImportSources({ device, phone, initial, connection, local, files
           </button>)}
           {!others.length && <span>Try a file or paste your list.</span>}
         </div>
+        {!query.trim() && !all && others.length < APPS.length - found.length &&
+          <button className="btn ghost move-all" onClick={() => expand(true)}>All apps</button>}
+      </>}
+      <div className="move-or">Or bring a file or a list</div>
+      {selected && page && <>
+        <ol>{page.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+        <button className="btn" onClick={() => open(page.page)}>Open {selected.name}</button>
       </>}
       <div className="move-line">
         <button className="btn" onClick={choose}>Choose files</button>

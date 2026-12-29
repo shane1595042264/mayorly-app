@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { MayorlyState } from '@core/index'
 import { doneWords, joined, read, remindersWord, takenBack, type ImportFile, type Plan, type Read } from '../../../shared/import'
@@ -7,7 +7,8 @@ import { together, type Source } from '../../../shared/import/apps'
 import { dayKey } from '../../../shared/windows'
 import { bridge } from '../bridge'
 import { useDialog } from '../lib/a11y'
-import { ImportSources } from '../lib/ImportSources'
+import { deckImport } from '../lib/importSession'
+import { ImportSources, Waiting } from '../lib/ImportSources'
 import { setKeymapOpen } from '../lib/keymap'
 import { putAside, toStep } from '../lib/welcome'
 import { ImportCard, ImportFiles } from './ImportCard'
@@ -21,7 +22,7 @@ function Box({ children, close, drop }: { children: ReactNode; close: () => void
   useDialog(card)
   const frame = ui9Frame('ui9.panel.wood', 2)
   return createPortal(
-    <div className="keymap-wrap" role="dialog" aria-modal="true" aria-label="Bring your tasks with you"
+    <div className="keymap-wrap move-wrap" role="dialog" aria-modal="true" aria-label="Bring your tasks with you"
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); drop([...e.dataTransfer.files]) }}>
       <section ref={card} tabIndex={-1} className={`whatsnew import-card move-card ${frame ? 'is-framed' : ''}`} style={frame}
         onKeyDown={(e) => {
@@ -37,24 +38,39 @@ function Box({ children, close, drop }: { children: ReactNode; close: () => void
     </div>, document.body)
 }
 
+/** The same card can stand alone or lead on to choosing ledgers in the welcome. */
 export function MoveIn({ s, welcome }: { s: MayorlyState; welcome: boolean }) {
   const [device, setDevice] = useState({ platform: '', ids: [] as string[] })
-  const [files, setFiles] = useState<ImportFile[]>()
+  const session = useSyncExternalStore(deckImport.subscribe, deckImport.snapshot)
+  const waiting = !!session?.waiting
+  const [picked, setFiles] = useState<ImportFile[]>()
+  const files = picked ?? session?.files
   const [local, setLocal] = useState<{ got: Read; from: string }>()
   const [note, say] = useState('')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<Plan>()
   const [retry, setRetry] = useState<Source>()
-  const next = () => welcome ? toStep('ledgers') : putAside()
-  const close = () => welcome && !done ? toStep('hello') : next()
+  const next = () => {
+    deckImport.clear()
+    if (welcome) toStep('ledgers')
+    else putAside()
+  }
+  const close = () => {
+    if (welcome && !done) { deckImport.clear(); toStep('hello') }
+    else next()
+  }
+  useEffect(() => {
+    move.hold(!waiting)
+    return () => move.hold(false)
+  }, [waiting])
   useEffect(() => {
     setKeymapOpen(true)
-    move.hold(true)
     void move.found().then(setDevice).catch(() => {})
-    return () => { move.hold(false); setKeymapOpen(false) }
+    return () => setKeymapOpen(false)
   }, [])
 
   const start = async (work: () => Promise<void>) => {
+    deckImport.clear()
     setBusy(true)
     say('')
     try { await work() } catch (e) { say(plain(e)) } finally { setBusy(false) }
@@ -85,13 +101,17 @@ export function MoveIn({ s, welcome }: { s: MayorlyState; welcome: boolean }) {
       setLocal({ got, from: [together(apps.map((a) => a.name)), ...issues].join('. ') })
     }
   }
-  const reset = () => { setFiles(undefined); setLocal(undefined) }
+  const reset = () => { deckImport.clear(); setFiles(undefined); setLocal(undefined) }
   const bring = (plan: Plan) => void start(async () => {
     reset()
     await bridge.runImport(plan.actions)
     setDone(plan)
     say(doneWords(plan))
   })
+  if (waiting) return <Box close={close} drop={() => {}}>
+    <strong>{session?.app.name}</strong>
+    <Waiting cancel={() => { setRetry(session?.app); deckImport.clear() }} />
+  </Box>
   if (local) return <ImportCard s={s} read={local.got} from={local.from} onImport={bring} onCancel={reset} />
   if (files) return <ImportFiles s={s} files={files} onCancel={reset} onImport={bring} onMayorly={(state, how) => void start(async () => {
     reset()
@@ -100,6 +120,7 @@ export function MoveIn({ s, welcome }: { s: MayorlyState; welcome: boolean }) {
   return <Box close={close} drop={(list) => {
     if (list.length && !busy) void start(async () => { setDone(undefined); setFiles(await openFiles(list)) })
   }}>
+    {session?.note && <p role="alert">{session.note}</p>}
     {note && <p role="status">{note}</p>}
     {note.includes('Reminders') && bridge.dates && <button className="btn" onClick={() => void bridge.dates?.openSettings('reminders')}>Open Reminders settings</button>}
     {busy ? <p role="status">Reading tasks</p> : done ? <>
@@ -113,7 +134,8 @@ export function MoveIn({ s, welcome }: { s: MayorlyState; welcome: boolean }) {
           say('Taken back. The tasks are in the trash.')
         })}>Undo</button>
       </div>
-    </> : <ImportSources initial={retry} device={device} connection={move} open={bridge.openLink} fresh={welcome ? next : undefined}
+    </> : <ImportSources initial={session?.app ?? retry}
+      sign={(app, pass) => { say(''); move.hold(false); deckImport.start(move, app, pass, welcome) }} device={device} connection={move} open={bridge.openLink} fresh={welcome ? next : undefined}
       local={(apps) => void start(() => here(apps))} files={setFiles}
       choose={() => void start(async () => { const list = await bridge.pickImport(); if (list?.length) setFiles(list) })} />}
   </Box>

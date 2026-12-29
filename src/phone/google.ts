@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
+import { connection } from '../shared/import/claim'
 import { android } from './android'
 import { API_URL, web } from './platform'
 
@@ -69,14 +70,26 @@ export async function googleSignIn() {
   const verifier = random(32)
   const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
   const url = `${API_URL}/phone/signin?challenge=${challenge}`
+  const code = await phoneCode(url, 'signed-in')
+  return { path: '/phone/claim', body: { code, verifier } }
+}
+
+/** Only accept the reply meant for this sheet, even though both use Mayorly's scheme. */
+export async function phoneCode(url: string, host: 'signed-in' | 'movein') {
   const back = await AuthSession.start({ url, callbackScheme: 'mayorly' }).catch((err) => {
     if (err.code === 'CANCELLED') throw new Error('cancelled')
     throw err
   })
   const reply = new URL(back.url)
-  if (reply.protocol !== 'mayorly:' || reply.host !== 'signed-in') throw new Error('Sign-in did not complete')
+  if (reply.protocol !== 'mayorly:' || reply.host !== host) throw new Error('Sign-in did not complete')
   if (reply.searchParams.get('error') === 'cancelled') throw new Error('cancelled')
   const code = reply.searchParams.get('code')
   if (!code) throw new Error('Sign-in did not complete')
-  return { path: '/phone/claim', body: { code, verifier } }
+  return code
+}
+
+/** A native build without the sheet cannot receive the import code. */
+export function phoneImports() {
+  if (web) return connection(location.origin, (url) => { window.open(url, '_blank', 'noopener') }, 'page')
+  return connection(Capacitor.isPluginAvailable('AuthSession') ? API_URL : '', (url) => phoneCode(url, 'movein'), 'app')
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Action, FoundTask, HudEvent } from '@core/index'
 import type { ClerkNotice, Command, Layout, UiMode } from '../../shared/bridge'
@@ -40,7 +40,8 @@ import { requestDeckTab, requestSettings } from './lib/deckTab'
 import { run } from './lib/run'
 import { openTask } from './lib/found'
 import { keepGrabbed } from './lib/useDraft'
-import { coach, endWelcome, openHelp, openWelcome, putAside, toStep, useWelcome, welcomeDue, welcomeNow } from './lib/welcome'
+import { deckImport } from './lib/importSession'
+import { coach, endWelcome, openHelp, openImport, openWelcome, putAside, toStep, useWelcome, welcomeDue, welcomeNow } from './lib/welcome'
 import { allThings, firstNew } from '../../shared/welcome'
 import { ARM_OF_ACTION, ARM_OF_COMMAND, isPick, onArm, pointArm, pointPick, takeArmHint, takePickHint } from './plus/arms'
 import { AnswerInPage, Deck, Help, Immersive, PlusMenu, MoveIn, Welcome, WelcomeCoach } from './pages'
@@ -350,6 +351,10 @@ export function App() {
   // the welcome is over it; a browser has no shell to do that. The deck gone, so is the card: a welcome not ended is
   // there again with the next deck, after the card with what changed where that is up.
   const w = useWelcome()
+  const transfer = useSyncExternalStore(deckImport.subscribe, deckImport.snapshot)
+  useEffect(() => {
+    if (transfer && !transfer.waiting) setMode('deck')
+  }, [transfer, setMode])
   const loaded = !!s
   const [point, setPoint] = useState(false)
   const pointNext = useRef(false)
@@ -359,6 +364,12 @@ export function App() {
     const v = welcomeNow()
     if (shown === 'deck') {
       if (v.coach?.at === 'write') coach(null)
+      const session = deckImport.snapshot()
+      if (session) {
+        if (session.welcome) openWelcome('move')
+        else openImport()
+        return
+      }
       const step = v.card || v.coach?.at === 'flow' || news.current ? null : welcomeDue(st)
       if (step) openWelcome(step)
       return

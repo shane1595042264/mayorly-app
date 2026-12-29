@@ -1,14 +1,15 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { CaretDown, CaretRight, ClockCounterClockwise, FileCsv, FileMd, FileText } from '@phosphor-icons/react'
 import { counted, doneWords, joined, planOf, read, remindersWord, takenBack, whatItWas, type Choice, type Choices, type Field, type GroupPlan, type ImportFile, type Plan } from '../../shared/import'
 import { dayKey } from '../../shared/windows'
 import { appleReminders, hasReminders, openDatesSettings } from '../dates'
 import { captured, refuse, tap } from '../feel'
 import { ACCEPT, fileOf, filesOf, HANDED, handOver, ownIn, toOf, waysFor, wordOf, type OutKind } from '../movein'
-import { API_URL, web } from '../platform'
-import { ImportSources } from '../../renderer/src/lib/ImportSources'
+import { platformName, web } from '../platform'
+import { ImportSession } from '../../renderer/src/lib/importSession'
+import { ImportSources, Waiting } from '../../renderer/src/lib/ImportSources'
 import { openLink } from '../../renderer/src/lib/Linked'
-import { connection } from '../../shared/import/claim'
+import { phoneImports } from '../google'
 import { actAll, current, currentEngine, useMayorly } from '../store'
 import { Sheet, Toggle, useOpen } from './parts'
 import { Over, Pick, useSaid } from './SetupParts'
@@ -55,16 +56,27 @@ export function MoveOut({ onClose }: { onClose: () => void }) {
 
 // ------------------------------------------------------------------ in
 
-const online = connection(API_URL, openLink, 'page')
+const online = phoneImports()
 
 export function MoveIn({ onClose }: { onClose: () => void }) {
   return <Sheet title="Bring your tasks with you" onClose={onClose}><Sources /></Sheet>
 }
 
-export function Sources({ next }: { next?: () => void }) {
+/** The welcome owns its footer and goes on to ledgers after import or Start fresh. */
+export function Sources({ next, onFinished }: { next?: () => void; onFinished?: (done: boolean) => void }) {
   const [open, show, close] = useOpen<ImportFile[]>()
   const [note, say, clear] = useSaid()
-  const [finished, finish] = useState(false)
+  const [finished, setFinished] = useState(false)
+  const finish = (value: boolean) => { setFinished(value); onFinished?.(value) }
+  const [session] = useState(() => new ImportSession())
+  const transfer = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot)
+  useEffect(() => session.clear, [session])
+  useEffect(() => {
+    if (!transfer || transfer.waiting) return
+    if (transfer.files) show(transfer.files)
+    if (transfer.note) say(transfer.note)
+    session.clear()
+  }, [transfer, session, show, say])
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const pick = async (picked: File[]) => {
@@ -117,14 +129,14 @@ export function Sources({ next }: { next?: () => void }) {
     <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void pick([...e.dataTransfer.files]) }}>
       {note}
       {finished && <p className="help">Look in the tray and your ledgers, or bring in another list.</p>}
-      {finished && next && <button className="btn white setup-save" onClick={next}>Choose ledgers</button>}
-      {busy ? <p role="status">Reading tasks</p> : <ImportSources phone connection={online} open={openLink}
-        device={hasReminders() ? { platform: 'ios', ids: ['reminders'] } : { platform: 'web', ids: [] }}
+      {transfer?.waiting ? <Waiting cancel={session.clear} /> : busy ? <p role="status">Reading tasks</p> : <ImportSources phone connection={online}
+        sign={(app, pass) => { clear(); session.start(online, app, pass, !!next) }} open={openLink}
+        device={hasReminders() ? { platform: 'ios', ids: ['reminders'] } : { platform: platformName, ids: [] }}
         local={() => { tap(); clear(); void reminders() }} files={show} fresh={!finished ? next : undefined}
         choose={() => { tap(); clear(); file.current?.click() }} />}
       <input ref={file} type="file" multiple accept={ACCEPT} hidden aria-hidden tabIndex={-1} onChange={(e) => void pick([...(e.target.files ?? [])])} />
       {!web && <p className="help">Mayorly can also find Things on a Mac, Microsoft To Do on Windows and Obsidian on a computer.</p>}
-      <p className="help">A file Mayorly wrote itself comes back whole. Choose Everything in Take your data out.</p>
+      {!next && <p className="help">A file Mayorly wrote itself comes back whole. Choose Everything in Take your data out.</p>}
       <Over>{open && <Preview key={`import-${open.n}`} files={open.it} onImport={bring} onOwn={own} onClose={close} />}</Over>
     </div>
   )

@@ -67,13 +67,13 @@ Siri: what you say to Siri is heard by Apple, under Apple's terms, and Mayorly g
 
 ## In a browser
 
-Mayorly in a browser keeps your tasks in that browser, with the pictures and files on them, as the apps keep them on your device. The page talks to our server and to nobody else, sets one cookie while you sign in, which is gone once you are in, and has no analytics. If you let it ring while signed in, our server keeps where to reach that browser and the settings you chose for it, works out from your account what will ring, and sends that through the browser maker's own push service (Google, Mozilla, Apple or Microsoft), sealed so that only your browser can read it. Turning it off or signing out removes that. Your AI keys are never sent to a browser.
+Mayorly in a browser keeps your tasks in that browser, with the pictures and files on them, as the apps keep them on your device. The page talks to our server and to nobody else, sets a cookie while you sign in to Mayorly, which is gone once you are in, and has no analytics. If you let it ring while signed in, our server keeps where to reach that browser and the settings you chose for it, works out from your account what will ring, and sends that through the browser maker's own push service (Google, Mozilla, Apple or Microsoft), sealed so that only your browser can read it. Turning it off or signing out removes that. Your AI keys are never sent to a browser.
 
 ## Bringing in tasks
 
 Mayorly checks installation names on your computer so it can offer the apps you have. It reads their tasks only when you ask. It reads databases from temporary copies, then deletes the copies. A file, a pasted list or tasks read on your device stay on that device during preview.
 
-If you choose to sign in to Todoist, TickTick, Google Tasks or Microsoft To Do, the provider handles your password. Mayorly’s server uses a temporary token to read your lists and tasks, including notes, comments, labels, checklist items, dates and repeat rules where supplied. It drops the token after the read and requests revocation from Todoist and TickTick. Your device can collect the result once. The server holds it in memory for up to ten minutes. It saves neither the sign-in nor the tasks to its database or logs for this transfer. After you confirm an import, those tasks follow the same storage and sync settings as your other tasks.
+If you choose to sign in to Todoist, TickTick, Google Tasks or Microsoft To Do, the provider handles your password. Mayorly’s server uses a temporary token to read your lists and tasks, including notes, comments, labels, checklist items, dates and repeat rules where supplied. It drops the token after the read and requests revocation from Todoist and TickTick. Only the device that signed in can collect the result, once. In a browser, Mayorly sets a separate cookie for this check. It expires after ten minutes. The server holds it in memory for up to ten minutes. It saves neither the sign-in nor the tasks to its database or logs for this transfer. After you confirm an import, those tasks follow the same storage and sync settings as your other tasks.
 
 ## If you sign in
 

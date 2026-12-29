@@ -32,17 +32,23 @@ function setup(source = 'todoist', oversized = false) {
       return Response.json({ tasks: [{ title: 'Water the plants' }] })
     }
     if (url.includes('googleapis.com/tasks')) return Response.json(url.includes('users/') ? { items: [{ id: 'home' }] } : { items: [{ title: 'Water' }], nextPageToken: url.includes('pageToken') ? undefined : 'two' })
-    if (url.includes('graph.microsoft.com')) return Response.json(url.endsWith('/lists') ? { value: [{ id: 'home' }] } : { value: [{ title: 'Water' }] })
+    if (url.includes('graph.microsoft.com')) return Response.json(url.endsWith('/lists') ? { value: [{ id: 'home' }] } : { value: [{ title: 'Water', recurrence: { pattern: { index: 'first' } } }] })
     throw Error()
   })
   mountMoveIn(app, { fetch, wait, now: () => time, clients: { get: async () => id, put: async (_, value) => { id = value } } })
-  const start = async () => {
-    const r = await app.request(`/movein/${source}/start?c=${digest(verifier)}&back=page`)
+  let cookie = ''
+  const start = async (target = 'page') => {
+    const r = await app.request(`/movein/${source}/start?c=${digest(verifier)}&back=${target}`)
+    const header = r.headers.get('set-cookie')
+    if (target === 'page') {
+      for (const word of ['HttpOnly', 'Secure', 'SameSite=Lax', 'Path=/movein', 'Max-Age=600']) expect(header).toContain(word)
+      cookie = header!.split(';')[0]
+    }
     return new URL(r.headers.get('location')!).searchParams
   }
-  const back = (params: URLSearchParams, query = 'code=ok') => app.request('/movein/callback?state=' + params.get('state') + '&' + query)
-  const claim = (v = verifier) => app.request('/movein/claim', { method: 'POST', body: JSON.stringify({ verifier: v }) })
-  return { app, start, back, claim, fetch, wait, expire: () => { time += 600001 } }
+  const back = (params: URLSearchParams, query = 'code=ok', jar = cookie) => app.request('/movein/callback?state=' + params.get('state') + '&' + query, { headers: { cookie: jar } })
+  const claim = (v = verifier, code?: string, jar = cookie) => app.request('/movein/claim', { method: 'POST', headers: { cookie: jar }, body: JSON.stringify({ verifier: v, code }) })
+  return { jar: () => cookie, app, start, back, claim, fetch, wait, expire: () => { time += 600001 } }
 }
 
 it('uses separate PKCE, one sync, revocation and a single claim', async () => {
@@ -95,13 +101,17 @@ it('re-registers a forgotten client and passes on a refusal', async () => {
 })
 
 it('gates configured clients and follows Google pages', async () => {
+  vi.stubEnv('CONNECTOR_GOOGLE_CLIENT_ID', 'test')
+  vi.stubEnv('CONNECTOR_GOOGLE_CLIENT_SECRET', 'test')
   vi.stubEnv('GOOGLE_TASKS', '1')
   vi.stubEnv('MICROSOFT_CLIENT_ID', 'fake')
   for (const source of ['google', 'microsoft']) {
     const { app, start, back, claim, fetch } = setup(source)
     expect(await (await app.request('/movein')).text()).toContain(source)
     await back(await start())
-    expect(await (await claim()).text()).toContain('Water')
+    const data = await (await claim()).text()
+    expect(data).toContain('Water')
+    if (source === 'microsoft') expect(data).toContain('"index":"first"')
     expect(fetch.mock.calls.at(-1)![0]).toContain(source === 'google' ? 'pageToken=two' : '$expand=checklistItems')
   }
 })
@@ -113,10 +123,40 @@ it('revokes even when a provider sends too much and gives the app a plain error'
   expect(await (await claim()).text()).toContain('could not be read')
 })
 
-it('redirects back to the app without sending any data through the link', async () => {
-  const { app, back, claim } = setup()
-  const r = await app.request('/movein/todoist/start?back=app&c=' + digest(verifier))
-  const params = new URL(r.headers.get('location')!).searchParams
-  expect((await back(params)).headers.get('location')).toBe('mayorly://movein')
-  expect(await (await claim()).text()).toContain('Water the plants')
+it.each(['app', '1024', '65535'])('requires the code returned to the signing device for %s', async (target) => {
+  const { start, back, claim } = setup()
+  const r = await back(await start(target))
+  const url = new URL(r.headers.get('location')!)
+  const code = url.searchParams.get('code')!
+  expect(code).toMatch(/^[\w-]{43}$/)
+  expect(url.href).toBe((target === 'app' ? 'mayorly://movein' : `http://127.0.0.1:${target}/movein`) + '?code=' + code)
+  expect((await claim()).status).toBe(202)
+  expect((await claim(verifier, 'wrong')).status).toBe(202)
+  expect((await claim('z'.repeat(43), code)).status).toBe(202)
+  expect(await (await claim(verifier, code)).text()).toContain('Water the plants')
+  expect((await claim(verifier, code)).status).toBe(202)
+})
+
+it('requires the starting browser at callback and claim, even with the verifier', async () => {
+  const { start, back, claim, jar } = setup()
+  const p = await start()
+  const original = jar()
+  expect((await back(p, 'code=ok', '')).status).toBe(400)
+  await back(p)
+  expect((await claim(verifier, undefined, '')).status).toBe(202)
+  await start()
+  expect((await claim()).status).toBe(202)
+  expect(await (await claim(verifier, undefined, original)).text()).toContain('Water')
+})
+
+it('accepts only an app, page or unprivileged port and reports errors without a code', async () => {
+  const { app, start, back, claim, fetch } = setup()
+  for (const target of ['', '1023', '65536', '3000/path', '001024', '5e3']) {
+    expect((await app.request('/movein/todoist/start?c=' + digest(verifier) + '&back=' + target)).status).toBe(400)
+  }
+  fetch.mockRejectedValueOnce(Error())
+  expect((await app.request('/movein/todoist/start?c=' + digest(verifier) + '&back=app')).status).toBe(503)
+  expect(await (await claim()).text()).toContain('could not be read')
+  await back(await start('3000'), 'error=access_denied')
+  expect(await (await claim()).text()).toContain('cancelled')
 })

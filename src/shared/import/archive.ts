@@ -117,6 +117,7 @@ async function expand(name: string, bytes: Uint8Array, depth: number, budget: Bu
   return result
 }
 
+/** Unpack the selection together, counting nested archives against the same size limit. */
 export async function openFiles(picked: { name: string; size: number; arrayBuffer(): Promise<ArrayBufferLike> }[]) {
   const budget = { bytes: 2 * IMPORT_BYTES, entries: 10000 }
   const result: ImportFile[] = []

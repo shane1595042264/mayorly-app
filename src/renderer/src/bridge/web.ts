@@ -582,7 +582,7 @@ export function createWebBridge(): Bridge {
         claim: async () => demoSource === 'ticktick'
           ? JSON.stringify({ from: 'ticktick', projects: [{ project: { id: '1', name: 'Home' }, tasks: [{ title: 'Water the plants' }] }] })
           : JSON.stringify({ from: 'todoist', items: [{ content: 'Send the invoice' }] }),
-      } : connection(location.origin, (url) => window.open(url, '_blank', 'noopener'), 'page')),
+      } : connection(location.origin, (url) => { window.open(url, '_blank', 'noopener') }, 'page')),
       found: async () => scratch ? { platform: 'darwin', ids: ['things', 'reminders', 'todoist'] } : { platform: 'web', ids: [] },
       local: async (id) => ({ kind: id === 'things' ? 'things' : 'reminders', rows: [{ ...blankRow(id === 'things' ? 'Send the invoice' : 'Water the plants'), group: id === 'things' ? 'Work' : 'Home' }], unread: [], left: [] }),
       hold: () => {},

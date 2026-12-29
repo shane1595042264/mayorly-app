@@ -33,6 +33,7 @@ function repeats(value: unknown, start: When | null, here: Here): Repeating | nu
   return rule
 }
 
+/** Resolve Things headings, projects and repeat templates before making rows. */
 export function things(db: Tables, here: Here) {
   const got = empty('things')
   if (!db.TMTask) return empty('things', unknownLayout)
@@ -64,7 +65,7 @@ export function things(db: Tables, here: Here) {
       if (min < 1440) row.remindAt = { ...row.notBefore, min }
     }
     row.tags = labelled(id).map((x) => str(tags.get(str(x.tags))?.title)).filter(Boolean)
-    if (Number(t.start) === 2) row.tags.push('someday')
+    if (Number(t.start) === 2) row.someday = true
     row.checklist = steps(id).sort(order).filter((x) => Number(x.status) !== 2).map((x) => ({ text: str(x.title), done: Number(x.status) === 3, depth: 0 }))
     if (!row.done) row.repeat = repeats(template?.rt1_recurrenceRule ?? t.rt1_recurrenceRule, row.notBefore, here)
     got.rows.push(row)

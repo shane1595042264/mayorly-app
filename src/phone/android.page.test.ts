@@ -4,13 +4,13 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { backTo } from './back'
 import { cancelHere, forAndroid, notificationId, ourAction } from './channels'
 import { pageBack, setPage } from './pages'
-import { googleSignIn } from './google'
+import { googleSignIn, phoneCode, phoneImports } from './google'
 
-const phone = vi.hoisted(() => ({ start: vi.fn(), get: vi.fn(), write: vi.fn(), pending: vi.fn(), cancel: vi.fn() }))
+const phone = vi.hoisted(() => ({ available: vi.fn(() => true), start: vi.fn(), get: vi.fn(), write: vi.fn(), pending: vi.fn(), cancel: vi.fn() }))
 vi.mock('./android', () => ({ android: true }))
 vi.mock('./platform', () => ({ native: true, android: true, web: false, API_URL: 'https://api.test' }))
 vi.mock('@capacitor/core', () => ({
-  Capacitor: { isPluginAvailable: () => true },
+  Capacitor: { isPluginAvailable: phone.available },
   registerPlugin: () => ({ start: phone.start }),
   CapacitorHttp: { get: phone.get },
 }))
@@ -38,6 +38,17 @@ it('keeps the verifier out of the browser, then claims the returned code with it
   expect(phone.start).toHaveBeenCalledWith({ url: `https://api.test/phone/signin?challenge=${challenge}`, callbackScheme: 'mayorly' })
   phone.start.mockResolvedValue({ url: 'mayorly://other?code=one' })
   await expect(googleSignIn()).rejects.toThrow()
+})
+
+it('uses the import callback only for imports and treats closing the sheet as cancel', async () => {
+  const url = 'https://api.test/movein/todoist/start'
+  phone.start.mockResolvedValueOnce({ url: 'mayorly://movein?code=one' })
+  expect(await phoneCode(url, 'movein')).toBe('one')
+  expect(phone.start).toHaveBeenCalledWith({ url, callbackScheme: 'mayorly' })
+  phone.start.mockResolvedValueOnce({ url: 'mayorly://signed-in?code=one' })
+  await expect(phoneCode(url, 'movein')).rejects.toThrow('did not complete')
+  phone.start.mockRejectedValueOnce({ code: 'CANCELLED' })
+  await expect(phoneCode(url, 'movein')).rejects.toThrow('cancelled')
 })
 
 it('handles Back from the top down and remembers the page under another', () => {
@@ -87,4 +98,21 @@ it('replaces a schedule without recycling a just delivered card or cancelling an
   phone.pending.mockResolvedValue({ notifications: [{ id: second }, { id: second + 200 }] })
   await cancelHere([1001])
   expect(phone.cancel).toHaveBeenCalledWith({ notifications: [{ id: second }] })
+})
+
+it('offers no native sign-ins without the sheet and claims with both secrets when available', async () => {
+  const fetch = vi.fn(async () => Response.json({ apps: ['todoist'] }))
+  vi.stubGlobal('fetch', fetch)
+  phone.available.mockReturnValueOnce(false)
+  expect(await phoneImports().enabled()).toEqual([])
+  expect(fetch).not.toHaveBeenCalled()
+  const connection = phoneImports()
+  expect(await connection.enabled()).toEqual(['todoist'])
+  phone.start.mockResolvedValueOnce({ url: 'mayorly://movein?code=receipt' })
+  const code = await connection.start('todoist', 'public')
+  expect(phone.start).toHaveBeenCalledWith({ url: 'https://api.test/movein/todoist/start?c=public&back=app', callbackScheme: 'mayorly' })
+  await connection.claim('private', code || undefined)
+  expect(fetch).toHaveBeenLastCalledWith('https://api.test/movein/claim', expect.objectContaining({
+    body: JSON.stringify({ verifier: 'private', code: 'receipt' }),
+  }))
 })

@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import type { Hono } from 'hono'
+import { getCookie, setCookie } from 'hono/cookie'
 import { bodyLimit } from 'hono/body-limit'
 import { signIns, type Online } from '../../src/shared/import/apps'
 import type { AuthVars } from './auth.js'
@@ -137,7 +138,7 @@ async function tasks(from: Online, token: string, ask: Request, wait: (ms: numbe
         return {
           ...pick(x, 'id title status importance createdDateTime isReminderOn'), body: pick(object(x.body), 'content'),
           ...Object.fromEntries(['dueDateTime', 'startDateTime', 'completedDateTime', 'reminderDateTime'].map((k) => [k, pick(object(x[k]), 'dateTime timeZone')])),
-          recurrence: { pattern: { ...pick(pattern, 'type interval dayOfMonth'), daysOfWeek: strings(pattern.daysOfWeek) }, range: pick(object(rule.range), 'type endDate numberOfOccurrences') },
+          recurrence: { pattern: { ...pick(pattern, 'type interval dayOfMonth index'), daysOfWeek: strings(pattern.daysOfWeek) }, range: pick(object(rule.range), 'type endDate numberOfOccurrences') },
           checklistItems: select(x.checklistItems, 'displayName isChecked'),
         }
       }) })
@@ -160,8 +161,14 @@ interface Options {
   now?: () => number
   wait?: (ms: number) => Promise<void>
 }
-interface Flow { app: Online; challenge: string; back: boolean; verifier: string; client: string; retry: boolean; until: number }
+// A browser returns with its cookie. Native apps get a fresh code on the device that signed in.
+type Back = number | 'app' | { cookie: string }
+/** Only the digest is kept. A public error needs no second proof. */
+type Proof = { cookie: string } | { code: string }
+const cookieName = 'movein'
+interface Flow { app: Online; challenge: string; back: Back; verifier: string; client: string; retry: boolean; until: number }
 
+/** One-use imports share the provider registrations but keep all sign-in state in memory. */
 export function mountMoveIn(app: Hono<{ Variables: AuthVars }>, options: Options = {}) {
   const db = options.clients ?? clients
   const now = options.now ?? Date.now
@@ -191,25 +198,25 @@ export function mountMoveIn(app: Hono<{ Variables: AuthVars }>, options: Options
     return forming.get(a)!
   }
 
-  // State names a single use, server-held PKCE verifier. The challenge from Mayorly only unlocks the result.
+  // State names a single use, server-held PKCE verifier. The device keeps its own verifier.
   const key = randomBytes(32)
   const flows = new Map<string, Flow>()
-  const ready = new Map<string, { body: string; until: number }>()
+  const ready = new Map<string, { body: string; until: number; proof: Proof | null }>()
   let active = 0
   const sweep = () => {
     for (const map of [flows, ready]) for (const [id, x] of map) if (x.until <= now()) map.delete(id)
   }
-  const keep = (challenge: string, body: string) => {
+  const keep = (challenge: string, body: string, proof: Proof | null) => {
     if (ready.size >= 128) return false
     const bytes = Buffer.byteLength(body)
     const used = [...ready.values()].reduce((n, x) => n + Buffer.byteLength(x.body), 0)
     const error = 'This import is too large. Try one project at a time.'
     const value = bytes > MAX || used + bytes > 4 * MAX ? JSON.stringify({ error }) : body
-    ready.set(challenge, { body: value, until: now() + TTL })
+    ready.set(challenge, { body: value, proof: value === body ? proof : null, until: now() + TTL })
     setTimeout(sweep, TTL + 1).unref()
     return value === body
   }
-  const issue = async (a: Online, challenge: string, back: boolean, old?: string) => {
+  const issue = async (a: Online, challenge: string, back: Back, old?: string) => {
     const id = await client(a, old)
     const verifier = nonce()
     const payload = 'movein.' + nonce()
@@ -236,9 +243,20 @@ export function mountMoveIn(app: Hono<{ Variables: AuthVars }>, options: Options
     const a = c.req.param('app') as Online
     const challenge = c.req.query('c') ?? ''
     if (!enabled().includes(a) || !/^[\w-]{43}$/.test(challenge)) return c.text('Start this import in Mayorly.', 400)
-    try { return c.redirect(await issue(a, challenge, c.req.query('back') === 'app')) }
+    const target = c.req.query('back') ?? ''
+    let back: Back
+    if (target === 'page') {
+      const cookie = nonce()
+      setCookie(c, cookieName, cookie, {
+        httpOnly: true, secure: PUBLIC_URL.startsWith('https:'), sameSite: 'Lax', path: '/movein', maxAge: TTL / 1000,
+      })
+      back = { cookie: hash(cookie) }
+    } else if (target === 'app') back = target
+    else if (/^[1-9]\d{3,4}$/.test(target) && +target >= 1024 && +target <= 65535) back = +target
+    else return c.text('Start this import in Mayorly.', 400)
+    try { return c.redirect(await issue(a, challenge, back)) }
     catch {
-      keep(challenge, JSON.stringify({ error: failed }))
+      keep(challenge, JSON.stringify({ error: failed }), null)
       return c.text(failed, 503)
     }
   })
@@ -246,6 +264,8 @@ export function mountMoveIn(app: Hono<{ Variables: AuthVars }>, options: Options
     const state = c.req.query('state') ?? ''
     const f = flows.get(state)
     if (!f) return c.text(expired, 400)
+    // A link copied after /start must not let somebody else's browser finish this sign-in.
+    if (typeof f.back === 'object' && f.back.cookie !== hash(getCookie(c, cookieName) ?? '')) return c.text(expired, 400)
     flows.delete(state)
     const p = providers[f.app]
     const code = c.req.query('code')
@@ -279,15 +299,23 @@ export function mountMoveIn(app: Hono<{ Variables: AuthVars }>, options: Options
         }
       } catch { error = failed } finally { active-- }
     }
-    if (!keep(f.challenge, body || JSON.stringify({ error }))) return c.text('There is no room for this import. Try one project at a time.', 503)
-    return f.back ? c.redirect('mayorly://movein') : c.text(body ? 'Done. Go back to Mayorly.' : error)
+    const receipt = nonce()
+    const proof = typeof f.back === 'object' ? f.back : { code: hash(receipt) }
+    if (!keep(f.challenge, body || JSON.stringify({ error }), body ? proof : null)) return c.text('There is no room for this import. Try one project at a time.', 503)
+    if (typeof f.back === 'object') return c.text(body ? 'Done. Go back to Mayorly.' : error)
+    const to = f.back === 'app' ? 'mayorly://movein' : `http://127.0.0.1:${f.back}/movein`
+    return c.redirect(to + '?code=' + receipt)
   })
   app.post('/movein/claim', bodyLimit({ maxSize: 2048 }), async (c) => {
-    const verifier = object(await c.req.json().catch(() => null)).verifier
+    const { verifier, code } = object(await c.req.json().catch(() => null))
     if (typeof verifier !== 'string' || !/^[\w.~\-]{43,128}$/.test(verifier)) return c.json({ error: expired }, 400)
     const challenge = hash(verifier)
     const result = ready.get(challenge)
     if (!result) return c.body(null, 202)
+    const proof = result.proof
+    if (proof && ('cookie' in proof
+      ? proof.cookie !== hash(getCookie(c, cookieName) ?? '')
+      : typeof code !== 'string' || proof.code !== hash(code))) return c.body(null, 202)
     ready.delete(challenge)
     return c.body(result.body, 200, { 'Content-Type': 'application/json' })
   })

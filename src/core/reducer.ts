@@ -1146,6 +1146,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         if (notes) e.notes = notes
         const tags = cleanTags(it.tags)
         if (tags.length) e.tags = tags
+        if (it.someday && e.doneAt === null) e.wait = { kind: 'someday', at: now }
         rankPatch(s, e, it)
         const steps = (it.checklist ?? []).map((t) => ({ text: cut(t.replace(/^\[x\] /, '').trim(), 160), done: t.startsWith('[x] ') })).filter((t) => t.text).slice(0, 200)
         if (steps.length) e.subtasks = steps.map((t) => ({ id: ctx.newId(), ...t }))

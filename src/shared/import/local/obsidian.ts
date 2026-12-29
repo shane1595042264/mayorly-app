@@ -2,6 +2,7 @@ import { readText } from '../text'
 import { empty } from './common'
 import { MOST_ROWS, type Here } from '../rows'
 
+/** One note, with paths relative to its vault so links open on the right task list. */
 export function obsidian(vault: string, path: string, text: string, here: Here) {
   const got = empty('markdown')
   const parts = path.split('/')

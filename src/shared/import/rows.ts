@@ -30,6 +30,7 @@ export interface Row {
   checklist: Step[]
   /** The project or the list it is in. */
   group: string | null
+  /** Parent shared by projects that can fit together in one ledger when the shelf is full. */
   area?: string | null
   /** The section, heading, column or folder between the two: a section of the ledger it goes into. */
   section: string | null
@@ -38,6 +39,8 @@ export interface Row {
   /** Ahead of everything else, which only Mayorly's own files say. */
   rush?: boolean
   estimateMin: number | null
+  /** Set aside without a date, distinct from an ordinary unscheduled task. */
+  someday?: boolean
   done: boolean
   doneAt: When | null
   createdAt: When | null

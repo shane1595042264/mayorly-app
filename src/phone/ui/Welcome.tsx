@@ -160,8 +160,11 @@ function Hello() {
 
 function Move() {
   const next = () => toStep('ledgers')
-  return <Screen title="Bring your tasks with you" lead="See what comes in before you decide." foot={null}>
-    <Sources next={next} />
+  const [finished, finish] = useState(false)
+  return <Screen title="Bring your tasks with you" lead="See what comes in before you decide." foot={
+    <button className={finished ? 'primary' : 'welc-else'} onClick={next}>{finished ? 'Choose ledgers' : 'Start fresh'}</button>
+  }>
+    <Sources next={next} onFinished={finish} />
   </Screen>
 }
 

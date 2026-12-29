@@ -11,8 +11,10 @@ function recurrence(t: Item, due: string | null, here: Here) {
   const freq = type.replace(/^(absolute|relative)/i, '').toUpperCase()
   const parts = [`FREQ=${freq}`, `INTERVAL=${Number(p.interval ?? t.recurrence_interval) || 1}`]
   const days = parsed(p.daysOfWeek ?? t.recurrence_days_of_week)
-  if (typeof days === 'string' && days.includes(',')) parts.push('BYDAY=' + days.split(',').map((d) => d.trim().slice(0, 2)).join(','))
-  if (Array.isArray(days)) parts.push('BYDAY=' + days.map((d) => str(d).slice(0, 2)).join(','))
+  const week = Array.isArray(days) ? days : str(days).split(',').filter(Boolean)
+  const ordinal: Record<string, string> = { first: '1', second: '2', third: '3', fourth: '4', last: '-1' }
+  const index = /^relative/i.test(type) ? ordinal[str(p.index).toLowerCase()] ?? '' : ''
+  if (week.length) parts.push('BYDAY=' + week.map((d) => index + str(d).slice(0, 2).toUpperCase()).join(','))
   if (p.dayOfMonth ?? t.recurrence_day_of_month) parts.push('BYMONTHDAY=' + str(p.dayOfMonth ?? t.recurrence_day_of_month))
   const range = obj(obj(r).range)
   if (t.recurrence_end_date) parts.push('UNTIL=' + str(t.recurrence_end_date).slice(0, 10))
@@ -21,6 +23,7 @@ function recurrence(t: Item, due: string | null, here: Here) {
   return ruleOf(parts.join(';'), due, here.today)
 }
 
+/** The local tables and Graph tasks share one set of list, step and recurrence rules. */
 export function microsoft(db: Tables, here: Here) {
   if (!db.tasks) return empty('outlook', unknownLayout)
   const got = empty('outlook')
@@ -43,7 +46,7 @@ export function microsoft(db: Tables, here: Here) {
     row.notBefore = when(t.startDateTime)
     row.createdAt = when(t.createdDateTime)
     row.doneAt = when(t.completed_datetime ?? t.completedDateTime)
-    row.done = !!row.doneAt || yes(t.completed) || t.status === 'completed' || Number(t.status) === 2
+    row.done = !!row.doneAt || yes(t.completed) || str(t.status).toLowerCase() === 'completed' || Number(t.status) === 2
     row.priority = /^(high|2)$/i.test(str(t.importance)) ? 'high' : /^(low|0)$/i.test(str(t.importance)) ? 'low' : null
     if (yes(t.is_reminder_on ?? t.isReminderOn ?? true)) row.remindAt = when(t.reminder_datetime ?? t.reminderDateTime)
     row.repeat = recurrence(t, row.due?.day ?? null, here)

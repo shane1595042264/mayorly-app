@@ -218,3 +218,16 @@ describe('an import that is through', () => {
     expect(choresOf(is)).toEqual([])
   })
 })
+
+it('sets an open Someday task aside even when repeats can become chores', () => {
+  const s = state()
+  const p = plan(s, [
+    row('Water the plants', { someday: true, repeat: { words: 'daily', as: { every: 'day', n: 1 } } }),
+    row('Send the invoice', { someday: true, done: true }),
+    row('Water the flowers', { tags: ['someday'] }),
+  ], { repeats: 'back', done: true })
+  const after = run(s, ...p.actions)
+  expect(after.entries.map((e) => e.wait)).toEqual([{ kind: 'someday', at: NOW }, undefined, undefined])
+  expect(after.entries[0].tags).toBeUndefined()
+  expect(after.entries[2].tags).toEqual(['someday'])
+})

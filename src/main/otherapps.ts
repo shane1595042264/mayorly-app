@@ -48,6 +48,7 @@ const layouts: Record<string, Record<string, string>> = {
   },
 }
 
+/** Read just the columns this layout understands, from a disposable copy including uncheckpointed writes. */
 export function snapshot(path: string, temp: string, id: string): Tables {
   const dir = mkdtempSync(join(temp, 'movein-'))
   try {
@@ -78,6 +79,7 @@ export function snapshot(path: string, temp: string, id: string): Tables {
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
+/** Read Markdown from all configured vaults under one shared file and byte limit. */
 export function vaults(dir: string, here: Here, files = 20000, bytes = 200 * 1024 * 1024) {
   const got = empty('markdown')
   const config = JSON.parse(readFileSync(join(dir, 'obsidian.json'), 'utf8'))
@@ -123,6 +125,7 @@ export function vaults(dir: string, here: Here, files = 20000, bytes = 200 * 102
   return got
 }
 
+/** Only after Import, inside the worker, may we look for the app's private files. */
 export function readHere(id: string, d: Device, here: Here): Read {
   try {
     const mac = d.platform === 'darwin'
@@ -152,7 +155,7 @@ export function readHere(id: string, d: Device, here: Here): Read {
         skipped.unread.push({ line: 0, text: 'Microsoft To Do', why: 'One account could not be read. Try signing in.' })
         return skipped
       }))
-    } else if (id === 'ticktick') {
+    } else if (id === 'ticktick' && (d.platform === 'linux' || d.platform === 'win32')) {
       const root = d.platform === 'linux' ? join(d.home, '.local/share') : support
       got = ticktick(snapshot(join(root, 'Tick_Tick/TickTick.db'), d.temp, id), here)
     } else return empty('none', unknownLayout)
@@ -168,6 +171,7 @@ export function readHere(id: string, d: Device, here: Here): Read {
   }
 }
 
+/** Keep the deck responsive while a large database or vault is read. */
 export function inWorker(id: string, device: Device, here: Here): Promise<Read> {
   return new Promise((resolve) => {
     const worker = new Worker(join(import.meta.dirname, 'movein.js'), { workerData: { id, device, here } })

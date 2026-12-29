@@ -3,7 +3,9 @@ export type Online = 'todoist' | 'ticktick' | 'google' | 'microsoft'
 export interface Source {
   id: string
   name: string
+  /** Names of installations that can be seen without opening their data. */
   known: Record<Platform, string[]>
+  /** Computers where Mayorly understands this app's local files. */
   here: Platform[]
   signIn?: Online
   file?: { page: string; steps: string[] }
@@ -17,10 +19,11 @@ const known = (mac = '', windows = '', linux = '') => {
 const file = (page: string, ...steps: string[]) => ({ page, steps })
 const all: Platform[] = ['darwin', 'win32', 'linux']
 
+/** The first eight are the initial choices, in the order shown on every device. */
 export const APPS: Source[] = [
   { id: 'todoist', name: 'Todoist', known: known('Todoist', 'Todoist|Doist.Todoist', 'todoist|com.todoist.Todoist'), here: [], signIn: 'todoist',
     file: file('https://app.todoist.com/app/settings/backups', 'Download a backup, or export a project as CSV.', 'Choose the ZIP or CSV here.') },
-  { id: 'ticktick', name: 'TickTick', known: known('TickTick', 'Tick_Tick|TickTick', 'Tick_Tick|ticktick|com.ticktick.TickTick'), here: all, signIn: 'ticktick',
+  { id: 'ticktick', name: 'TickTick', known: known('TickTick', 'Tick_Tick|TickTick', 'Tick_Tick|ticktick|com.ticktick.TickTick'), here: ['win32', 'linux'], signIn: 'ticktick',
     file: file('https://ticktick.com/webapp/#settings/backup', 'In Settings, open Backup.', 'Generate a backup and choose its CSV here.') },
   { id: 'microsoft', name: 'Microsoft To Do', known: known('Microsoft To Do', 'Microsoft.Todos_8wekyb3d8bbwe', 'microsoft-todo'), here: ['win32'], signIn: 'microsoft',
     note: 'Microsoft announced in November 2026 that To Do retires on 30 June 2027. Your tasks do not move to Planner automatically.',
@@ -62,6 +65,16 @@ export const APPS: Source[] = [
     file: file('https://linear.app/', 'Select the issues and export as CSV.', 'Choose the file here.') },
 ]
 
+/** Keep the first suggestions short. A search also finds installed apps and files from a different device. */
+export function suggestions(device: { platform: string; ids: string[] }, query: string, all: boolean) {
+  const word = query.trim().toLowerCase()
+  if (word) return APPS.filter((a) => a.name.toLowerCase().includes(word))
+  const apple = device.platform === 'darwin' || device.platform === 'ios'
+  return APPS.filter((a, i) => !device.ids.includes(a.id) &&
+    (all || (i < 8 && (apple || (a.id !== 'things' && a.id !== 'reminders')))))
+}
+
+/** Match only names in installation folders, without inspecting an app. */
 export function installed(platform: Platform, entries: string[]): Source[] {
   const names = entries.map((s) => s.toLowerCase().replace(/\.(desktop|exe|lnk)$/, ''))
   return APPS.filter((a) => (platform === 'darwin' && a.id === 'reminders') || a.known[platform].some((n) =>
@@ -69,4 +82,5 @@ export function installed(platform: Platform, entries: string[]): Source[] {
 }
 
 export const signIns = APPS.flatMap((a) => a.signIn ?? [])
+/** The app names as they appear on the shared Import button. */
 export const together = (names: string[]) => names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1)

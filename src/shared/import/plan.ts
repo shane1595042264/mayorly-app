@@ -261,7 +261,7 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
     const ledger = ledgerOf(key)
 
     // What a chore or a recipe has no place for stays with a task: they keep a name and their days, and nothing else.
-    const plain = !row.notes && !row.checklist.length && !row.link && !row.remindAt && !row.place
+    const plain = !row.someday && !row.notes && !row.checklist.length && !row.link && !row.remindAt && !row.place
     if (row.repeat?.as && !row.done && choices.repeats === 'back' && plain) {
       const as = row.repeat.as
       const extra = row.tags.length > 0 || row.section !== null || row.priority !== null
@@ -312,6 +312,7 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
       id, title: named ? inTray(row) : row.title, ledgerId: ledger?.id ?? null, notes: cut(noted(body, about), NOTES_MAX),
       due, notBefore: from !== null && due !== null && from >= due ? null : from,
       checklist: row.checklist.map(stepText).filter(Boolean), estimateMin: row.estimateMin, rush: !!row.rush && !row.done,
+      ...(row.someday && !row.done ? { someday: true } : {}),
       ...(row.priority ? { level: LEVEL[row.priority] } : {}), ...(sectionId ? { sectionId } : {}),
       ...(again ? { repeat: again } : {}), ...(remindAt !== null ? { remindAt } : {}), ...(row.place ? { place: row.place } : {}), ...(tags.length ? { tags } : {}),
       ...(createdAt !== null && createdAt <= now ? { createdAt } : {}), ...(doneAt === null ? {} : { doneAt }),

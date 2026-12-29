@@ -15,7 +15,8 @@ import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { modelName } from '../shared/ask'
 import { filedSince, makeCapture } from '../shared/capture'
 import { exported, type ExportKind } from '../shared/export'
-import { connection } from '../shared/import/claim'
+import { claims, signInUrl } from '../shared/import/claim'
+import { loopback } from './loopback'
 import { signIns } from '../shared/import/apps'
 import { openFiles } from '../shared/import/archive'
 import { found, inWorker } from './otherapps'
@@ -1288,15 +1289,29 @@ function boot() {
   })
   // Files of another app: read here, looked over in the card (deck/ImportCard.tsx), carried out below.
   const importDevice = { platform: process.platform, home: app.getPath('home'), temp: app.getPath('temp'), local: process.env.LOCALAPPDATA, roaming: process.env.APPDATA, programs: process.env.ProgramFiles }
-  const moveIn = connection(config.apiUrl, (url) => void shell.openExternal(url).catch(() => {}), 'app')
+  let listening: AbortController | undefined
+  const moveIn = claims(config.apiUrl)
   ipcMain.on(IPC.holdImport, (_, on) => { importing = on === true })
   ipcMain.handle(IPC.found, () => ({ platform: importDevice.platform, ids: found(importDevice) }))
-  ipcMain.handle(IPC.local, (_, id, here) => inWorker(id, importDevice, here))
-  ipcMain.handle(IPC.enabled, () => moveIn.enabled())
-  ipcMain.on(IPC.signImport, (_, id, challenge) => {
-    if (config.apiUrl && signIns.includes(id) && /^[\w-]{43}$/.test(challenge)) moveIn.start(id, challenge)
+  ipcMain.handle(IPC.local, (_, id, here) => {
+    const read = () => inWorker(id, importDevice, here)
+    return process.platform === 'darwin' ? asks(read) : read()
   })
-  ipcMain.handle(IPC.claimImport, (_, verifier) => moveIn.claim(verifier))
+  ipcMain.handle(IPC.enabled, () => moveIn.enabled())
+  ipcMain.on(IPC.cancelImport, () => listening?.abort())
+  ipcMain.handle(IPC.signImport, (_, id, challenge) => {
+    if (!config.apiUrl || !signIns.includes(id) || !/^[\w-]{43}$/.test(challenge)) throw new Error('Could not start sign-in')
+    importing = false
+    // Even a quick Enter should let the browser take the focus during the deck's opening animation.
+    opened = 0
+    listening?.abort()
+    listening = new AbortController()
+    return loopback({
+      path: '/movein', done: 'Done.', wait: 600000, signal: listening.signal,
+      open: (port) => shell.openExternal(signInUrl(config.apiUrl, id, challenge, port)),
+    })
+  })
+  ipcMain.handle(IPC.claimImport, (_, verifier, code) => moveIn.claim(verifier, code))
   ipcMain.handle(IPC.pickImport, async (): Promise<ImportFile[] | null> => {
     dialogOpen = true
     try {
@@ -2441,7 +2456,6 @@ function boot() {
 
   // What a mayorly:// link may do, and what it comes to now, is in shared/deeplink.ts: it adds, opens and starts, and clears nothing.
   const handleUrl = (raw: string) => {
-    if (raw === 'mayorly://movein' && importing && !eyes.forced()) return overlay.win.focus()
     const link = parseLink(raw)
     if (!link) return
     const step = stepOfLink(engine.state, link, Date.now(), randomUUID)

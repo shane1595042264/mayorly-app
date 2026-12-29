@@ -7,7 +7,7 @@ The computer checks installation names. Only after you choose Import does it rea
 | App | How to bring tasks in | What stays behind |
 | --- | --- | --- |
 | Todoist | Sign in, backup ZIP or project CSV | Attachments, assignments and history outside the export |
-| TickTick | Local database, sign in or backup CSV | Notes without tasks, closed lists and extra alarms |
+| TickTick | Local database on Windows and Linux, sign in or backup CSV | Notes without tasks, closed lists and extra alarms |
 | Microsoft To Do | Windows accounts, sign in or Outlook Tasks CSV | Attachments, My Day and custom views |
 | Google Tasks | Sign in or Takeout ZIP or JSON | Times on date-only tasks and reminders |
 | Apple Reminders | Allow access on Mac or iPhone, or choose ICS | EventKit supplies open reminders only. Subtasks stand alone and pictures stay behind. |
