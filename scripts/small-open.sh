@@ -49,9 +49,9 @@ take() {
   start
   xcrun simctl install "$device" "$app"
 }
-# An iPhone Duo has two screens, and this is the one that is lit.
+# An iPhone Duo has two screens and has to be told which: `primary` is the one outside, lit while it is shut, as it begins.
 shoot() {
-  if [ "$system" = iOS ]; then xcrun simctl io "$device" screenshot --display=internal "$picture"; else xcrun simctl io "$device" screenshot "$picture"; fi > "$tmp/shot.log" 2>&1
+  xcrun simctl io "$device" screenshot "$picture" > "$tmp/shot.log" 2>&1 || xcrun simctl io "$device" screenshot --display=primary "$picture" > "$tmp/shot.log" 2>&1
 }
 
 # How many colours there are in a picture. Where nothing was drawn it is a handful.
@@ -67,6 +67,8 @@ print(len({b[at + y * row + x * step:at + y * row + x * step + 3] for y in range
 PY
 }
 
+patience=20
+if [ -n "${TELL:-}" ]; then patience=420; fi
 said=0
 tell() {
   local small= edge quality piece i=0 n text is
@@ -122,10 +124,10 @@ look_at() {
     if [ "$(colours "$picture")" -gt 12 ]; then drawn=1; break; fi
   done
   # The iPhone's page says when all of it has come up, and on a first start the welcome is there by then. That is a second on any
-  # Mac, but a simulator on GitHub takes half a minute for each question to its keychain, so it has its time and is only waited for:
-  # src/phone/start.test.ts is what holds the page to its seconds.
+  # Mac, but a simulator on GitHub takes half a minute for each question to its keychain, so it is waited for only where somebody
+  # wants to see it, and never held against it: src/phone/start.test.ts is what holds the page to its seconds.
   if [ "$system" = iOS ]; then
-    end=$((SECONDS + 420))
+    end=$((SECONDS + patience))
     until has '\[phone\] (all up after|did not (come up whole|start))' || [ $SECONDS -ge $end ]; do sleep 3; done
   fi
   sleep 5
@@ -143,7 +145,7 @@ look_at() {
   fi
   # Once more, as it is by now.
   shoot || true
-  [ "$system" != iOS ] || echo "::notice title=$name::$(grep -o -m 1 'all up after.*' "$log" || echo 'drawn, and not all of it up after seven minutes')"
+  [ "$system" != iOS ] || echo "::notice title=$name::$(grep -o -m 1 'all up after.*' "$log" || echo 'drawn, and not all of it up yet')"
 }
 # What there is to see and to hear of it, for whoever is not signed in to GitHub.
 show() {
