@@ -9,6 +9,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { SignJWT } from 'jose'
 import { issueToken, userById } from './auth.js'
 import { google, onGoogle, PUBLIC_URL } from './connector/oauth.js'
+import { atOf, homeward } from './hosts.js'
 import { addressOf, limited, type Counts } from './limits.js'
 import { keysFor, readSigned } from './secrets.js'
 import { page } from './site.js'
@@ -187,13 +188,17 @@ export function mountWebApp(app: Hono<any>, dir = process.env.MAYORLY_WEB_DIR ??
     const browser = randomBytes(24).toString('base64url')
     const nonce = randomBytes(16).toString('base64url')
     setCookie(c, COOKIE, browser, { path: '/', httpOnly: true, secure: PUBLIC_URL.startsWith('https:'), sameSite: 'Lax', maxAge: FLOW_S })
-    return c.redirect(google.authUrl(await sign('web-signin', { n: nonce, b: sha(browser) }, FLOW_S), nonce), 302)
+    return c.redirect(google.authUrl(await sign('web-signin', { n: nonce, b: sha(browser), at: atOf(c) }, FLOW_S), nonce), 302)
   })
 
   onGoogle.push(async (c) => {
     const q = c.req.query()
     if (!ours(q.state)) return null
     const back = (how: string) => c.redirect(`/app/#${how}`, 302)
+    // Google knows one address, and this browser's cookie is at the one it began at (hosts.ts).
+    const began = await readSigned(q.state!, KEYS, { issuer: PUBLIC_URL, audience: 'web-signin' }).then((f) => f.at, () => null)
+    const home = typeof began === 'string' ? homeward(c, began) : null
+    if (home) return c.redirect(home, 302)
     const flow = await read(c, 'web-signin', q.state)
     if (!flow || flow === 'other') return back('signin=again')
     if (q.error || !q.code) return back('signin=cancelled')
@@ -218,6 +223,8 @@ export function mountWebApp(app: Hono<any>, dir = process.env.MAYORLY_WEB_DIR ??
     return c.json({ token: await issueToken(user.id, Number(code.v)), user })
   })
 
+  // Every page here has it, and a browser asks for it by this name wherever a page says nothing.
+  app.get('/favicon.ico', (c) => ((f) => (f ? send(c, 'icon-192.png', f) : c.notFound()))(files.get('icon-192.png')))
   app.get('/app', (c) => c.redirect(`/app/${new URL(c.req.url).search}`, 301))
   app.get('/app/*', async (c) => {
     const name = c.req.path.slice('/app/'.length) || 'index.html'

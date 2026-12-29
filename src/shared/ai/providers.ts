@@ -1,4 +1,4 @@
-import Anthropic from '@anthropic-ai/sdk'
+import type Anthropic from '@anthropic-ai/sdk'
 import type { AiProvider } from './detect'
 
 // The four providers behind one shape, for the desktop's main process and the phone alike: list the key's models, and answer one
@@ -76,9 +76,11 @@ async function call(url: string, init: RequestInit): Promise<unknown> {
 
 export const bearer = (key: string) => ({ Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' })
 export const geminiHeaders = (key: string) => ({ 'x-goog-api-key': key, 'Content-Type': 'application/json' })
+/** Anthropic's library, fetched with the first question to it: a third of a page that mostly never asks one. */
+let sdk: typeof Anthropic | null = null
 // On the phone the clerk runs in the app's web view, which the SDK treats as a browser. The key
 // is the user's own and never leaves their device except to call Anthropic, so it is allowed there.
-export const anthropic = (key: string, once = false) => new Anthropic({ apiKey: key, timeout: TIMEOUT_MS, maxRetries: once ? 0 : 1, dangerouslyAllowBrowser: 'window' in globalThis })
+export const anthropic = async (key: string, once = false): Promise<Anthropic> => new (sdk ??= (await import('@anthropic-ai/sdk')).default)({ apiKey: key, timeout: TIMEOUT_MS, maxRetries: once ? 0 : 1, dangerouslyAllowBrowser: 'window' in globalThis })
 
 /**
  * The clerk's calls are short JSON answers, so thinking is turned off where the model allows it.
@@ -104,11 +106,11 @@ export async function viaSdk<T>(fn: () => Promise<T>): Promise<T> {
     return await fn()
   } catch (err) {
     if (err instanceof ProviderError) throw err
-    if (!(err instanceof Anthropic.APIError)) throw new ProviderError('other', 0, err instanceof Error ? err.message : String(err))
+    if (!sdk || !(err instanceof sdk.APIError)) throw new ProviderError('other', 0, err instanceof Error ? err.message : String(err))
     const told = (err.error as { error?: { type?: string; message?: string } } | undefined)?.error
     const status = err.status ?? (told ? TOLD[told.type ?? ''] ?? 500 : 0)
     const message = told?.message?.replace(/\s+/g, ' ').slice(0, 300) || err.message
-    if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) throw new ProviderError('auth', status, message)
+    if (err instanceof sdk.AuthenticationError || err instanceof sdk.PermissionDeniedError) throw new ProviderError('auth', status, message)
     if (status === 404) throw new ProviderError('model', 404, message)
     const kind = classify(status, message)
     throw new ProviderError(status === 429 && kind === 'other' ? 'rate' : kind, status, message)
@@ -129,7 +131,7 @@ export async function listModels(provider: AiProvider, key: string, once = false
     case 'anthropic':
       return viaSdk(async () => {
         const ids: string[] = []
-        for await (const m of anthropic(key, once).models.list({ limit: 100 })) ids.push(m.id)
+        for await (const m of (await anthropic(key, once)).models.list({ limit: 100 })) ids.push(m.id)
         return ids
       })
     case 'gemini': {
@@ -181,7 +183,7 @@ export async function generate(provider: AiProvider, key: string, model: string,
     case 'anthropic':
       return viaSdk(async () => {
         const t = anthropicThinking(model)
-        const r = await anthropic(key, input.once).messages.create({
+        const r = await (await anthropic(key, input.once)).messages.create({
           model,
           max_tokens: input.maxTokens + t.headroom,
           system: input.system,

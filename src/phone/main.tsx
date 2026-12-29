@@ -9,7 +9,7 @@ import { freshAccount, onSessionToken, startAccount } from './account'
 import { demoClerk, startClerk } from './ai'
 import { startBirthdays } from './birthdays'
 import { startDates } from './dates'
-import { startSiri } from './siri'
+import { siriAvailable } from './sirihere'
 import { startEyes } from './eyes'
 import { demoForce, onForce, startForce } from './force'
 import { startNews } from './news'
@@ -134,8 +134,9 @@ async function start(goOn = false) {
     await startClerk(engine)
     // After the two: somebody signed in has an account to wait for, and the first task goes through capture.
     startWelcome(engine)
-    // After the two: a command may need the account as it is by now, and the clerk.
-    startSiri(engine)
+    // After the two: a command may need the account as it is by now, and the clerk. What she was given waits until it is
+    // taken (siriTaker), so nothing is lost by the rest of her coming off the disk first.
+    if (siriAvailable()) (await import('./siri')).startSiri(engine)
     // After the account: with somebody signed in the server hears where this phone is reached.
     startPocket(engine, { fresh: freshAccount, onToken: onSessionToken })
     // After the clerk too: a link may bring a line for it to file.

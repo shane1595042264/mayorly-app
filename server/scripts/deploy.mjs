@@ -47,7 +47,7 @@ const git = (...args) => {
 const { metafile } = await build({ entryPoints: [join(server, 'src/index.ts')], bundle: true, platform: 'node', format: 'esm', packages: 'external', write: false, metafile: true, absWorkingDir: server, logLevel: 'silent' })
 const outside = Object.keys(metafile.inputs).map((p) => resolve(server, p)).filter((p) => !p.startsWith(server + '/'))
 /** What Mayorly in a browser is made of (src/webapp.ts), beside the packages: built here, since the image has none of its sources. */
-const PAGE = ['src/phone', 'src/shared', 'src/core', 'src/renderer/src', 'build/web', 'NOTES.md', 'build-info.ts', 'vite.phone.config.ts']
+const PAGE = ['src/phone', 'src/shared', 'src/core', 'src/renderer/src', 'build/web', 'NOTES.md', 'build-info.ts', 'vite.phone.config.ts', 'vite.icons.ts']
 const sent = ['package.json', 'package-lock.json', 'tsconfig.json', 'src', 'site']
 
 const commit = git('rev-parse', 'HEAD').trim()

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-const read = (path: string) => readFileSync(path, 'utf8')
+/** With one kind of line end: a Windows checkout has the other. */
+const read = (path: string) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n')
 const project = read('mobile/ios/App/App.xcodeproj/project.pbxproj')
 
 describe('the small Apple apps', () => {

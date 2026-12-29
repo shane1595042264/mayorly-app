@@ -7,7 +7,7 @@ import { guestName, listOf, readAct, sourceOf, stepsOf, type GuestAct, type List
 import { writtenBy } from '../../src/shared/sync-writer'
 import { requireAuth, type AuthVars } from './auth.js'
 import { asking, asOwner, asRun, ctxAt, done, load, ToolError } from './connector/account.js'
-import { PUBLIC_URL } from './connector/oauth.js'
+import { ourOrigin, webUrl } from './hosts.js'
 import { pool } from './db.js'
 import { inTurn, jsonOf } from './document.js'
 import { addressOf, limited, type Counts } from './limits.js'
@@ -173,7 +173,7 @@ function news(link: Link, ms: number): { came: Promise<boolean>; end(): void } |
 type Row = { ledger_id: string; token: string; can_edit: boolean; notes: boolean }
 const sharesOf = async (userId: string): Promise<{ shares: Shared[] }> => {
   const { rows } = await pool.query<Row>('SELECT ledger_id, token, can_edit, notes FROM shares WHERE user_id = $1 ORDER BY created_at, ledger_id', [userId])
-  return { shares: rows.map((r) => ({ ledgerId: r.ledger_id, url: `${PUBLIC_URL}/list#${r.token}`, edit: r.can_edit, notes: r.notes })) }
+  return { shares: rows.map((r) => ({ ledgerId: r.ledger_id, url: `${webUrl()}/list#${r.token}`, edit: r.can_edit, notes: r.notes })) }
 }
 
 export function mountShare(app: Hono<{ Variables: AuthVars }>) {
@@ -268,7 +268,7 @@ export function mountShare(app: Hono<{ Variables: AuthVars }>) {
     if (limited(addressOf(c), counts.writes, MOST.writes)) return c.json(SLOWLY, 429)
     // From the page itself: another site cannot have a browser do this, though it knew the link.
     const site = c.req.header('sec-fetch-site')
-    if (c.req.header('origin') !== new URL(PUBLIC_URL).origin || (site && site !== 'same-origin') || !/^application\/json\b/i.test(c.req.header('content-type') ?? '')) return c.json({ error: 'That did not come from the list.' }, 403)
+    if (!ourOrigin(c.req.header('origin')) || (site && site !== 'same-origin') || !/^application\/json\b/i.test(c.req.header('content-type') ?? '')) return c.json({ error: 'That did not come from the list.' }, 403)
     const said = jsonOf(await c.req.text())
     const link = await linkOf(tokenIn(c))
     if (!link) return c.json(GONE, 404)

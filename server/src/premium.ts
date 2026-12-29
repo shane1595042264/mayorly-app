@@ -7,6 +7,7 @@ import { PUBLIC_URL } from './connector/oauth.js'
 import { pool } from './db.js'
 import { jsonOf } from './document.js'
 import { houseReady } from './house.js'
+import { webUrl } from './hosts.js'
 import { addressOf, limited, type Counts } from './limits.js'
 import { page } from './site.js'
 import { hookAt, portal, price, priceWords, selling, stripe, type Subscription } from './stripe.js'
@@ -146,8 +147,8 @@ export function mountPremium(app: Hono<{ Variables: AuthVars }>) {
         ...(trial > 0 && !r ? { 'subscription_data[trial_period_days]': trial } : {}),
         // Stripe sells it in its own name, and has the sales tax of each country in hand.
         ...(process.env.STRIPE_MANAGED === '0' ? {} : { 'managed_payments[enabled]': true }),
-        success_url: `${PUBLIC_URL}/premium/thanks?s={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${PUBLIC_URL}/premium/back`,
+        success_url: `${webUrl()}/premium/thanks?s={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${webUrl()}/premium/back`,
       })
       void hook()
       return c.json({ url: session.url })
@@ -163,7 +164,7 @@ export function mountPremium(app: Hono<{ Variables: AuthVars }>) {
     const r = await rowOf(userId)
     if (!r || !selling()) return c.json({ error: 'Nothing is paid for this account' }, 404)
     try {
-      return c.json({ url: await portal(r.customer, PUBLIC_URL) })
+      return c.json({ url: await portal(r.customer, webUrl()) })
     } catch (err) {
       console.error('[premium] no page to look after it on:', err instanceof Error ? err.message : err)
       return c.json({ error: 'The page could not be opened. Try again in a moment.' }, 502)

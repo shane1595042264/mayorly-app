@@ -6,7 +6,7 @@
 .move-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
 .move-line:empty { display: none; }
 .move-line strong { flex: 1; }
-.move-line label { flex: 1; cursor: pointer; }
+.move-line label { flex: 1; display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .move-line span { font-size: 14px; }
 .move-apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(144px, 100%), 1fr)); gap: 6px; }
 .move-sources .btn { min-height: 38px; height: auto; white-space: normal; font-size: 14px; padding: 7px 10px; }
@@ -21,4 +21,4 @@
 .move-card .whatsnew-head .btn { margin-left: auto; }
 .move-card .btn { font-size: 14px; }
 .move-card .move-line span { color: var(--ink-2); }
-.move-card input[type=checkbox], .move-phone input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
+.move-card input[type=checkbox], .move-phone input[type=checkbox] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }

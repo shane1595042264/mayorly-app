@@ -333,3 +333,11 @@ export function ringSaid(remindAt: Epoch | null | undefined, now: Epoch, tz: str
 /** Moved to another day, what rings on the old one rings on the new, at its time. */
 export const movedAlong = (e: Pick<Entry, 'remindAt'>, from: Epoch, to: Epoch, tz: string): Epoch | null | undefined =>
   e.remindAt && dayAt(from, tz) !== dayAt(to, tz) ? epochOf({ day: addDays(dayAt(e.remindAt, tz), Math.round((Date.parse(dayAt(to, tz)) - Date.parse(dayAt(from, tz))) / 86_400_000)), min: wallClock(e.remindAt, tz).minutes }, tz) : e.remindAt
+
+/** So long an alarm waits when it is asked to come again: as the other reminders' button has it (src/phone/rings.ts). */
+export const LATER_MS = 10 * 60_000
+/** When an alarm that was put off is to ring again; null for one that was only heard, or that has rung again by now. */
+export function againAt(text: string, now: number): number | null {
+  const at = /^\d{12,15}$/.test(text) ? Number(text) : 0
+  return at > now && at <= now + 2 * LATER_MS ? at : null
+}

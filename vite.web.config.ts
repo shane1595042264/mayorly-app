@@ -3,6 +3,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { buildInfo } from './build-info'
+import { icons } from './vite.icons'
 
 /** The browser preview has a photo behind it and a dev websocket; the shipped page has neither. */
 const webCsp = (): Plugin => ({
@@ -30,7 +31,7 @@ export default defineConfig({
   root: 'src/renderer',
   resolve: { alias: { '@core': resolve('src/core') } },
   define: { __MAYORLY_BUILD__: JSON.stringify(buildInfo()) },
-  plugins: [react(), webCsp(), webBridge()],
+  plugins: [react(), icons(), webCsp(), webBridge()],
   server: { port: 5199, strictPort: true },
   // Built, it is one file: the app has its pages in pieces (main.tsx) beside it on the disk, while the smallest of
   // servers, which is what a built preview is looked at through, drops some of thirty asked for at once.

@@ -1,6 +1,6 @@
 // Waits until ci.yml has passed on the commit a release is made of, and fails when it has not: a release reaches every
-// computer within the hour, so it does not go out while a check on the same commit is red. dist.yml runs it beside the
-// builds (job checks), which take longer than the checks do, so it costs a release no time.
+// computer within the hour, so it does not go out while a check on the same commit is red. checks.yml runs it, beside the
+// builds of a release, which take longer than the checks do, so it costs a release no time, and before the web goes live.
 //
 //   node scripts/ci-passed.mjs <commit, all 40 letters>
 //
@@ -10,7 +10,7 @@
 //   MAY_FAIL           names of ci.yml's jobs a release does not wait for and does not count, with spaces between: the
 //                      one place for a check known to fail for reasons of its own. The rest of the gate stays shut.
 //
-// ci.yml is not called from dist.yml: it runs on every push anyway, and would run twice. [skip ci] in a commit message
+// ci.yml is not called from either: it runs on every push anyway, and would run twice. [skip ci] in a commit message
 // skips both. When a check failed for nothing, run its failed jobs again and then the failed ones here.
 import { pathToFileURL } from 'node:url'
 
@@ -87,7 +87,7 @@ async function main(sha) {
       if (line !== last) console.log(`[checks] after ${Math.round(waited / 1000)} s, ${line}`)
       last = line
       if (v.say === 'pass') {
-        for (const name of v.through) console.log(`::warning title=${name} failed::It may (MAY_FAIL in dist.yml), so the release goes out. ${v.url}`)
+        for (const name of v.through) console.log(`::warning title=${name} failed::It may (MAY_FAIL in checks.yml), so the release goes out. ${v.url}`)
         return
       }
       if (v.say === 'fail') throw new Error(`${v.names.join(', ')} failed on this commit, so nothing is released. Mend it and push, or when it failed for nothing run its failed jobs again, then the failed ones here: ${v.url}`)

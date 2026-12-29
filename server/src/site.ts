@@ -11,6 +11,8 @@ const REPO = 'https://github.com/shane1595042264/mayorly-app'
 // The Friends group's public link in TestFlight: anyone with it installs the iPhone app.
 const TESTFLIGHT = 'https://testflight.apple.com/join/zCGbjPGd'
 
+const ABOUT = 'The only to-do app you will ever need. What there is to do, when, and one timer for the thing you are on.'
+
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const inline = (s: string) =>
   esc(s)
@@ -38,10 +40,12 @@ export function markdownToHtml(md: string): string {
   return out.join('\n')
 }
 
-export const page = (title: string, body: string) => `<!doctype html>
+/** `head`: what else a page says of itself. */
+export const page = (title: string, body: string, head = '') => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
-<style>
+<link rel="icon" type="image/png" href="/favicon.ico">
+${head}<style>
 :root { color-scheme: light dark; --bg: #faf8f5; --text: #1d1b19; --muted: #6b655f; --accent: #d2452f; }
 @media (prefers-color-scheme: dark) { :root { --bg: #161412; --text: #ece7e1; --muted: #a39b93; --accent: #ef6a52; } }
 body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
@@ -77,24 +81,32 @@ export const securityTxt = (at: string, from: number): string => [
   `Canonical: ${at}/.well-known/security.txt`,
 ].join('\n') + '\n'
 
-export function mountSite(app: Hono<any>, at: string) {
+/** `at`: the server's own address; `web`: the one people type (hosts.ts). */
+export function mountSite(app: Hono<any>, at: string, web = at) {
   const written = (file: string, title: string) => page(title, markdownToHtml(readSite(file, title)) + `<footer><a href="/">Mayorly</a></footer>`)
   const policy = written('privacy.md', 'Mayorly privacy policy'), terms = written('terms.md', 'Mayorly terms')
   const home = page(
     'Mayorly',
     `<h1>Mayorly</h1>
 <p class="lede">The only to-do app you will ever need. What there is to do, when, and one timer for the thing you are on.</p>
-<p>Mayorly runs on Mac, Windows and iPhone, and in any browser. Everything stays on your device; signing in is optional and only syncs your devices.</p>
+<p>Mayorly runs on Mac, Windows, Linux and iPhone, and in any browser. Everything stays on your device; signing in is optional and only syncs your devices.</p>
 <nav>
   <a href="/app/">Open it in this browser</a>
   <a href="/app/?demo">Try it with sample tasks</a>
   <a href="${TESTFLIGHT}">Get it on iPhone (TestFlight)</a>
-  <a href="${REPO}/releases/latest">Download for Mac and Windows</a>
+  <a href="${REPO}/releases/latest">Download for Mac, Windows and Linux</a>
   <a href="/privacy">Privacy policy</a>
   <a href="/terms">Terms</a>
   <a href="${REPO}/issues">Support</a>
 </nav>
 <footer>Questions or problems: open an issue on GitHub.</footer>`,
+    // Somebody whose tasks are in this browser goes straight to them; ?about is this page all the same. The rest is what
+    // stands beside the address where somebody passes it on.
+    `<script>try { if (!location.search && localStorage.getItem('mayorly.welcome')) location.replace('/app/') } catch {}</script>
+<meta name="description" content="${ABOUT}">
+<meta property="og:title" content="Mayorly"><meta property="og:description" content="${ABOUT}"><meta property="og:type" content="website">
+<meta property="og:url" content="${web}/"><meta property="og:image" content="${web}/app/icon-512.png"><meta name="twitter:card" content="summary">
+`,
   )
   app.get('/', (c) => c.html(home))
   app.get('/privacy', (c) => c.html(policy))

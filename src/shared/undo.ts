@@ -1,6 +1,6 @@
 import { againId, cut, dueText, filesChanged, oftenSaid, openFlow, levelSaid, placeSaid, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type FileChange, type Id, type MayorlyState, type TrashedEntry, fromText } from '../core/index'
 import { eventDid } from './eventform'
-import { backFrom, changedIn, type Changed } from './more'
+import { backFrom, changedIn, type Changed } from './changed'
 import { movesTo } from './ordering'
 import { deskEnd } from './switchlog'
 

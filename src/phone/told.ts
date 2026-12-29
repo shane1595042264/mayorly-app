@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import type { Id, MayorlyState } from '@core/index'
 import { orderWay, parseInstruction, resolveInstruction, stripInstruction, type OrderWay } from '../shared/instruct'
-import { MORE_MS } from '../shared/more'
-import { makeTell, type Told } from '../shared/tell'
+import { MORE_MS } from '../shared/meaning'
+import type { makeTell, Told } from '../shared/tell'
 import { addLine, captureUp, clerkEnabled, instruct, longer, pickTask, understand } from './ai'
 import { submitFeedback } from './feedback'
 import { follow } from './links'
@@ -52,22 +52,28 @@ const set = (next: Talk | null) => {
 }
 export const useTalk = (): Talk | null => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => talk)
 
-let ask: ReturnType<typeof makeTell> | null = null
+/** What understands a sentence is heavy, so it is loaded with the first one: off the disk on a phone, and in a browser out of what the service worker has fetched by then (sw.js). */
+let talks: Promise<ReturnType<typeof makeTell>> | null = null
+const talker = () => (talks ??= import('../shared/tell').then(({ makeTell }) => makeTell({
+  state: current,
+  now: Date.now,
+  act: actAll,
+  capture: async (line, landed) => landed(await addLine(line, FILE_MS)),
+  pickTask: (words, options) => pickTask(words, options, PICK_MS),
+  // As it stands when something is asked: a key may come over from a computer meanwhile.
+  get understand() { return understand() },
+  get more() {
+    const read = longer()
+    return read && (<T>(q: { system: string; prompt: string }, take: (text: string) => T | null) => read(q, take, MORE_MS))
+  },
+  tellMakers: (words) => submitFeedback(words, null).then(() => null, (err: unknown) => (err instanceof Error ? err.message : String(err))),
+}), () => {
+  // In a browser with no network, before it was ever loaded there. The next sentence tries again.
+  talks = null
+  throw new Error('No connection just now. Try again.')
+}))
 const tell = (text: string, picked?: Id) =>
-  (ask ??= makeTell({
-    state: current,
-    now: Date.now,
-    act: actAll,
-    capture: async (line, landed) => landed(await addLine(line, FILE_MS)),
-    pickTask: (words, options) => pickTask(words, options, PICK_MS),
-    // As it stands when something is asked: a key may come over from a computer meanwhile.
-    get understand() { return understand() },
-    get more() {
-      const read = longer()
-      return read && (<T>(q: { system: string; prompt: string }, take: (text: string) => T | null) => read(q, take, MORE_MS))
-    },
-    tellMakers: (words) => submitFeedback(words, null).then(() => null, (err: unknown) => (err instanceof Error ? err.message : String(err))),
-  }))(text, picked).catch((err: unknown): Told => ({ says: err instanceof Error ? err.message : 'That did not work' }))
+  talker().then((ask) => ask(text, picked)).catch((err: unknown): Told => ({ says: err instanceof Error ? err.message : 'That did not work' }))
 
 const asks = (t: Told | null) => !!t && !!(t.asks || t.options)
 

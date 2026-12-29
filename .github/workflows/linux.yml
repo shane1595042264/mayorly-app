@@ -21,6 +21,7 @@ on:
       - 'package*.json'
       - 'electron-builder.yml'
       - 'electron.vite.config.ts'
+      - 'vite.icons.ts'
       - 'build-info.ts'
       - 'tsconfig.json'
       - 'vitest.config.ts'

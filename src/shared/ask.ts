@@ -2,8 +2,11 @@ import type { AnswerBit, Answered, Picture, Question } from './ai/answer'
 import type { Named, PlanId, PlanStatus } from './ai/plans'
 import type { RoundRow } from './ai/round'
 import { answerAloud } from './said'
+import { modelName } from './ai/names'
 import { asQuestion } from './triggers'
 import { dayKey, wallClock } from './windows'
+
+export { modelName, readerWords } from './ai/names'
 
 // Ask AI (MAYOR-89): a question the person puts to an AI of their own, out loud ("ask AI, how far is the sun?") or typed
 // in the window that shows the answer, and what they ask after it. Only its words go out, with what was asked before it in
@@ -95,21 +98,6 @@ It is ${DAYS[w.weekday]}, ${dayKey(now, tz)}, ${String(Math.floor(w.minutes / 60
 
 /** The question as it goes out: as it was heard, and the other way it was heard where the two differ. */
 export const askWords = (words: string, or: string | null): string => (or && or.trim() && or.trim() !== words.trim() ? `${words}\n\n(It was also heard as: "${or.trim()}")` : words)
-
-/** A model's id as its maker writes the name: claude-sonnet-5-6 is Claude Sonnet 5.6. */
-export function modelName(id: string): string {
-  const [maker, ...rest] = id.replace(/-(?:\d{8}|\d{4}-\d{2}-\d{2}|latest)$/, '').split('-')
-  const words: string[] = []
-  for (const w of rest) {
-    if (/^\d+$/.test(w) && /^\d+(?:\.\d+)?$/.test(words.at(-1) ?? '')) words.push(`${words.pop()}.${w}`)
-    else words.push(/^\d/.test(w) ? w : w[0]?.toUpperCase() + w.slice(1))
-  }
-  const name = { gpt: 'GPT', claude: 'Claude', gemini: 'Gemini', grok: 'Grok' }[maker] ?? maker
-  return maker === 'gpt' ? `${name}-${words.join(' ')}` : [name, ...words].join(' ')
-}
-
-/** Who reads the lines you write, in a few words: "Claude Haiku, your Claude plan". */
-export const readerWords = (r: { model: string; by: string }): string => (r.model ? `${modelName(r.model)}, ${r.by}` : r.by)
 
 export interface AsksDeps {
   now(): number

@@ -20,7 +20,7 @@ on:
   # On main a push that touches the app comes from the release (dist.yml), and one of the server alone from here. One of both
   # comes twice, and the second time finds it live.
   push:
-    paths: ['server/**', 'src/phone/**', 'vite.phone.config.ts', 'build/web/**', 'scripts/web-open.sh', '.github/workflows/web.yml']
+    paths: ['server/**', 'src/phone/**', 'vite.phone.config.ts', 'vite.icons.ts', 'build/web/**', 'scripts/web-open.sh', 'scripts/web-look.mjs', '.github/workflows/web.yml']
 permissions:
   contents: read
 jobs:

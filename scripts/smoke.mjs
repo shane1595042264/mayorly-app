@@ -1,7 +1,7 @@
 // Starts the packaged app as somebody new would, in a data folder of its own (MAYORLY_DATA_DIR), and passes only when it
 // comes up: its log says so, its save is written, and half a minute later it is still there with nothing in the log that
 // means it fell over. What no other check sees: that the app electron-builder made starts at all, on a Mac and on
-// Windows, signed and with its fuses as electron-builder.yml has them. dist.yml runs it on the very build it releases.
+// Windows, signed and with its fuses as electron-builder.yml has them. mac.yml and windows.yml run it on the very build that is released.
 //
 //   node scripts/smoke.mjs [the app: dist/win-unpacked/Mayorly.exe, dist/mac-arm64/Mayorly.app]
 //

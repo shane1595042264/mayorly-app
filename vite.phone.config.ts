@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { buildInfo } from './build-info'
+import { icons } from './vite.icons'
 
 // The phone app's web layer: src/phone, built into mobile/www, which Capacitor wraps for iOS
 // and Android. `npm run phone` serves it at localhost:5200 for a browser (?demo for
@@ -88,8 +89,10 @@ const forWeb = (commit: string): Plugin => ({
   generateBundle(_, bundle) {
     this.emitFile({ type: 'asset', fileName: 'manifest.webmanifest', source: JSON.stringify(MANIFEST) })
     for (const f of ICONS) this.emitFile({ type: 'asset', fileName: f, source: readFileSync(`build/web/${f}`) })
-    // Kept from the first visit: all it takes to open. The search's table of words comes as somebody searches.
-    const files = Object.keys(bundle).filter((f) => f.startsWith('assets/') && !/settings-words|\.woff$|\.map$/.test(f))
+    // Kept from the first visit: all it takes to open. The search's table of words comes as somebody searches, and Anthropic's
+    // library never, since no AI key is ever in a browser.
+    const sdk = (f: string) => ((c) => c.type === 'chunk' && Object.keys(c.modules).some((m) => m.includes('/@anthropic-ai/sdk/')))(bundle[f])
+    const files = Object.keys(bundle).filter((f) => f.startsWith('assets/') && !/settings-words|\.woff$|\.map$/.test(f) && !sdk(f))
     const all = ['./', 'manifest.webmanifest', ...ICONS, ...files]
     const version = createHash('sha256').update(commit + all.join()).digest('hex').slice(0, 12)
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: readFileSync('src/phone/sw.js', 'utf8').replace('__VERSION__', version).replace('__FILES__', JSON.stringify(all)) })
@@ -106,7 +109,7 @@ export default defineConfig(({ mode }) => {
     base: './',
     // phone.json beside index.html says what this bundle is; the release workflow makes the
     // over-the-air manifest from it.
-    plugins: [react(), ...(WEB ? [forWeb(build.commit)] : []), {
+    plugins: [react(), icons(), ...(WEB ? [forWeb(build.commit)] : []), {
       name: 'phone-meta',
       generateBundle() {
         this.emitFile({ type: 'asset', fileName: 'phone.json', source: JSON.stringify({ version: build.version, commit: build.commit, builtAt: build.builtAt, shell: id, android }) })

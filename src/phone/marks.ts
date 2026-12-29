@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { BATCH_MAX, levelSaid, onDeskId, switchToAction, type Action, type Id, type Level, type MayorlyState } from '@core/index'
 import { dayKey, startOfDayIn } from '../shared/windows'
-import { backFrom, changedIn } from '../shared/more'
+import { backFrom, changedIn } from '../shared/changed'
 import { deskEnd } from '../shared/switchlog'
 import { DAY } from './calendar'
 import { act, actAll, current, deviceId } from './store'

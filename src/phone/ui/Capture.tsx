@@ -1,4 +1,4 @@
-import { readerWords } from '../../shared/ask'
+import { readerWords } from '../../shared/ai/names'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useDraft } from '../../renderer/src/lib/useDraft'
 import { useLineRead } from '../../renderer/src/lib/lineRead'

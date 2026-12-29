@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { emptyState, reduce, type Action, type MayorlyState } from '../core/index'
-import { againAt } from '../shared/siri'
+import { againAt, emptyState, reduce, type Action, type MayorlyState } from '../core/index'
 import { answersOf, leaveOf } from './alarmkit'
 import { loudOf, placeRings, PLACES_MOST, RING_IDS, ringAlarms, uuidOf } from './alarms'
 import { ringOf } from './outside'

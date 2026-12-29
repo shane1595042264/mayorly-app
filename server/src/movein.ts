@@ -5,6 +5,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { signIns, type Online } from '../../src/shared/import/apps'
 import type { AuthVars } from './auth.js'
 import { PUBLIC_URL } from './connector/oauth.js'
+import { atOf, homeward } from './hosts.js'
 import { pool } from './db.js'
 import { addressOf, limited, type Counts } from './limits.js'
 
@@ -162,7 +163,8 @@ interface Options {
   wait?: (ms: number) => Promise<void>
 }
 // A browser returns with its cookie. Native apps get a fresh code on the device that signed in.
-type Back = number | 'app' | { cookie: string }
+/** `at`: which of our addresses the page is at (hosts.ts). */
+type Back = number | 'app' | { cookie: string; at: string }
 /** Only the digest is kept. A public error needs no second proof. */
 type Proof = { cookie: string } | { code: string }
 const cookieName = 'movein'
@@ -250,7 +252,7 @@ export function mountMoveIn(app: Hono<{ Variables: AuthVars }>, options: Options
       setCookie(c, cookieName, cookie, {
         httpOnly: true, secure: PUBLIC_URL.startsWith('https:'), sameSite: 'Lax', path: '/movein', maxAge: TTL / 1000,
       })
-      back = { cookie: hash(cookie) }
+      back = { cookie: hash(cookie), at: atOf(c) }
     } else if (target === 'app') back = target
     else if (/^[1-9]\d{3,4}$/.test(target) && +target >= 1024 && +target <= 65535) back = +target
     else return c.text('Start this import in Mayorly.', 400)
@@ -264,6 +266,9 @@ export function mountMoveIn(app: Hono<{ Variables: AuthVars }>, options: Options
     const state = c.req.query('state') ?? ''
     const f = flows.get(state)
     if (!f) return c.text(expired, 400)
+    // They know one address of ours, and this browser's cookie is at the one it began at.
+    const home = typeof f.back === 'object' ? homeward(c, f.back.at) : null
+    if (home) return c.redirect(home)
     // A link copied after /start must not let somebody else's browser finish this sign-in.
     if (typeof f.back === 'object' && f.back.cookie !== hash(getCookie(c, cookieName) ?? '')) return c.text(expired, 400)
     flows.delete(state)
@@ -300,7 +305,7 @@ export function mountMoveIn(app: Hono<{ Variables: AuthVars }>, options: Options
       } catch { error = failed } finally { active-- }
     }
     const receipt = nonce()
-    const proof = typeof f.back === 'object' ? f.back : { code: hash(receipt) }
+    const proof = typeof f.back === 'object' ? { cookie: f.back.cookie } : { code: hash(receipt) }
     if (!keep(f.challenge, body || JSON.stringify({ error }), body ? proof : null)) return c.text('There is no room for this import. Try one project at a time.', 503)
     if (typeof f.back === 'object') return c.text(body ? 'Done. Go back to Mayorly.' : error)
     const to = f.back === 'app' ? 'mayorly://movein' : `http://127.0.0.1:${f.back}/movein`

@@ -207,3 +207,11 @@ export function stepsOf(text: string, r: Pick<Room, 'tasks' | 'asking'>): Step[]
   }
   return understood ? out.slice(0, MOST_STEPS) : null
 }
+
+// ---- A longer request (more.ts), whose limits stand here, where whoever asks an AI has them without all the rest ----
+
+/** It answers within this, or is let go. */
+export const MORE_MS = 15_000
+/** Longer than most answers take: another key is asked as well. */
+export const MORE_HEDGE_MS = 5_000
+export const MORE_TOKENS = 900

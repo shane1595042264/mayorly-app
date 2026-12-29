@@ -166,7 +166,7 @@ async function askClaude(key: string, model: string, q: Asking, on: (b: AnswerBi
   const messages: Anthropic.MessageParam[] = [...q.before.flatMap((x): Anthropic.MessageParam[] => [{ role: 'user', content: x.question }, { role: 'assistant', content: x.answer }]), { role: 'user', content: q.picture ? [{ type: 'image', source: { type: 'base64', media_type: q.picture.type, data: q.picture.data } }, { type: 'text', text: q.question }] : q.question }]
   const sum: Answered = { inputTokens: 0, outputTokens: 0, searches: 0, end: 'lost' }
   for (let goes = 0; ; goes++) {
-    const stream = anthropic(key, true).messages.stream({
+    const stream = (await anthropic(key, true)).messages.stream({
       model,
       max_tokens: MOST_TOKENS + t.headroom,
       system: q.system,

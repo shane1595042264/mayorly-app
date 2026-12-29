@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+/**
+ * Opens Mayorly's pages in a browser that is running with --remote-debugging-port and has a window, waits for what has to be
+ * on them, takes a picture of each, and fails for anything a page itself says is wrong. No package: Node's own fetch and
+ * WebSocket speak Chrome's protocol. scripts/web-open.sh runs it on GitHub, beside the server's own image.
+ *
+ *   node scripts/web-look.mjs <port> <address> <folder for the pictures>
+ *   node scripts/web-look.mjs <port> <address> <folder> --offline     the server is gone, and it opens all the same
+ *
+ * It goes by the page's own clock and waits as long as that takes: Chrome's --virtual-time-budget runs ahead of what a page
+ * asks the browser itself, a lock or its service worker, and dumped a page that had not begun yet.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const [port, at, out, offline] = process.argv.slice(2)
+if (!out) throw new Error('node scripts/web-look.mjs <port> <address> <folder> [--offline]')
+mkdirSync(out, { recursive: true })
+
+/** What a first visit may weigh, as it is sent: the page, its script, its styles, its fonts and its pictures. */
+const MOST_KB = 720
+const WAIT_MS = 45_000
+
+const PHONE = [390, 844]
+const COMPUTER = [1440, 900]
+/** Name, size, address, and words that have to be on it. `first` last: from then on this browser knows Mayorly. */
+const LOOKS = offline
+  ? [['offline', PHONE, '/app/', /Ledgers|Capture a task/]]
+  : [
+      ['home', COMPUTER, '/', /The only to-do app you will ever need/],
+      ['computer', COMPUTER, '/app/?demo&tab=calendar', /Calendar/],
+      ['phone', PHONE, '/app/?demo', /Capture a task|Ledgers/],
+      ['first', PHONE, '/app/', /Bring your tasks with you|Start fresh/],
+    ]
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+const target = async () => {
+  for (let i = 0; i < 100; i++) {
+    const list = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json(), () => [])
+    const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl)
+    if (page) return page.webSocketDebuggerUrl
+    await sleep(200)
+  }
+  throw new Error(`no browser on port ${port}`)
+}
+
+const ws = new WebSocket(await target())
+await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('the browser would not talk')) })
+let n = 0
+const waits = new Map()
+const heard = new Map()
+const on = (event, fn) => heard.set(event, fn)
+ws.onmessage = (e) => {
+  const m = JSON.parse(e.data)
+  if (!m.id) return heard.get(m.method)?.(m.params)
+  const { ok, no } = waits.get(m.id)
+  waits.delete(m.id)
+  if (m.error) no(new Error(m.error.message))
+  else ok(m.result)
+}
+const ask = (method, params = {}) => new Promise((ok, no) => { waits.set(++n, { ok, no }); ws.send(JSON.stringify({ id: n, method, params })) })
+const value = async (expression) => (await ask('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value
+
+/** What the page says is wrong with it, and what it took. */
+let wrong = []
+let bytes = 0
+on('Runtime.exceptionThrown', (p) => wrong.push(p.exceptionDetails.exception?.description ?? p.exceptionDetails.text))
+on('Log.entryAdded', ({ entry }) => { if (entry.level === 'error' && (!offline || entry.source === 'security')) wrong.push(`${entry.text} ${entry.url ?? ''}`) })
+on('Network.loadingFinished', (p) => { bytes += p.encodedDataLength })
+for (const area of ['Page', 'Runtime', 'Log', 'Network']) await ask(`${area}.enable`)
+
+for (const [name, [width, height], path, words] of LOOKS) {
+  wrong = []
+  bytes = 0
+  await ask('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+  await ask('Page.navigate', { url: at + path })
+  const until = Date.now() + WAIT_MS
+  let text = ''
+  while (Date.now() < until && !words.test(text)) {
+    await sleep(250)
+    text = (await value('document.body?.innerText ?? ""').catch(() => '')) ?? ''
+  }
+  const kb = Math.round(bytes / 1024)
+  // What comes in after the words, fonts and an animation's end, is on the picture too.
+  await sleep(1500)
+  writeFileSync(join(out, `${name}.png`), Buffer.from((await ask('Page.captureScreenshot', { format: 'png' })).data, 'base64'))
+  if (!words.test(text)) throw new Error(`${name}: ${words} is not on it after ${WAIT_MS / 1000} s, but: ${text.slice(0, 600) || 'nothing at all'}\n${wrong.join('\n')}`)
+  if (wrong.length) throw new Error(`${name}: the page says that something is wrong:\n${wrong.join('\n')}`)
+  if (await value('document.documentElement.scrollWidth > innerWidth + 1')) throw new Error(`${name}: it is wider than its window`)
+  if (path === '/app/?demo&tab=calendar') {
+    // The first of them with nothing kept from before.
+    if (kb > MOST_KB) throw new Error(`the first visit takes ${kb} KB, and ${MOST_KB} is the most: something heavy came into the first script (src/phone/weight.test.ts, vite.icons.ts)`)
+    console.log(`a first visit takes ${kb} KB`)
+  }
+  console.log(`${name} opens`)
+}
+
+if (!offline) {
+  // It is kept for a visit with no network, and the way in is not asked for twice: the home page goes on to the tasks here.
+  if (!(await value(`Promise.race([navigator.serviceWorker.ready.then(() => caches.keys()).then((k) => k.length > 0), new Promise((r) => setTimeout(r, ${WAIT_MS}, false))])`))) throw new Error('nothing is kept for a visit with no network')
+  await value(`localStorage.setItem('mayorly.welcome', localStorage.getItem('mayorly.welcome') ?? 'done')`)
+  await ask('Page.navigate', { url: `${at}/` })
+  for (const until = Date.now() + WAIT_MS; !(await value('location.pathname').catch(() => ''))?.startsWith('/app/');) {
+    if (Date.now() > until) throw new Error('the home page does not go on to the tasks of somebody who has them here')
+    await sleep(250)
+  }
+  console.log('the home page goes on to the tasks')
+}
+ws.close()

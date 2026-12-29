@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform
 import { ArrowCounterClockwise, ArrowLeft, ArrowRight, CalendarBlank, Check, Moon, Play, Trash } from '@phosphor-icons/react'
 import { entryTomatoes, toClose, todayOf, tomatoLabel, tomorrowIn, toPlan, type Entry, type MayorlyState } from '@core/index'
 import { answered, cardFacts, closed, planned, whyAsked, type Answer, type Run } from '../../shared/dayrun'
-import { backFrom, changedIn } from '../../shared/more'
+import { backFrom, changedIn } from '../../shared/changed'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { closeDay, useDay } from '../dayrun'
 import { onFeel, tap } from '../feel'

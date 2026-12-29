@@ -1,6 +1,5 @@
-import { Capacitor, registerPlugin } from '@capacitor/core'
 import type { Action } from '@core/index'
-import { askSiri, siriFile, talkOf, whereIs, type SiriAnswer, type SiriCommand, type SiriFile, type SiriShell } from '../shared/siri'
+import { askSiri, siriFile, talkOf, whereIs, type SiriAnswer, type SiriFile, type SiriShell } from '../shared/siri'
 import { VOICE_START, type Choice } from '../shared/voice'
 import { freshAccount, signSiri } from './account'
 import { addLine, longer, pickTask, preferred, understand } from './ai'
@@ -10,7 +9,8 @@ import { submitFeedback } from './feedback'
 import { forced, onForce } from './force'
 import { showDesk } from './live'
 import { placesHere } from './places'
-import { API_URL, deviceName, native, writeJson } from './platform'
+import { API_URL, deviceName, writeJson } from './platform'
+import { Siri, siriAvailable, type Handed, type SiriPlugin } from './sirihere'
 import { actAll, current } from './store'
 import { updateWaitsFor } from './updater'
 
@@ -19,6 +19,8 @@ import { updateWaitsFor } from './updater'
 // the native part sends it to the server, which does the same as this phone (server/src/siri.ts), or opens Mayorly when
 // that cannot be reached. For that the page keeps one small file up to date: where to send it, this phone's settings,
 // and the tasks, whose names are the ones Siri knows.
+
+export type { Handed, SiriPlugin }
 
 const FILE = 'siri.json'
 /** The account may have moved on a computer meanwhile: asked for first, for this long at most. */
@@ -38,25 +40,6 @@ const LATE_MS = 60_000
 const LATE = 'That was a while ago. Ask again'
 /** Changes to the desk come in runs: the names are written once they rest. */
 const REST_MS = 1_500
-
-/** A command as the native part hands it over. */
-export interface Handed extends SiriCommand {
-  /** When it was asked. */
-  at?: number
-  /** It went to the server, which did not answer in time: it may have been done there. */
-  sent?: boolean
-}
-
-export interface SiriPlugin {
-  /** What waits, oldest first, and the conversation so far. A command stays until it is done, so a page that reloads loses none. */
-  take(): Promise<{ commands: Handed[]; talk?: string }>
-  done(o: { id: string; says: string; talk: string; options?: Choice[]; asks?: boolean }): Promise<void>
-  /** The names changed: Siri reads the file again. */
-  refresh(): Promise<void>
-  openShortcuts(): Promise<void>
-  /** command: one waits. moved: the server did one, and the account went on without this page. */
-  addListener(event: 'command' | 'moved', fn: () => void): Promise<unknown>
-}
 
 export interface SiriDeps extends Omit<SiriShell, 'more' | 'add'> {
   /** A line in the lists; the clerk has so many ms to file it before that is said. */
@@ -169,12 +152,6 @@ export function siriNames(file: () => SiriFile, write: (f: SiriFile) => Promise<
     forget: () => void (written = names = ''),
   }
 }
-
-const Siri = registerPlugin<SiriPlugin>('Siri')
-
-/** This build has Siri: the iPhone app from the version that brought her. */
-export const siriAvailable = (): boolean => native && Capacitor.isPluginAvailable('Siri')
-export const openShortcuts = (): Promise<void> => Siri.openShortcuts()
 
 export function startSiri(engine: PhoneEngine): void {
   if (!siriAvailable()) return

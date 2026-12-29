@@ -44,6 +44,7 @@ on:
       - 'scripts/aloud.mjs'
       - 'scripts/android-open.sh'
       - 'vite.phone.config.ts'
+      - 'vite.icons.ts'
       - 'NOTES.md'
       - '.github/workflows/android.yml'
   pull_request:

@@ -1,5 +1,5 @@
 // Voice's engine for the Mac this is not built on. One arm64 runner builds both Macs, and npm leaves out a package made
-// for the other processor, so the workflow (dist.yml) runs this: the version and the checksum are package-lock.json's.
+// for the other processor, so the workflow (mac.yml) runs this: the version and the checksum are package-lock.json's.
 //   node scripts/voice-engine.mjs darwin-x64
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'

@@ -11,6 +11,7 @@ mkdirSync(join(dir, 'assets'))
 writeFileSync(join(dir, 'index.html'), '<!doctype html><title>Mayorly</title>')
 writeFileSync(join(dir, 'assets/index-abc.js'), 'console.log(1)\n'.repeat(400))
 writeFileSync(join(dir, 'sw.js'), 'self.skipWaiting()')
+writeFileSync(join(dir, 'icon-192.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
 process.env.MAYORLY_WEB_DIR = dir
 
 const { cookieOf, googleSignsIn, makeUser, req, codeFor, pkce, register } = await import('./test/flow.js')
@@ -51,6 +52,12 @@ describe('the page', () => {
       expect(body.length).toBeLessThan(400)
       expect(unpack(body).toString()).toBe('console.log(1)\n'.repeat(400))
     }
+  })
+
+  it('has its icon on every page of the server, also one that says nothing of it', async () => {
+    const res = await req('/favicon.ico')
+    expect([res.status, res.headers.get('content-type')]).toEqual([200, 'image/png'])
+    for (const p of ['/', '/privacy', '/terms']) expect(await (await req(p)).text(), p).toContain('href="/favicon.ico"')
   })
 
   it('gives the app for a place in it, and nothing for a file there is none of or one outside', async () => {

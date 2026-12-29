@@ -1,4 +1,4 @@
-import { blockElapsed, clearing, cut, findTasks, foldSearch, lastAt, onDeskId, placeInShelf, prefixClerk, titleSaid, ringSaid, type Action, type Id, type MayorlyState } from '../core/index'
+import { againAt, blockElapsed, clearing, cut, findTasks, foldSearch, lastAt, onDeskId, placeInShelf, prefixClerk, titleSaid, ringSaid, type Action, type Id, type MayorlyState } from '../core/index'
 import type { Step } from './meaning'
 import { asSaid, digitsOf } from './numbers'
 import { deskEnd } from './switchlog'
@@ -172,14 +172,6 @@ const isDone = (a: Done | null, b: Done) => a?.at === b.at && a.says === b.says 
 function asItWasSaid(s: MayorlyState, undo: Action[], at: number): Done | null {
   const title = undo.map((a) => titleOf(s, [a], at)).filter(Boolean).join('. ')
   return title ? { at, undo, says: `Took back: ${title}`, did: `Added ${title}` } : null
-}
-
-/** So long an alarm waits when it is asked to come again: as the other reminders' button has it (src/phone/rings.ts). */
-export const LATER_MS = 10 * 60_000
-/** When an alarm that was put off is to ring again; null for one that was only heard, or that has rung again by now. */
-export function againAt(text: string, now: number): number | null {
-  const at = /^\d{12,15}$/.test(text) ? Number(text) : 0
-  return at > now && at <= now + 2 * LATER_MS ? at : null
 }
 
 /** One command, carried out, and what Siri says. */

@@ -3,6 +3,7 @@ import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { buildInfo } from './build-info'
+import { icons } from './vite.icons'
 
 /** Development only: the Vite dev server talks to the page over a websocket, and React's refresh begins in a script written into it. The shipped CSP allows neither. */
 const devCsp = (): Plugin => ({
@@ -36,7 +37,7 @@ export default defineConfig({
     root: 'src/renderer',
     resolve: { alias },
     define,
-    plugins: [react(), devCsp()],
+    plugins: [react(), icons(), devCsp()],
     // A crash report is code alone (shared/crash.ts), so it has to say which function that was: 4% more to load, off the disk.
     esbuild: { keepNames: true },
     build: { minify: true, rollupOptions: { input: { index: resolve('src/renderer/index.html'), mic: resolve('src/renderer/mic.html') } } },

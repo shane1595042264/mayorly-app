@@ -25,6 +25,7 @@ on:
       - 'capacitor.config.json'
       - 'package*.json'
       - 'vite.phone.config.ts'
+      - 'vite.icons.ts'
       - 'NOTES.md'
       - '.github/workflows/apple.yml'
       - '.github/workflows/iphone.yml'

@@ -9,6 +9,11 @@
   .sheet { left: calc(var(--side) + 20px); right: calc(var(--side) + 20px); }
   .toast { left: calc(var(--side) + 40px); right: calc(var(--side) + 40px); }
   .tabbar { padding-bottom: 10px; }
+  /* The welcome is a column too, and its button stands right under what it says: there is no thumb to reach for. The title
+     keeps its place from one screen to the next. */
+  .welc-top, .welc-page { width: min(520px, 100vw); margin-inline: auto; }
+  .welc-page { grid-template-rows: minmax(0, max-content) auto; align-content: start; padding-top: clamp(0px, 14vh - 40px, 110px); }
+  .welc-body { scrollbar-width: thin; }
 }
 /* With a pointer that hovers there is no finger: rows and buttons answer to it. */
 @media (hover: hover) {
