@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChatCircleDots, ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, Copy, CopySimple, Flag, Hash, HourglassMedium, ListChecks, Minus, MoonStars, NoteBlank, Paperclip, Play, Repeat, SkipForward, SunHorizon, Trash, X, Alarm, MapPin } from '@phosphor-icons/react'
-import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, lastSaid, LEVELS, levelSaid, oftenSaid, placeInShelf, sectionOf, sectionsOf, NOTES_MAX, onDeskId, openFlow, span, tagsOf, tomatoLabel, typedTags, typedWait, waitSaid, wallClock, type Action, type ChoreRepeat, type Entry, type FileRef, type LeisureItem, type Level, type Subtask, type TrashedEntry, placeSaid, ringOfTask, ringSaid } from '@core/index'
+import { ChatCircleDots, ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, Copy, CopySimple, Flag, Hash, HourglassMedium, ListChecks, Minus, MoonStars, NoteBlank, Paperclip, Play, Repeat, Robot, SkipForward, SunHorizon, Trash, X, Alarm, MapPin } from '@phosphor-icons/react'
+import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, filledNames, lastSaid, LEVELS, levelSaid, oftenSaid, placeInShelf, sectionOf, sectionsOf, NOTES_MAX, onDeskId, openFlow, span, tagsOf, tomatoLabel, typedTags, typedWait, waitSaid, wallClock, type Action, type ChoreRepeat, type Entry, type FileRef, type LeisureItem, type Level, type Subtask, type TrashedEntry, placeSaid, ringOfTask, ringSaid } from '@core/index'
 import { isList } from '../../shared/chores'
 import { tasksMarkdown } from '../../shared/export'
 import { startOfDayIn } from '../../shared/windows'
@@ -187,6 +187,12 @@ function EntryBody({ s, e, seen, go }: { s: State; e: Entry; seen: Seen | null; 
       <Notes t={e} />
       <Days e={e} now={now} tz={s.settings.calendar.tz} update={update} />
       <AtPlace s={s} e={e} set={(place) => update({ place })} />
+      {!!e.filled?.length && (
+        <p className="help task-filled">
+          <Robot size={16} aria-hidden /> <span>Filled in by the AI: {filledNames(e)}.</span>
+          <button type="button" className="btn small" onClick={() => { tap(); act({ type: 'entry/unfill', id: e.id }) }}>Take it off</button>
+        </p>
+      )}
       <div className="task-pair">
         <div>
           <label className="label" htmlFor="task-ledger">Ledger</label>

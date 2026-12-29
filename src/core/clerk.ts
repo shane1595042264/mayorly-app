@@ -42,6 +42,19 @@ export interface Filing {
    * whether missed ones add up; from `chore:` typed by hand empty, since then how often is what the line itself says.
    */
   chore?: { repeat?: ChoreRepeat | null; due?: string | null; adds?: boolean }
+  /** What else the AI clerk would have it be, where the line leaves that out (settings.clerk.fill). */
+  fill?: Fill
+}
+
+/** What the clerk made of the rest of a line. The reducer takes each only where the task has none, and the person lets it (core/fill.ts). */
+export interface Fill {
+  level?: Level
+  sectionId?: Id
+  /** Only tags the person uses already. */
+  tags?: string[]
+  /** How long all of it takes. */
+  estimateMin?: number
+  steps?: string[]
 }
 
 export interface Clerk {

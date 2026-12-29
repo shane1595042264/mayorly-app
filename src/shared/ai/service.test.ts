@@ -703,3 +703,61 @@ describe('the plans the person pays for (MAYOR-131)', () => {
     expect(clerk.models()).toEqual([])
   })
 })
+
+describe('what a line leaves out (settings.clerk.fill)', () => {
+  const ledgers = [
+    { id: 'l1', code: 'HOM', name: 'Home', criterion: 'The flat, and what it needs', sections: [{ id: 's1', name: 'Garden' }, { id: 's2', name: 'Repairs' }] },
+    { id: 'l2', code: 'WRK', name: 'Work', criterion: 'The job' },
+  ] as never
+  const fill = { what: ['level', 'section', 'tags', 'estimate', 'steps'] as const, tags: ['phone', 'errand'] }
+  const said = (more: object) => JSON.stringify({ ledgerCode: 'HOM', confidence: 0.9, title: 'Fix the fence', estimateMin: null, ...more })
+
+  it('is asked for with the headings, the tags in use and nothing else, and read back', async () => {
+    const { clerk, bodies } = await answering(said({ level: 2, heading: 'repairs', tags: ['#Phone', 'plumbing'], takesMin: 47, steps: ['1. Measure it', '- Buy a board', 'Put it up'] }))
+    const f = await clerk.fileEntry('fix the fence', ledgers, [], { fill })
+    expect(f?.fill).toEqual({ level: 2, sectionId: 's2', tags: ['phone'], estimateMin: 45, steps: ['Measure it', 'Buy a board', 'Put it up'] })
+    expect(f?.log).toMatch(/\(p2, under Repairs, #phone, about 45m, 3 steps\)$/)
+    expect(bodies[0]).toContain('Headings: Garden; Repairs.')
+    expect(bodies[0]).toContain("The user's tags: phone, errand")
+  })
+
+  it('costs nobody a word who wants none of it, or has none to give', async () => {
+    const off = await answering(said({ level: 1, tags: ['phone'], takesMin: 30 }))
+    const f = await off.clerk.fileEntry('fix the fence', ledgers)
+    expect(f).not.toHaveProperty('fill')
+    for (const w of ['heading', 'takesMin', 'Headings', "user's tags"]) expect(off.bodies[0]).not.toContain(w)
+    const some = await answering(said({ level: 1, heading: 'Garden', tags: ['phone'], takesMin: 30 }))
+    // No tag in use and no section on the shelf: neither is spoken of, and what comes back of them all the same is not taken.
+    expect((await some.clerk.fileEntry('fix the fence', [(ledgers as unknown as object[])[1]] as never, [], { fill: { what: ['level', 'section', 'tags'], tags: [] } }))?.fill).toEqual({ level: 1 })
+    expect(some.bodies[0]).not.toContain('heading')
+    expect(some.bodies[0]).not.toContain('tags:')
+  })
+
+  it('is no more than what it is told of: nonsense counts for nothing', async () => {
+    const { clerk } = await answering(said({ level: '9', heading: 'Attic', tags: 'phone', takesMin: 'long', steps: ['One thing'] }))
+    expect(await clerk.fileEntry('fix the fence', ledgers, [], { fill })).not.toHaveProperty('fill')
+  })
+
+  it('comes with each line of the tray, in the ledger that line goes to', async () => {
+    const { clerk } = await answering(JSON.stringify([
+      { n: 1, ledgerCode: 'WRK', confidence: 0.9, estimateMin: null, level: 1, heading: 'Garden', tags: [], takesMin: null },
+      { n: 2, ledgerCode: 'HOM', confidence: 0.9, estimateMin: null, level: null, heading: 'Garden', tags: ['errand'], takesMin: 20 },
+    ]))
+    const out = await clerk.fileMany([{ id: 'a', title: 'send the invoice' }, { id: 'b', title: 'buy soil' }], ledgers, [], { fill })
+    expect(out.get('a')?.fill).toEqual({ level: 1 })
+    expect(out.get('b')?.fill).toEqual({ sectionId: 's1', tags: ['errand'], estimateMin: 20 })
+  })
+
+  it('is asked by itself of tasks somebody put into a ledger, told how long the like of them took', async () => {
+    const { clerk, bodies } = await answering('[{"n":1,"level":3,"heading":null,"tags":[],"takesMin":60},{"n":2,"level":null,"heading":null,"tags":[],"takesMin":null}]')
+    const out = await clerk.fillMany([{ id: 'a', title: 'mow the lawn', ledgerId: 'l1' }, { id: 'b', title: 'oil the hinges', ledgerId: 'l1' }], ledgers, ['Entries like "mow the lawn" are p3.'], { fill, usual: new Map([['mow the lawn', { min: 60, n: 5 }]]) })
+    expect([...out]).toEqual([['a', { fill: { level: 3, estimateMin: 60 }, log: "filled in 'mow the lawn' (clerk, gemini-3.1-flash-lite) (p3, about 60m)" }]])
+    expect(bodies[0]).toContain('- 1: HOM: mow the lawn (5 done like it took about 60 minutes each: takesMin is that)')
+    expect(bodies[0]).toContain('are p3.')
+    // Only their own ledgers are told of, and nobody is asked for nothing.
+    expect(bodies[0]).not.toContain('The job')
+    expect((await clerk.fillMany([], ledgers, [], { fill })).size).toBe(0)
+    expect((await clerk.fillMany([{ id: 'a', title: 'x', ledgerId: 'l1' }], ledgers, [], {})).size).toBe(0)
+    expect(bodies).toHaveLength(1)
+  })
+})

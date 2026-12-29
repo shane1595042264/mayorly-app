@@ -1,6 +1,6 @@
 import { ARRANGE_SYSTEM } from './arrange'
 import { chooseThreshold, describeTrials, TRIAL_LEDGERS, TRIALS, type Trial } from './tuning'
-import { addDays, brief, cleanDay, epochOf, prefixClerk, whenOf, type Filing, type Ledger } from '@core/index'
+import { addDays, brief, cleanDay, cleanLevel, cleanTags, epochOf, FILL_KINDS, FILL_STEPS, FILL_TAGS, levelText, prefixClerk, sectionNamed, whenOf, type Fill, type FillKind, type Filing, type Ledger } from '@core/index'
 import type { AiKeyPublic, AiKeySync, AiPublic } from '../bridge'
 import { ask, type AnswerBit, type Answered, type Question } from './answer'
 import { betterModel, costMicroUsd, pickable, quickModel, rankModels } from './catalog'
@@ -125,6 +125,8 @@ export interface TrayFiling {
   /** The day its words say, where no reader of ours could make one out (`dayRead`). */
   due?: number
   notBefore?: number
+  /** What its words leave out (settings.clerk.fill). */
+  fill?: Fill
 }
 
 /** A line the clerk read as something for the calendar on a day, with no time said. */
@@ -154,6 +156,48 @@ export interface FileOptions {
   days?: { now: number; tz: string }
   /** How long tasks like a line took before, in minutes, by the line: what the clerk picks its sitting by. */
   usual?: Map<string, { min: number; n: number }>
+  /** What it fills in of a task beside its ledger where the line leaves it out (settings.clerk.fill), and the tags the person uses. */
+  fill?: { what: readonly FillKind[]; tags: string[] }
+}
+
+// ---- what a line leaves out ----
+
+/** The most of a person's tags a prompt is told of, and of a ledger's headings: what it is told of is all it may name. */
+export const TAGS_TOLD = 40
+const mayFill = (o: FileOptions, kind: FillKind, ledgers: Ledger[]): boolean =>
+  !!o.fill?.what.includes(kind) && (kind !== 'tags' || o.fill.tags.length > 0) && (kind !== 'section' || ledgers.some((l) => l.sections?.length))
+const FILL_FIELD: Record<FillKind, string> = {
+  level: ', "level": 1, 2, 3 or null', section: ', "heading": string or null', tags: ', "tags": array of strings', estimate: ', "takesMin": number or null', steps: ', "steps": array of strings or null',
+}
+const FILL_RULE: Record<FillKind, string> = {
+  level: 'level: how much it matters, for a line that gives a sign of it, else null. 1: something bad follows soon if it is not done, such as a bill, a deadline that is close, health, or somebody who cannot go on without it. 2: it matters and can wait some days. 3: an idea, a wish, some day. Most lines give no sign: null.',
+  section: 'heading: one of the headings listed with the ledger you chose, copied letter for letter, when the line plainly belongs under it, else null.',
+  tags: 'tags: those of the user\'s own tags listed below that plainly fit, three at most, copied letter for letter; never a new one, and [] when none does.',
+  estimate: 'takesMin: how long all of it takes an ordinary person, in minutes, a number between 5 and 480; null when it could be ten minutes or a week, or when the line itself says how long.',
+  steps: 'steps: for a task that plainly has several parts, three to six short steps in the language of the line, each beginning with what to do; null for anything done in one go.',
+}
+const FILL_TOKENS: Record<FillKind, number> = { level: 8, section: 14, tags: 18, estimate: 9, steps: 110 }
+const filling = (o: FileOptions, ledgers: Ledger[]) => FILL_KINDS.filter((k) => mayFill(o, k, ledgers))
+const fillFields = (o: FileOptions, ledgers: Ledger[]) => filling(o, ledgers).map((k) => FILL_FIELD[k]).join('')
+const fillRules = (o: FileOptions, ledgers: Ledger[]) => filling(o, ledgers).map((k) => FILL_RULE[k])
+const fillTokens = (o: FileOptions, ledgers: Ledger[]) => filling(o, ledgers).reduce((n, k) => n + FILL_TOKENS[k], 0)
+const tagList = (o: FileOptions, ledgers: Ledger[]) => (mayFill(o, 'tags', ledgers) ? `\nThe user's tags: ${o.fill!.tags.slice(0, TAGS_TOLD).join(', ')}\n` : '')
+/** What a model said of the rest of a line, held to what it was told of; and how the log says it. */
+function fillOf(raw: Record<string, unknown>, ledger: Ledger | null, ledgers: Ledger[], o: FileOptions): { fill?: Fill; log: string } {
+  const may = filling(o, ledgers)
+  const fill: Fill = {}
+  const level = cleanLevel(Number(raw.level))
+  if (may.includes('level') && level) fill.level = level
+  const heading = may.includes('section') && typeof raw.heading === 'string' && raw.heading.trim() ? sectionNamed(ledger?.sections ?? [], raw.heading.trim()) : undefined
+  if (heading) fill.sectionId = heading.id
+  const tags = may.includes('tags') ? cleanTags(raw.tags).filter((t) => o.fill!.tags.includes(t)).slice(0, FILL_TAGS) : []
+  if (tags.length) fill.tags = tags
+  const takes = typeof raw.takesMin === 'number' || typeof raw.takesMin === 'string' ? Number(raw.takesMin) : NaN
+  if (may.includes('estimate') && takes >= 1 && takes <= 480) fill.estimateMin = Math.max(5, Math.round(takes / 5) * 5)
+  const steps = may.includes('steps') && Array.isArray(raw.steps) ? raw.steps.flatMap((x) => (typeof x === 'string' && x.trim() ? [x.trim().replace(/^(?:\d+[.)]|[-*])\s+/, '')] : [])).slice(0, FILL_STEPS) : []
+  if (steps.length > 1) fill.steps = steps
+  const said = [fill.level && levelText(fill.level), heading && `under ${heading.name}`, tags.map((t) => `#${t}`).join(' '), fill.estimateMin && `about ${fill.estimateMin}m`, steps.length > 1 && `${steps.length} steps`].filter(Boolean).join(', ')
+  return said ? { fill, log: ` (${said})` } : { log: '' }
 }
 
 /** How often a chore is done, in words `whenOf` reads: whatever else a model says is once. */
@@ -244,7 +288,11 @@ const SAYS_OFTEN = /\b(?:every|each|daily|weekly|biweekly|fortnightly|monthly|qu
 const choreOn = (c: NonNullable<Filing['chore']>, day: { due?: number; notBefore?: number }, line: string, o: FileOptions): NonNullable<Filing['chore']> =>
   c.due || (c.repeat && SAYS_OFTEN.test(line)) || !o.days || !(day.notBefore ?? day.due) ? c : { repeat: null, due: dayKey((day.notBefore ?? day.due)!, o.days.tz), adds: false }
 /** How long tasks like this one took, told with the line it is for. */
-const usualOf = (line: string, o: FileOptions) => ((u) => (u && o.sessions ? ` (${u.n} done like it took about ${u.min} minutes each: sessionMin is near that)` : ''))(o.usual?.get(line))
+const usualOf = (line: string, o: FileOptions) => {
+  const u = o.usual?.get(line)
+  const so = [o.sessions && 'sessionMin is near that', o.fill?.what.includes('estimate') && 'takesMin is that'].filter(Boolean).join(', ')
+  return u && so ? ` (${u.n} done like it took about ${u.min} minutes each: ${so})` : ''
+}
 
 /** The model's event, as an event in the calendar's zone, or a day still wanting a time; null when it named no day. */
 export function eventOf(v: unknown, tz: string): { event: { start: number; end: number } } | { ask: EventAsk } | null {
@@ -612,7 +660,7 @@ export class AiClerk {
   async fileEntry(text: string, ledgers: Ledger[], rules: string[] = [], opts: FileOptions = {}): Promise<ClerkFiling | null> {
     if (!this.canFile()) return null
     const codes = ledgers.map((l) => l.code).join(', ')
-    const sess = sessionField(opts) + calendarField(opts) + choreField(opts) + dayField(opts)
+    const sess = sessionField(opts) + calendarField(opts) + choreField(opts) + dayField(opts) + fillFields(opts, ledgers)
     const cal = `${opts.calendar ? ', CALENDAR' : ''}${opts.chores ? ', CHORE' : ''}`
     const system = [
       'You are the clerk of Mayorly, a personal ledger system. The user typed one line into the capture tray.',
@@ -630,9 +678,10 @@ export class AiClerk {
       'estimateMin: the minutes if the line states a duration (~20, 20 min, 1h), otherwise null.',
       opts.sessions ? SESSION_RULE : '',
       opts.days ? DAY_RULE : '',
+      ...fillRules(opts, ledgers),
     ].join(' ')
-    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}${choreList(opts)}${calendarNow(opts)}\nLine: ${text}${usualOf(text, opts)}`
-    const { r, model } = await this.ask({ system, prompt, maxTokens: (opts.newLedgers ? 260 : 160) + (opts.sessions ? 20 : 0) + (opts.calendar ? 40 : 0) + (opts.chores ? 30 : 0) + (opts.days ? 50 : 0) }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, true, (t) => parseFiling(t) !== null)
+    const prompt = `${ledgerList(ledgers, opts)}${tagList(opts, ledgers)}${houseRules(rules)}${precedentList(opts)}${choreList(opts)}${calendarNow(opts)}\nLine: ${text}${usualOf(text, opts)}`
+    const { r, model } = await this.ask({ system, prompt, maxTokens: (opts.newLedgers ? 260 : 160) + (opts.sessions ? 20 : 0) + (opts.calendar ? 40 : 0) + (opts.chores ? 30 : 0) + (opts.days ? 50 : 0) + 3 * fillTokens(opts, ledgers) }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, true, (t) => parseFiling(t) !== null)
     {
       const parsed = parseFiling(r.text)
       if (!parsed) return null
@@ -668,23 +717,47 @@ export class AiClerk {
           newLedger: proposal,
           sessionMin,
           ...day,
+          fill: fillOf(parsed.raw, null, ledgers, opts).fill,
         }
       }
       const named = parsed.ledgerCode ? ledgers.find((l) => l.code.toLowerCase() === parsed.ledgerCode!.toLowerCase()) ?? null : null
       const ledger = named ?? bestGuess(text, ledgers)
       const est = parsed.estimateMin ? ` est ${parsed.estimateMin}m` : ''
       const confidence = named ? confidenceOf(parsed.confidence) : 'unsure'
+      const { fill, log: fillLog } = fillOf(parsed.raw, ledger, ledgers, opts)
       return {
         title,
         ledgerId: ledger?.id ?? null,
         estimateMin: parsed.estimateMin,
-        log: ledger ? `filed ${quoted} -> ${ledger.code} (clerk, ${model}${confidence === 'unsure' ? ', unsure' : ''})${est}${sessionMin ? ` sessions ${sessionMin}m` : ''}${dayLog}` : `tray ${quoted}: clerk found no ledger (${model})${est}${dayLog}`,
+        log: ledger ? `filed ${quoted} -> ${ledger.code} (clerk, ${model}${confidence === 'unsure' ? ', unsure' : ''})${est}${sessionMin ? ` sessions ${sessionMin}m` : ''}${dayLog}${fillLog}` : `tray ${quoted}: clerk found no ledger (${model})${est}${dayLog}${fillLog}`,
         model,
         confidence,
         sessionMin,
         ...day,
+        ...(fill ? { fill } : {}),
       }
     }
+  }
+
+  /** What is left out of tasks somebody put into their ledgers themselves (settings.clerk.fill): one question for up to `TRAY_BATCH` of them, never on a free use. */
+  async fillMany(tasks: { id: string; title: string; ledgerId: string }[], ledgers: Ledger[], rules: string[], opts: FileOptions): Promise<Map<string, { fill: Fill; log: string }>> {
+    const out = new Map<string, { fill: Fill; log: string }>()
+    const theirs = ledgers.filter((l) => tasks.some((t) => t.ledgerId === l.id))
+    if (!this.pick() || !tasks.length || !fillFields(opts, theirs)) return out
+    const system = [
+      'You are the clerk of Mayorly, a personal ledger system. Here are tasks the user has just written down, each with a number and the code of the ledger it is in. Say what each one leaves out.',
+      "The house rules are the user's own corrections and come first.",
+      `Reply with JSON only, no prose and no wrapper object: an array of {"n": number${fillFields(opts, theirs)}}, one per task.`,
+      ...fillRules(opts, theirs),
+    ].join(' ')
+    const prompt = `${ledgerList(theirs, opts)}${tagList(opts, theirs)}${houseRules(rules)}\nTasks:\n${tasks.map((t, i) => `- ${i + 1}: ${theirs.find((l) => l.id === t.ledgerId)?.code ?? ''}: ${t.title}${usualOf(t.title, opts)}`).join('\n')}`
+    const { r, model } = await this.ask({ system, prompt, maxTokens: 120 + (20 + 2 * fillTokens(opts, theirs)) * tasks.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, false, (t) => parseRows(t) !== null)
+    for (const row of parseRows(r.text) ?? []) {
+      const task = tasks[Number(row.n) - 1]
+      const { fill, log } = task ? fillOf(row, theirs.find((l) => l.id === task.ledgerId) ?? null, theirs, opts) : { fill: undefined, log: '' }
+      if (task && fill) out.set(task.id, { fill, log: `filled in '${brief(task.title)}' (clerk, ${model})${log}` })
+    }
+    return out
   }
 
   /**
@@ -698,7 +771,7 @@ export class AiClerk {
     const out = new Map<string, TrayFiling>()
     if (!this.pick() || entries.length === 0) return out
     const codes = ledgers.map((l) => l.code).join(', ')
-    const sess = sessionField(opts) + calendarField(opts) + choreField(opts) + calendarTitle(opts) + dayField(opts)
+    const sess = sessionField(opts) + calendarField(opts) + choreField(opts) + calendarTitle(opts) + dayField(opts) + fillFields(opts, ledgers)
     const cal = `${opts.calendar ? ', CALENDAR' : ''}${opts.chores ? ', CHORE' : ''}`
     const system = [
       'You are the clerk of Mayorly, a personal ledger system. Here are entries waiting in the tray, each with a number.',
@@ -715,10 +788,11 @@ export class AiClerk {
       'estimateMin: the minutes if the entry states a duration, otherwise null.',
       opts.sessions ? SESSION_RULE : '',
       opts.days ? DAY_RULE : '',
+      ...fillRules(opts, ledgers),
     ].join(' ')
-    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}${choreList(opts)}${calendarNow(opts)}\nEntries:\n${entries.map((e, i) => `- ${i + 1}: ${e.title}${usualOf(e.title, opts)}`).join('\n')}`
+    const prompt = `${ledgerList(ledgers, opts)}${tagList(opts, ledgers)}${houseRules(rules)}${precedentList(opts)}${choreList(opts)}${calendarNow(opts)}\nEntries:\n${entries.map((e, i) => `- ${i + 1}: ${e.title}${usualOf(e.title, opts)}`).join('\n')}`
     // An answer with no rows in it (an empty one, prose) hands over to the next model, as a single line's does.
-    const { r, model } = await this.ask({ system, prompt, maxTokens: 200 + ((opts.newLedgers ? 80 : 40) + (opts.sessions ? 12 : 0) + (opts.calendar ? 30 : 0) + (opts.chores ? 25 : 0) + (opts.days ? 30 : 0)) * entries.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, false, (t) => parseRows(t) !== null)
+    const { r, model } = await this.ask({ system, prompt, maxTokens: 200 + ((opts.newLedgers ? 80 : 40) + (opts.sessions ? 12 : 0) + (opts.calendar ? 30 : 0) + (opts.chores ? 25 : 0) + (opts.days ? 30 : 0) + 2 * fillTokens(opts, ledgers)) * entries.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, false, (t) => parseRows(t) !== null)
     {
       if (process.env.MAYORLY_DEBUG) console.error('[clerk] sweep answer:', r.text.slice(0, 600))
       const rows = parseRows(r.text)
@@ -754,7 +828,7 @@ export class AiClerk {
           const fb = typeof row.fallbackCode === 'string' ? row.fallbackCode.toLowerCase() : ''
           const fallback = ledgers.find((l) => l.code.toLowerCase() === fb) ?? bestGuess(entry.title, ledgers)
           const quoted = `'${brief(entry.title)}'`
-          out.set(entry.id, { ledgerId: fallback?.id ?? null, estimateMin: null, log: `${fallback ? `filed ${quoted} -> ${fallback.code}` : `tray ${quoted}`} (clerk, ${model}, from the tray, unsure; proposes ledger ${proposal.name})${dayLog}`, model, confidence: 'unsure', newLedger: proposal, sessionMin: sessionOf(row.sessionMin, opts), ...day })
+          out.set(entry.id, { ledgerId: fallback?.id ?? null, estimateMin: null, log: `${fallback ? `filed ${quoted} -> ${fallback.code}` : `tray ${quoted}`} (clerk, ${model}, from the tray, unsure; proposes ledger ${proposal.name})${dayLog}`, model, confidence: 'unsure', newLedger: proposal, sessionMin: sessionOf(row.sessionMin, opts), ...day, fill: fillOf(row, null, ledgers, opts).fill })
           continue
         }
         const named = code ? ledgers.find((l) => l.code.toLowerCase() === code.toLowerCase()) ?? null : null
@@ -763,7 +837,8 @@ export class AiClerk {
         const est = typeof row.estimateMin === 'number' && row.estimateMin > 0 ? Math.round(row.estimateMin) : null
         const confidence = named ? confidenceOf(row.confidence) : 'unsure'
         const quoted = `'${brief(entry.title)}'`
-        out.set(entry.id, { ledgerId: ledger.id, estimateMin: est, log: `filed ${quoted} -> ${ledger.code} (clerk, ${model}, from the tray${confidence === 'unsure' ? ', unsure' : ''})${est ? ` est ${est}m` : ''}${dayLog}`, model, confidence, sessionMin: sessionOf(row.sessionMin, opts), ...day })
+        const { fill, log: fillLog } = fillOf(row, ledger, ledgers, opts)
+        out.set(entry.id, { ledgerId: ledger.id, estimateMin: est, log: `filed ${quoted} -> ${ledger.code} (clerk, ${model}, from the tray${confidence === 'unsure' ? ', unsure' : ''})${est ? ` est ${est}m` : ''}${dayLog}${fillLog}`, model, confidence, sessionMin: sessionOf(row.sessionMin, opts), ...day, ...(fill ? { fill } : {}) })
       }
       return out
     }
@@ -1384,12 +1459,12 @@ function bestGuess(text: string, ledgers: Ledger[]): Ledger | null {
   return best
 }
 
-const ledgerList = (ledgers: Ledger[]) => `Ledgers:\n${ledgers.map((l) => `- ${l.code}: ${l.name}. ${l.criterion}`).join('\n')}\n`
+const ledgerList = (ledgers: Ledger[], o: FileOptions = {}) => `Ledgers:\n${ledgers.map((l) => `- ${l.code}: ${l.name}. ${l.criterion}${mayFill(o, 'section', ledgers) && l.sections?.length ? ` Headings: ${l.sections.map((x) => x.name).join('; ')}.` : ''}`).join('\n')}\n`
 const houseRules = (rules: string[]) => (rules.length ? `\nHouse rules:\n${rules.map((r) => `- ${r}`).join('\n')}\n` : '')
 const precedentList = (o: FileOptions) => (o.precedents?.length ? `\nEarlier lines filed by the user that start the same way; file alike unless a house rule says otherwise:\n${o.precedents.map((p) => `- ${p}`).join('\n')}\n` : '')
 
 /** The array of rows, whether it came bare, wrapped in an object, or fenced in markdown. */
-function parseRows(text: string): { n?: unknown; ledgerCode?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown; event?: unknown; chore?: unknown; when?: unknown; title?: unknown }[] | null {
+function parseRows(text: string): { n?: unknown; ledgerCode?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown; event?: unknown; chore?: unknown; when?: unknown; title?: unknown; [more: string]: unknown }[] | null {
   const body = text.replace(/```(?:json)?/gi, '').trim()
   const start = body.search(/[[{]/)
   if (start < 0) return null
@@ -1464,14 +1539,14 @@ function proposedLedger(raw: unknown, confidence: unknown): { name: string; crit
   return { name: name.charAt(0).toUpperCase() + name.slice(1), criterion, confidence: confidenceValue(confidence) ?? 0 }
 }
 
-function parseFiling(text: string): { ledgerCode: string | null; title: string; estimateMin: number | null; confidence: unknown; newLedger?: unknown; fallbackCode?: string; sessionMin?: unknown; event?: unknown; chore?: unknown; when?: unknown } | null {
+function parseFiling(text: string): { ledgerCode: string | null; title: string; estimateMin: number | null; confidence: unknown; newLedger?: unknown; fallbackCode?: string; sessionMin?: unknown; event?: unknown; chore?: unknown; when?: unknown; raw: Record<string, unknown> } | null {
   const m = text.match(/\{[\s\S]*\}/)
   if (!m) return null
   try {
     const j = JSON.parse(m[0]) as { ledgerCode?: unknown; title?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown; event?: unknown; chore?: unknown; when?: unknown }
     if (typeof j.title !== 'string') return null
     const est = typeof j.estimateMin === 'number' && j.estimateMin > 0 ? Math.round(j.estimateMin) : null
-    return { ledgerCode: typeof j.ledgerCode === 'string' ? j.ledgerCode : null, title: j.title, estimateMin: est, confidence: j.confidence, newLedger: j.newLedger, fallbackCode: typeof j.fallbackCode === 'string' ? j.fallbackCode : undefined, sessionMin: j.sessionMin, event: j.event, chore: j.chore, when: j.when }
+    return { ledgerCode: typeof j.ledgerCode === 'string' ? j.ledgerCode : null, title: j.title, estimateMin: est, confidence: j.confidence, newLedger: j.newLedger, fallbackCode: typeof j.fallbackCode === 'string' ? j.fallbackCode : undefined, sessionMin: j.sessionMin, event: j.event, chore: j.chore, when: j.when, raw: j as Record<string, unknown> }
   } catch {
     return null
   }

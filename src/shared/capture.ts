@@ -1,6 +1,6 @@
-import { asMeant, asWritten, brief, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, placeInShelf, prefixClerk, type Action, type Chore, type Entry, type FileRef, type Filing, type MayorlyState, dueText, keptOf, readLine, titleSaid, usualLength, hourCycle } from '@core/index'
+import { asMeant, asWritten, brief, filledSaid, fillsNow, isPhone, tagsOf, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, placeInShelf, prefixClerk, type Action, type Chore, type ClerkSettings, type Entry, type FileRef, type Filing, type MayorlyState, dueText, keptOf, readLine, titleSaid, usualLength, hourCycle } from '@core/index'
 import type { ClerkNotice } from './bridge'
-import { FREE_USED_UP, TRAY_BATCH, type AiClerk, type EventAsk, type TrayFiling } from './ai/service'
+import { FREE_USED_UP, TRAY_BATCH, type AiClerk, type EventAsk, type FileOptions, type TrayFiling } from './ai/service'
 import { ProviderError } from './ai/providers'
 import { DEFAULT_THRESHOLD } from './ai/tuning'
 import { precedents } from './ai/precedent'
@@ -25,6 +25,9 @@ export interface CaptureEngine {
 
 /** When a line the clerk could not reach a model for is tried again: soon, then less often. */
 export const RETRY_AFTER_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000]
+
+/** How long another computer has to fill in a task of its own before this one does. */
+const ITS_OWN_MS = 40_000
 
 /** A ledger the clerk started is left a day to collect entries before it may be folded away. */
 export const FOLD_AFTER_MS = 24 * 3_600_000
@@ -77,6 +80,13 @@ export const arrivedLines = (before: MayorlyState, after: MayorlyState): string[
   return after.entries.filter((e) => e.ledgerId === null && e.doneAt === null && !had.has(e.id)).map((e) => e.id)
 }
 
+/** What was put into a ledger between the two, open and with nothing filled in yet. Not what came as a list from elsewhere, off a recipe, as the next of a series or from a guest. */
+export const filedSince = (before: MayorlyState, after: MayorlyState): string[] => {
+  if (before.entries === after.entries) return []
+  const had = new Set(before.entries.map((e) => e.id))
+  return after.entries.filter((e) => e.ledgerId !== null && e.doneAt === null && !had.has(e.id) && !e.clerkFiled && !e.filled && !e.by && !/^(import|recipe|again):/.test(e.id)).map((e) => e.id)
+}
+
 /** The day the clerk read in a line, for the entry it is filed as; the reducer takes it only where there is none. */
 const dayFrom = (f: { due?: number | null; notBefore?: number | null }) => ({ ...(f.due ? { due: f.due } : {}), ...(f.notBefore ? { notBefore: f.notBefore } : {}) })
 
@@ -84,11 +94,13 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
   const short = (t: string) => (t.length > 36 ? `${t.slice(0, 35)}…` : t)
   const tz = () => engine.state.settings?.calendar?.tz ?? ''
   const morning = () => engine.state.settings?.reminders?.morningMin ?? 9 * 60
+  /** What the clerk filled in of it, after where it went: ", p2, #phone". */
+  const alsoSaid = (e: Entry | undefined) => ((said) => (said ? `, ${said}` : ''))(e ? filledSaid(engine.state, e) : '')
   const dueSaid = (e: Entry | undefined) => (e?.due ? `, due ${dueText(e.due, Date.now(), tz()).text}` : '')
   /** Up to three moves by name, then how many more: 'a' to Legal; 'b' on the couch. */
   const listed = (moved: Moved[]) => `${moved.slice(0, 3).map((m) => `'${short(m.title)}' ${m.to}`).join('; ')}${moved.length > 3 ? `; and ${moved.length - 3} more` : ''}`
   const rules = () => engine.state.houseRules.map((r) => r.text)
-  const own = () => engine.state.settings?.clerk ?? { createLedgers: false, consolidate: false, minConfidence: null }
+  const own = (): Pick<ClerkSettings, 'createLedgers' | 'consolidate' | 'minConfidence'> & Partial<ClerkSettings> => engine.state.settings?.clerk ?? { createLedgers: false, consolidate: false, minConfidence: null }
   /** How sure the clerk must be to start or fold a ledger. */
   const bar = () => own().minConfidence ?? clerk.tuned()?.threshold ?? DEFAULT_THRESHOLD
   /** `files`: with pictures or files on it, which neither an event nor a chore holds, so it is a task and nothing else is asked about. */
@@ -108,9 +120,11 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       // The day of a line is asked only where nothing here could read one.
       days: cal && !meant && read.some((r) => !r.said) ? { now: Date.now(), tz: tz() } : undefined,
       usual,
+      fill: fills(),
       chores: files ? undefined : cal && { today: choreToday(engine.state, Date.now()), list: chores().slice(-CHORES_TOLD).map((c) => `${c.title}: ${oftenText(c)}`) },
     }
   }
+  const fills = (): FileOptions['fill'] => ((what) => (what.length ? { what, tags: tagsOf(engine.state).map((t) => t.tag) } : undefined))(fillsNow(own()))
   const chores = (): Chore[] => (engine.state.chores ? choresOf(engine.state) : [])
   const choreCalled = (title: string) => choreNamed(chores(), choreTitle(title))
   /** Said of a line that is a chore, new on the list or on it before. */
@@ -274,9 +288,9 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
         if (c && !engine.state.entries.some((e) => e.id === id)) moved.push({ title: c.title, to: `to the chores${c.repeat ? `, ${oftenText(c)}` : ''}` })
         continue
       }
-      engine.dispatch({ type: 'entry/file', id, ledgerId: f.ledgerId, estimateMin: f.estimateMin, log: f.log, model: f.model, confidence: f.confidence, sessionMin: f.sessionMin, ...dayFrom(f) })
+      engine.dispatch({ type: 'entry/file', id, ledgerId: f.ledgerId, estimateMin: f.estimateMin, log: f.log, model: f.model, confidence: f.confidence, sessionMin: f.sessionMin, ...dayFrom(f), ...(f.fill ? { fill: f.fill } : {}) })
       const ledger = engine.state.ledgers.find((l) => l.id === engine.state.entries.find((x) => x.id === id)?.ledgerId)
-      if (ledger) moved.push({ title, to: `to ${ledger.name}${f.confidence === 'unsure' ? ', best guess' : ''}` })
+      if (ledger) moved.push({ title, to: `to ${ledger.name}${f.confidence === 'unsure' ? ', best guess' : ''}${alsoSaid(engine.state.entries.find((x) => x.id === id))}` })
     }
     return { moved, waiting }
   }
@@ -367,16 +381,39 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     }
     // Not one that somebody filed by hand meanwhile. Its day comes to it wherever it is, unless it has one by now.
     const elsewhere = !!filing?.ledgerId && filing.ledgerId !== e.ledgerId && now()?.ledgerId === e.ledgerId
-    if (filing && (elsewhere || filing.due || filing.notBefore)) {
-      engine.dispatch({ type: 'entry/file', id: e.id, ledgerId: elsewhere ? filing.ledgerId : now()!.ledgerId, estimateMin: filing.estimateMin, log: filing.log, model: filing.model, confidence: filing.confidence, sessionMin: filing.sessionMin, ...dayFrom(filing) })
+    if (filing && (elsewhere || filing.due || filing.notBefore || filing.fill)) {
+      engine.dispatch({ type: 'entry/file', id: e.id, ledgerId: elsewhere ? filing.ledgerId : now()!.ledgerId, estimateMin: filing.estimateMin, log: filing.log, model: filing.model, confidence: filing.confidence, sessionMin: filing.sessionMin, ...dayFrom(filing), ...(filing.fill ? { fill: filing.fill } : {}) })
     }
     const ledger = engine.state.ledgers.find((l) => l.id === now()?.ledgerId)
-    say({ phase: 'done', text: ledger ? `'${short(e.title)}' went to ${placeInShelf(engine.state, now()!)}${filing?.confidence === 'unsure' ? ', best guess' : ''}${dueSaid(now())}` : `'${short(e.title)}' stays in the tray${dueSaid(now())}` })
+    say({ phase: 'done', text: ledger ? `'${short(e.title)}' went to ${placeInShelf(engine.state, now()!)}${filing?.confidence === 'unsure' ? ', best guess' : ''}${alsoSaid(now())}${dueSaid(now())}` : `'${short(e.title)}' stays in the tray${dueSaid(now())}` })
   }
   /** The clerk's answer for a line, any ledger it proposed started. */
   const file = async (text: string, files = false, asIs: string[] = []) => {
     const filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts([text], files, asIs))
     return filing && settle(asMeant(filing, text, asIs, engine.state.ledgers, Date.now(), tz(), morning()), filing.title)
+  }
+  /** Tasks somebody has just put into a ledger themselves: what else there is to say of each, filled in once the clerk answers. Nobody waits for it, and with nobody to ask nothing is said. */
+  const fillNew = async (ids: string[]) => {
+    const open = () => engine.state.entries.filter((e) => ids.includes(e.id) && e.ledgerId !== null && e.doneAt === null && !e.filled)
+    const may = fills()
+    if (!may || !clerk.enabled() || !open().length) return
+    try {
+      const asked = open().slice(0, TRAY_BATCH)
+      const read = (e: Entry) => usualLength(engine.state, e.title, e.ledgerId)
+      const usual = new Map(asked.flatMap((e) => { const u = read(e); return u ? [[e.title, u] as const] : [] }))
+      const filled = await clerk.fillMany(asked.map((e) => ({ id: e.id, title: e.title, ledgerId: e.ledgerId! })), engine.state.ledgers, rules(), { fill: may, usual })
+      const said: string[] = []
+      for (const [id, { fill, log }] of filled) {
+        const before = engine.state.entries.find((e) => e.id === id)
+        engine.dispatch({ type: 'entry/fill', id, fill, log })
+        const now = engine.state.entries.find((e) => e.id === id)
+        if (now && now !== before && now.filled?.length) said.push(`'${short(now.title)}': ${filledSaid(engine.state, now)}`)
+      }
+      if (said.length) say({ phase: 'done', text: `Filled in ${said.slice(0, 2).join('; ')}${said.length > 2 ? `; and ${said.length - 2} more` : ''}` })
+    } catch (err) {
+      // It is a task as it was written, which is all that was asked for.
+      console.warn('[clerk] could not fill in a task:', err instanceof Error ? err.message : String(err))
+    }
   }
   const noTime = (title: string, day: string, e: Entry | undefined) => `'${short(title)}' is for the calendar on ${day}, with no time said: it waits ${e?.ledgerId ? 'in its ledger' : 'in the tray'}. Capture it again with a time to put it on the calendar.`
   /**
@@ -411,7 +448,10 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       const before = new Set(engine.state.entries.map((x) => x.id))
       const r = lands(action)
       const added = engine.state.entries.find((x) => !before.has(x.id))
-      if (added) say({ phase: 'done', text: `'${short(added.title)}' went to ${placeInShelf(engine.state, added)}${dueSaid(added)}` })
+      if (added) {
+        say({ phase: 'done', text: `'${short(added.title)}' went to ${placeInShelf(engine.state, added)}${dueSaid(added)}` })
+        void fillNew([added.id])
+      }
       return r
     }
     if (!clerk.canFile() || named.leisure) return lands(action)
@@ -478,7 +518,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     const said = filing?.leisure ? `'${title}' is entertainment: on the couch list`
       : filing?.chore && !added ? choreSaid(filing.title, had)
       : event ? `'${title}' is on the calendar, ${whenLabel(event.start, tz())}`
-      : `${ledger ? `'${title}' went to ${placeInShelf(engine.state, added!)}${filing?.confidence === 'unsure' ? ', best guess' : ''}` : `'${title}' stays in the tray`}${dueSaid(added)}`
+      : `${ledger ? `'${title}' went to ${placeInShelf(engine.state, added!)}${filing?.confidence === 'unsure' ? ', best guess' : ''}` : `'${title}' stays in the tray`}${alsoSaid(added)}${dueSaid(added)}`
     say({ phase: 'done', text: said })
     void sweepTray({ quiet: true, said, skip: added?.id })
     return r
@@ -523,10 +563,15 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
    * and this computer reads them as they arrive, `after` a moment, so that where there are several the one in use does.
    */
   const arrived = (before: MayorlyState, after: MayorlyState, wait: number) => {
+    if (!clerk.enabled()) return
     const lines = arrivedLines(before, after)
-    if (!lines.length || !clerk.enabled()) return
     for (const id of lines) missed.add(id)
-    setTimeout(() => void retryMissed(), wait)
+    if (lines.length) setTimeout(() => void retryMissed(), wait)
+    // What was put into a ledger there has what its line leaves out filled in here, unless that device's own clerk does it,
+    // which a phone seldom has. Only of the last hour: an account seen for the first time is full of tasks.
+    const since = Date.now() - 3_600_000
+    const filed = fills() ? filedSince(before, after).filter((id) => after.entries.some((e) => e.id === id && e.createdAt > since)) : []
+    if (filed.length) setTimeout(() => void fillNew(filed), wait + (isPhone(after.desk.device?.id) ? 0 : ITS_OWN_MS))
   }
-  return { captureLine, sweepTray, consolidate, arrived }
+  return { captureLine, fillNew, sweepTray, consolidate, arrived }
 }

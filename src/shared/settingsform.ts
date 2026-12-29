@@ -20,7 +20,7 @@ export interface AccountEdit {
     time_zone?: string; your_hours?: Week; work_hours?: Week; work_ledgers?: string[]; us_holidays_off?: boolean; week_begins?: WeekBegins; days_ahead?: number
     order?: CalendarSettings['mode']; plan_past_due?: boolean; plan_by_real_length?: boolean; session_min?: number; session_max?: number
   }
-  clerk?: { may_start_ledgers?: boolean; may_fold_ledgers?: boolean; min_confidence?: number | null; instructions_settings?: ClerkSettings['allow']['settings']; instructions_recipes?: ClerkSettings['allow']['recipes'] }
+  clerk?: { may_start_ledgers?: boolean; may_fold_ledgers?: boolean; min_confidence?: number | null; instructions_settings?: ClerkSettings['allow']['settings']; instructions_recipes?: ClerkSettings['allow']['recipes']; fill_in?: { on?: boolean; priority?: boolean; section?: boolean; tags?: boolean; estimate?: boolean; steps?: boolean } }
   keymap?: Record<string, string[]>
   hidden_market_ideas?: string[]
   /** Views of the flow kept: the whole list, as it is to be. */
@@ -71,7 +71,7 @@ export function calendarOut(s: MayorlyState, x: Settings) {
     us_holidays_off: c.work.usHolidays, week_begins: c.weekBegins, days_ahead: c.horizonDays, order: c.mode, plan_past_due: c.spill, plan_by_real_length: c.asTaken, session_min: c.sessionMin, session_max: c.sessionMax,
   }
 }
-export const clerkOut = (x: Settings['clerk']) => ({ may_start_ledgers: x.createLedgers, may_fold_ledgers: x.consolidate, min_confidence: x.minConfidence, instructions_settings: x.allow.settings, instructions_recipes: x.allow.recipes })
+export const clerkOut = (x: Settings['clerk']) => ({ may_start_ledgers: x.createLedgers, may_fold_ledgers: x.consolidate, min_confidence: x.minConfidence, instructions_settings: x.allow.settings, instructions_recipes: x.allow.recipes, fill_in: { on: x.fill, priority: x.fills.level, section: x.fills.section, tags: x.fills.tags, estimate: x.fills.estimate, steps: x.fills.steps } })
 export const computerOut = (x: Settings) => ({
   sound: x.sound, gaming_mode: x.gaming, clock: x.clock, open_at_login: x.openAtLogin, run_when_closed: x.runWhenClosed, unused_plan_notice: x.unusedNotice, plan_bars: x.planBars, plans_on_phone: x.plansOnPhone, ai_titles_on_phone: x.titlesOnPhone, menu_bar_timer: x.trayTimer, side: x.hudSide, scale: x.hudScale, text_size: x.text, immersive_ground: x.immersive.ground,
   alarms: { work: x.alarms.work.tone, rest: x.alarms.rest.tone }, impact: { styles: x.impact.styles, every_screen: x.impact.everyScreen, words: x.impact.words }, tips: x.tips, auto_switch: x.autoSwitch,
@@ -128,7 +128,7 @@ export function accountPatch(s: MayorlyState, x: Settings, p: AccountEdit): Part
   }
   if (p.clerk && Object.keys(clean(p.clerk)).length) {
     const c = p.clerk
-    patch.clerk = mergeSettings<ClerkSettings>(x.clerk, clean({ createLedgers: c.may_start_ledgers, consolidate: c.may_fold_ledgers, minConfidence: c.min_confidence, allow: clean({ settings: c.instructions_settings, recipes: c.instructions_recipes }) }) as DeepPartial<ClerkSettings>)
+    patch.clerk = mergeSettings<ClerkSettings>(x.clerk, clean({ createLedgers: c.may_start_ledgers, consolidate: c.may_fold_ledgers, minConfidence: c.min_confidence, allow: clean({ settings: c.instructions_settings, recipes: c.instructions_recipes }), fill: c.fill_in?.on, fills: clean({ level: c.fill_in?.priority, section: c.fill_in?.section, tags: c.fill_in?.tags, estimate: c.fill_in?.estimate, steps: c.fill_in?.steps }) }) as DeepPartial<ClerkSettings>)
   }
   if (p.keymap) patch.keymap = Object.fromEntries(Object.entries({ ...x.keymap, ...p.keymap }).filter(([, keys]) => keys.length > 0))
   if (p.hidden_market_ideas) patch.marketHidden = p.hidden_market_ideas
@@ -167,7 +167,7 @@ export const SETTINGS_FORM = {
   chores: { on: 'on', pick: ['order', 'random', 'choose'], keep_asking: 'on' },
   reminders: { on: 'on', events: 'on', event_min: [0, 10_080], due: 'on', due_min: [0, 10_080], morning: 'on', morning_at: 'text', outside_events: 'on', planned_sessions: 'on', again_min: [0, 60] },
   calendar: { time_zone: 'text', your_hours: 'week', work_hours: 'week', work_ledgers: 'names', us_holidays_off: 'on', week_begins: ['system', 'sunday', 'monday', 'saturday'], days_ahead: [1, 28], order: ['done', 'rotate'], plan_past_due: 'on', plan_by_real_length: 'on', session_min: [5, 480], session_max: [5, 480] },
-  clerk: { may_start_ledgers: 'on', may_fold_ledgers: 'on', min_confidence: [0.5, 0.99], instructions_settings: ALLOW, instructions_recipes: ALLOW },
+  clerk: { may_start_ledgers: 'on', may_fold_ledgers: 'on', min_confidence: [0.5, 0.99], instructions_settings: ALLOW, instructions_recipes: ALLOW, fill_in: each(['on', 'priority', 'section', 'tags', 'estimate', 'steps'], 'on') },
   computer: {
     sound: 'on', gaming_mode: 'on', clock: ['system', '12', '24'], open_at_login: 'on', run_when_closed: 'on', unused_plan_notice: 'on', plan_bars: 'on', plans_on_phone: 'on', ai_titles_on_phone: 'on', menu_bar_timer: 'on', side: ['left', 'right'], scale: [0.7, 1.6], text_size: { pet: SIZE, deck: SIZE, plus: SIZE }, immersive_ground: [0, 1],
     alarms: { work: TONES, rest: TONES }, impact: { styles: each(MOMENTS, IMPACTS), every_screen: 'on', words: 'on' }, tips: { on: 'on', force: 'on', echo: 'on' },

@@ -4,6 +4,12 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## 0.3 The AI sets your tasks up
+
+- A new task is filled in by the AI: how much it matters, its section, your own tags, how long it takes. Only what your line leaves out, on any device, with whichever of your AIs files. <!-- phone: A new task is filled in by the AI: how much it matters, its section, your own tags, how long it takes. Only what your line leaves out. -->
+- It can break a task into steps too: turn that on in Settings, Clerk, where each part has its own switch. <!-- phone: It can break a task into steps too: turn that on in Settings, House rules, where each part has its own switch. -->
+- Change what it filled in and it knows for the next one like it. A task's own sheet says what the AI did, and takes all of it off again with one press. <!-- phone -->
+
 ## 0.2 Ask AI in one line
 
 - Option+O (Alt+O on a PC) brings up one line to write in. The window grows with the answer, up to two thirds of the screen, and shrinks again with the next one. Click somewhere else with nothing written in it and it is gone.

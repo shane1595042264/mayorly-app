@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { AppleLogo, ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckMark, Gauge, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
-import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, clockHere, dayTime, DEFAULT_HOTKEYS, FEEDS_CAP, hourCycle, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type ReminderSettings, type EyeSettings, type MayorlyState, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
+import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, clockHere, dayTime, DEFAULT_HOTKEYS, FEEDS_CAP, FILL_KINDS, FILL_NAMES, hourCycle, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type ReminderSettings, type EyeSettings, type MayorlyState, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
 import { fullWords, momentSaid, syncTrouble } from '../../../shared/synctrouble'
@@ -768,6 +768,7 @@ function AiRows({ clerk, setClerk }: { clerk: ClerkSettings; setClerk: (p: Parti
 
   return (
     <>
+      <ClerkFills clerk={clerk} set={setClerk} ai={ai} />
       <Row title="Who reads your lines" desc="Your clerk: it files what you capture, sorts the tray and does what you ask of it in Capture." setting="AI clerk, plan, subscription, Claude, ChatGPT, model, who files">
         <p className="field-help">
           {ai.reads ? <><b>{readerWords(ai.reads)}</b>. </> : 'Nobody yet: lines are filed by their prefix and tag only. '}
@@ -933,6 +934,30 @@ function ClerkShelf({ clerk, set, ai }: { clerk: ClerkSettings; set: (p: Partial
           {error && <span className="field-error">{error}</span>}
         </>
       )}
+    </Row>
+  )
+}
+
+/** What the clerk fills in of a new task beside its ledger. */
+function ClerkFills({ clerk, set, ai }: { clerk: ClerkSettings; set: (p: Partial<ClerkSettings>) => void; ai: AiPublic }) {
+  return (
+    <Row
+      title="New tasks"
+      desc="What your line leaves out, the AI fills in as it files it: on any device, and with whichever of your AIs files. What you write yourself always stands. Change what it filled in, and it knows for the next one like it; the task's own sheet takes all of it off again."
+      setting="automatic, automation, configure a task, fill in, priority, tags, estimate, duration, section, steps, checklist, break down"
+    >
+      <div className="checks">
+        <Check scope="clerk.fill" label="Fill in new tasks" value={clerk.fill} onChange={(fill) => set({ fill })} />
+      </div>
+      {clerk.fill && (
+        <>
+          <div className="scoped"><span className="field-help">What it fills in</span><Marks scope="clerk.fills" what="What it fills in" /></div>
+          <div className="checks" role="group" aria-label="What it fills in">
+            {FILL_KINDS.map((k) => <Check key={k} knob={`clerk.fills.${k}`} label={FILL_NAMES[k]} value={clerk.fills[k]} onChange={(v) => set({ fills: { ...clerk.fills, [k]: v } })} />)}
+          </div>
+        </>
+      )}
+      {clerk.fill && !aiReads(ai) && <p className="field-help">Needs one of your AIs: get one ready on the AI tab.</p>}
     </Row>
   )
 }

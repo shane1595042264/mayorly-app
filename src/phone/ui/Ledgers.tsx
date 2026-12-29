@@ -13,6 +13,7 @@ import { PartChips } from '../../renderer/src/lib/PartChips'
 import { distinctTheme, THEME_COLORS } from '../../renderer/src/lib/themes'
 import { Pixel } from '../../renderer/src/lib/Pixel'
 import { OPEN, PAGES } from '../../renderer/src/deck/shelfLayout'
+import { fillAdded } from '../ai'
 import { act, actAll, current, useMayorly, useNow } from '../store'
 import { dismissToast } from '../toast'
 import { openTask, reopenTask } from '../taskacts'
@@ -362,7 +363,9 @@ function LedgerView({ ledger, back, edit, share, onSearch }: { ledger: Ledger | 
   const offer = useMemo(() => (list === null ? null : offers(list)), [list, title, under, s.entries, s.leisure, s.chores, s.ledgers])
   const add = (line = title.trim(), asIs = read.asIs) => {
     if (!line) return
+    const had = current()
     act(lineInto(s, line, id, asIs, under?.id))
+    fillAdded(had)
     captured()
     setTitle('')
     read.clear()

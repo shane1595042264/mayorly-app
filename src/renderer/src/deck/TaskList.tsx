@@ -1,9 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { Reorder, useDragControls } from 'motion/react'
-import { Alarm, ArrowBendUpRight, Bell, CalendarBlank, Check, CookingPot, Copy, CopySimple, Flag, Hash, HourglassMedium, Lightning, ListChecks, Note, Paperclip, Play, Repeat, Trash, X } from '@phosphor-icons/react'
+import { Alarm, ArrowBendUpRight, Bell, CalendarBlank, Check, CookingPot, Copy, CopySimple, Flag, Hash, HourglassMedium, Lightning, ListChecks, Note, Paperclip, Play, Repeat, Robot, Trash, X } from '@phosphor-icons/react'
 import {
   RECIPE_CAP,
-  choresOf, entrySpentMs, entryTomatoes, levelSaid, levelText, nextLevel, oftenSaid, putOff, ringOfTask, ringSaid, saidLike, sectionsOf, span, tomorrowIn, usualLength, waitSaid, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
+  choresOf, entrySpentMs, entryTomatoes, filledNames, levelSaid, levelText, nextLevel, oftenSaid, putOff, ringOfTask, ringSaid, saidLike, sectionsOf, span, tomorrowIn, usualLength, waitSaid, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
 } from '@core/index'
 import { everOn } from '@core/logindex'
 import { bridge } from '../bridge'
@@ -394,8 +394,9 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
   const box = useRef<HTMLDivElement>(null)
   const ledger = s.ledgers.find((l) => l.id === e.ledgerId)
   const [recipe, setRecipe] = useState<'open' | 'kept' | null>(null)
-  // What the last ones like it took, for one nobody has said it of (core/record.ts); nothing with fewer than five.
-  const usual = useMemo(() => (e.estimateMin ? null : usualLength(s, e.title, e.ledgerId)), [s, e.title, e.ledgerId, e.estimateMin])
+  // What the last ones like it took, for one nobody has said it of but the clerk (core/record.ts); nothing with fewer than five.
+  const guessed = !e.estimateMin || !!e.filled?.includes('estimate')
+  const usual = useMemo(() => (guessed ? usualLength(s, e.title, e.ledgerId) : null), [s, e.title, e.ledgerId, guessed])
   // The foot of it into view first, then its row, which matters more where the two do not fit.
   useEffect(() => { reveal(box.current); reveal(box.current?.closest<HTMLElement>('[data-row]')?.querySelector<HTMLElement>('.row-main') ?? null) }, [])
   return (
@@ -403,6 +404,12 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
       <div className="row-sheet-write"><NotesAndSteps task={e} autoFocus={false} /><TalkOf e={e} /></div>
       <div className="row-sheet-facts">
         <ByChip e={{ by: e.by }} />
+        {!!e.filled?.length && (
+          <span className="sheet-filled">
+            <Robot size={15} aria-hidden /> <span>Filled in by the AI: {filledNames(e)}</span>
+            <button type="button" className="btn ghost small" onClick={() => dispatch({ type: 'entry/unfill', id: e.id })}>Take it off</button>
+          </span>
+        )}
         {/* Not a label round them: a press on its word would press the first. */}
         <div className="sheet-field"><span>Priority</span><LevelField level={e.level} set={(level) => patch({ level })} /></div>
         {sectionsOf(s, e.ledgerId).length > 0 && <label className="sheet-field"><span>Section</span><SectionField s={s} e={e} set={(sectionId) => patch({ sectionId })} /></label>}
@@ -417,7 +424,7 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
         <label className="sheet-field"><span>Tags</span><TagsField s={s} tags={e.tags ?? []} set={(tags) => patch({ tags })} /></label>
         <label className="sheet-field"><span>Waits for</span><WaitField s={s} e={e} set={(wait) => patch({ wait })} /></label>
         <label className="sheet-field"><span>Takes</span><span className="sheet-min"><NumberBox value={e.estimateMin} set={(estimateMin) => patch({ estimateMin })} label="Estimate in minutes" none="est" /> min</span></label>
-        {usual && <button type="button" className="btn ghost small sheet-skip" title={`The one in the middle of the last ${usual.n} like it`} onClick={() => patch({ estimateMin: usual.min })}>Usually {usual.min} min</button>}
+        {usual && usual.min !== e.estimateMin && <button type="button" className="btn ghost small sheet-skip" title={`The one in the middle of the last ${usual.n} like it`} onClick={() => patch({ estimateMin: usual.min })}>Usually {usual.min} min</button>}
         <label className="sheet-field"><span>Longest sitting</span><span className="sheet-min"><NumberBox value={e.maxChunkMin ?? null} set={(n) => patch({ maxChunkMin: n ?? 0 })} label="Longest sitting in minutes" none="any" /> min</span></label>
         <Tick on={!!e.rush} set={(rush) => patch({ rush })}>Up next, ahead of the others</Tick>
         <Tick on={e.splittable === false} set={(on) => patch({ splittable: !on })}>In one piece on the calendar</Tick>

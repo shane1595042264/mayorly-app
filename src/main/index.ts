@@ -13,7 +13,7 @@ import { BUILD } from '../shared/build'
 import { KNOBS, ownKeysOf, stepOf, valueOf, type On, type Shell } from '../shared/commands'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { modelName } from '../shared/ask'
-import { makeCapture } from '../shared/capture'
+import { filedSince, makeCapture } from '../shared/capture'
 import { exported, type ExportKind } from '../shared/export'
 import { IMPORT_BYTES, IMPORT_TYPES, textOf, type ImportFile, type PlanAction } from '../shared/import'
 import type { Room } from '../shared/meaning'
@@ -582,7 +582,7 @@ function boot() {
     systemPreferences.subscribeWorkspaceNotification('NSWorkspaceScreensDidSleepNotification', () => eyes.dark(true))
     systemPreferences.subscribeWorkspaceNotification('NSWorkspaceScreensDidWakeNotification', () => eyes.dark(false))
   }
-  const { captureLine, sweepTray, consolidate, arrived } = makeCapture(engine, clerk, say)
+  const { captureLine, fillNew, sweepTray, consolidate, arrived } = makeCapture(engine, clerk, say)
   // A line from the phone with nobody there to read it is read here. The computer with the desk is the quickest to it; of
   // any others each waits its own while, and finds it filed.
   const lag = [...deviceId].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9, 0)
@@ -867,7 +867,12 @@ function boot() {
       say({ phase: 'done', text: g.by === 'ad' ? 'Switched already: an ad break' : 'Switched already: the streamer died' })
       return
     }
-    return isDeviceOnly(action, engine.state) ? engine.dispatch(action) : engine.act(action)
+    if (isDeviceOnly(action, engine.state)) return engine.dispatch(action)
+    const had = engine.state
+    const done = engine.act(action)
+    // A task put into a ledger by hand: what its line leaves out is filled in as the clerk answers.
+    if (action.type === 'entry/add') void fillNew(filedSince(had, engine.state))
+    return done
   })
   const aiCall = async (fn: () => Promise<unknown> | unknown) => {
     try {

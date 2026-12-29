@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { choresOf, reduce, sampleState, type Action, type MayorlyState } from '@core/index'
-import { arrivedLines, makeCapture, RETRY_AFTER_MS } from './capture'
+import { arrivedLines, filedSince, makeCapture, RETRY_AFTER_MS } from './capture'
 import type { AiClerk } from './ai/service'
 
 // A clerk whose model is busy: the line still lands in the tray, and is tried again later.
@@ -96,6 +96,45 @@ describe('saying where a captured line went', () => {
     await captureLine('sweep the floor p1')
     expect(engine.state.entries.at(-1)).toMatchObject({ title: 'Sweep the floor', ledgerId: lgl, level: 1 })
     expect(engine.state.entries.at(-1)!.sectionId ?? null).toBeNull()
+  })
+  it('says what was filled in beside its ledger', async () => {
+    const engine = real()
+    const lgl = ledger(engine, 'LGL').id
+    const said: string[] = []
+    const clerk = clerkFiling({ title: 'call the notary', ledgerId: lgl, estimateMin: null, log: 'x', model: 'm', confidence: 'sure', fill: { level: 2, tags: ['phone'], estimateMin: 15 } })
+    const { captureLine } = makeCapture(engine, clerk, (n) => said.push(n.text))
+    await captureLine('call the notary')
+    expect(said.at(-1)).toBe(`'call the notary' went to ${ledger(engine, 'LGL').name}, p2, #phone, about 15 min`)
+    expect((clerk.fileEntry as ReturnType<typeof vi.fn>).mock.calls[0][3].fill).toEqual({ what: ['level', 'section', 'tags', 'estimate'], tags: [] })
+    // Started, it is on the desk at once, and the rest comes as the clerk answers.
+    await captureLine('call the notary about the deed', true)
+    await vi.waitFor(() => expect(engine.state.entries.at(-1)).toMatchObject({ level: 2, estimateMin: 15 }))
+  })
+  it('fills in one that was put into its ledger by hand, and one line with a heading, without moving it', async () => {
+    const engine = real()
+    const dnc = ledger(engine, 'DNC').id
+    engine.act({ type: 'section/add', ledgerId: dnc, name: 'Studio' })
+    const said: string[] = []
+    const fillMany = vi.fn(async (l: { id: string }[]) => new Map(l.map((x) => [x.id, { fill: { level: 3 as const }, log: 'filled in' }])))
+    const clerk = { ...clerkFiling({}), fillMany } as unknown as AiClerk
+    const { captureLine, fillNew } = makeCapture(engine, clerk, (n) => said.push(n.text))
+    await captureLine('dance/studio: sweep the floor')
+    await vi.waitFor(() => expect(said.at(-1)).toBe("Filled in 'sweep the floor': p3"))
+    expect(engine.state.entries.at(-1)).toMatchObject({ ledgerId: dnc, level: 3 })
+    const had = engine.state
+    engine.act({ type: 'entry/add', title: 'mop it', ledgerId: dnc, estimateMin: null })
+    engine.act({ type: 'entry/add', title: 'in the tray', ledgerId: null, estimateMin: null })
+    const ids = filedSince(had, engine.state)
+    expect(ids).toHaveLength(1)
+    await fillNew(ids)
+    expect(engine.state.entries.find((e) => e.id === ids[0])!.level).toBe(3)
+    // Once is enough, and nobody is asked with the setting off or nobody to ask.
+    await fillNew(ids)
+    expect(fillMany).toHaveBeenCalledTimes(2)
+    engine.act({ type: 'entry/add', title: 'dust', ledgerId: dnc, estimateMin: null })
+    engine.act({ type: 'settings/update', patch: { clerk: { ...engine.state.settings.clerk, fill: false } } })
+    await fillNew([engine.state.entries.at(-1)!.id])
+    expect(fillMany).toHaveBeenCalledTimes(2)
   })
   it('keeps the line\'s word and adds what the sweep after it moved, by name', async () => {
     const engine = real((s) => s.entries.push({ ...s.entries[0], id: 'waiting', title: 'buy stamps', ledgerId: null, doneAt: null, order: 99 }))
@@ -426,6 +465,41 @@ describe('a line from another device', () => {
     state.entries.find((e) => e.id === 'e2')!.ledgerId = 'l1'
     await vi.advanceTimersByTimeAsync(8000)
     expect(fileMany).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a task another device put into a ledger', () => {
+  const T0 = Date.UTC(2026, 11, 21, 15, 0)
+  const go = (desk: string) => {
+    vi.useFakeTimers({ now: T0 })
+    let n = 0
+    let state = sampleState(T0, () => `id${++n}`)
+    const run = (a: Action, at = Date.now()) => { state = reduce(state, a, { now: at, newId: () => `id${++n}`, random: () => 0.5, device: desk }).state }
+    const fillMany = vi.fn(async (l: { id: string }[]) => new Map(l.map((x) => [x.id, { fill: { level: 3 as const }, log: 'filled in' }])))
+    const clerk = { enabled: () => true, canFile: () => true, fillMany, fileMany: vi.fn(async () => new Map()) } as unknown as AiClerk
+    const { arrived } = makeCapture({ get state() { return state }, act: run, dispatch: run }, clerk, () => {})
+    const before = state
+    run({ type: 'desk/claim', deviceId: desk, name: desk } as never)
+    run({ type: 'entry/add', title: 'mop the floor', ledgerId: state.ledgers[0].id, estimateMin: null })
+    arrived(before, state, 1000)
+    return { fillMany, run, get state() { return state } }
+  }
+  it('is filled in here at once when that was a phone, and after a while when it was a computer that may do it itself', async () => {
+    const phone = go('phone-1')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(phone.fillMany).toHaveBeenCalledTimes(1)
+    const mac = go('mac')
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(mac.fillMany).not.toHaveBeenCalled()
+    // It did, and that came with the next sync.
+    mac.run({ type: 'entry/fill', id: mac.state.entries.at(-1)!.id, fill: { level: 1 }, log: 'x' })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(mac.fillMany).not.toHaveBeenCalled()
+  })
+  it('is not one of long ago, off a list or a recipe, of a guest, or filed by a clerk', () => {
+    const e = (id: string, more: object = {}) => ({ id, title: id, ledgerId: 'l1', doneAt: null, createdAt: T0, ...more })
+    const of = (...entries: object[]) => ({ entries }) as unknown as MayorlyState
+    expect(filedSince(of(e('old')), of(e('old'), e('new'), e('import:1'), e('recipe:2:2026-12-21'), e('again:3:2026-12-21'), e('guest', { by: 'Sam' }), e('read', { clerkFiled: {} }), e('full', { filled: ['level'] }), e('tray', { ledgerId: null })))).toEqual(['new'])
   })
 })
 

@@ -173,6 +173,12 @@ export const KNOBS: Record<string, Knob> = {
     get: (s) => s.clerk.minConfidence ?? 0,
     put: (s, v) => ({ clerk: { ...s.clerk, minConfidence: Number(v) || null } }),
   },
+  'clerk.fill': { title: 'AI fills in new tasks', area: 'clerk', is: on, words: 'ai, clerk, auto, automatic, automation, configure, set up, priority, tags, estimate, section, steps' },
+  'clerk.fills.level': { title: 'AI fills in: priority', area: 'clerk', is: on, words: 'clerk, automatic, important, urgent, p1' },
+  'clerk.fills.section': { title: 'AI fills in: section', area: 'clerk', is: on, words: 'clerk, automatic, heading' },
+  'clerk.fills.tags': { title: 'AI fills in: tags you use', area: 'clerk', is: on, words: 'clerk, automatic, label, hashtag' },
+  'clerk.fills.estimate': { title: 'AI fills in: how long it takes', area: 'clerk', is: on, words: 'clerk, automatic, estimate, duration, minutes' },
+  'clerk.fills.steps': { title: 'AI fills in: steps', area: 'clerk', is: on, words: 'clerk, automatic, checklist, subtasks, break down' },
   'clerk.allow.settings': { title: 'Clerk: change settings when I write so', area: 'clerk', is: one([['auto', 'Do it'], ['ask', 'Ask first'], ['never', 'Never']]), words: 'ai, instructions, allow' },
   'clerk.allow.recipes': { title: 'Clerk: make recipes when I write so', area: 'clerk', is: one([['auto', 'Do it'], ['ask', 'Ask first'], ['never', 'Never']]), words: 'ai, instructions, allow, daily' },
 
