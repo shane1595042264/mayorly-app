@@ -1,3 +1,4 @@
+import { android } from '../android'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, type PanInfo, type Variants } from 'motion/react'
 import { ArrowCounterClockwise, Cake, NotePencil, PencilSimple, Play, Plus, PushPin, PushPinSlash, Repeat, SlidersHorizontal, Sparkle, SunHorizon, Trash, Warning, X } from '@phosphor-icons/react'
@@ -822,7 +823,7 @@ function OutsideSheet({ id, tz, onClose }: { id: string; tz: string; onClose: ()
       <p className="cal-sheet-when">{when}</p>
       <p className="cal-sheet-note">From {feed ? feed.label : 'an outside calendar'}. {x.allDay || x.free ? 'Free time: the plan may use it.' : 'Busy: the plan goes around it.'}</p>
       {feed?.error && <p className="cal-sheet-note danger">The last read of this calendar failed: {feed.error}</p>}
-      <p className="help">Which calendars show here is set in Settings, Calendars on this iPhone, and on a computer. Change this event where it was made.</p>
+      <p className="help">{android ? 'Choose which calendars to show on a computer.' : 'Which calendars show here is set in Settings, Calendars on this iPhone, and on a computer.'} Change this event where it was made.</p>
     </Sheet>
   )
 }

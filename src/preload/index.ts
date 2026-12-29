@@ -29,6 +29,7 @@ function sub<T>(channel: string, fn: (v: T) => void): () => void {
 /** The state comes as all of it once and then as what is new (shared/patch.ts), and is put together in the page: what crosses from here into it is copied, so nothing would stay the object it was. */
 const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
   kind: 'electron',
+  linux: process.platform === 'linux',
   alarms: {
     pick: () => ipcRenderer.invoke(IPC.alarmPick),
     save: (kind, name, dataUrl) => ipcRenderer.invoke(IPC.alarmSave, kind, name, dataUrl),
@@ -154,7 +155,7 @@ const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
   nudge: (dx, dy) => ipcRenderer.send(IPC.nudge, dx, dy),
   snap: (corner) => ipcRenderer.send(IPC.snap, corner),
   placePet: (x, y, screenX, screenY) => ipcRenderer.send(IPC.placePet, x, y, screenX, screenY),
-  ...(process.platform === 'darwin' ? { carryPet: (dx: number, dy: number, done: boolean) => ipcRenderer.send(IPC.carryPet, dx, dy, done) } : {}),
+  ...(process.platform !== 'win32' ? { carryPet: (dx: number, dy: number, done: boolean) => ipcRenderer.send(IPC.carryPet, dx, dy, done) } : {}),
   setPetHeld: (held) => ipcRenderer.send(IPC.petHeld, held),
   onEffect: (fn) => sub(IPC.effect, fn),
   effectDone: () => ipcRenderer.send(IPC.effectDone),

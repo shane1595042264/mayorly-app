@@ -79,6 +79,11 @@ describe('one that rings until it is answered', () => {
 
 describe("a task's alarm on the phone", () => {
   const wake = () => run(world(), { type: 'entry/capture', text: 'alarm at 6pm to take the pills' }, { type: 'entry/capture', text: 'remind me to call the plumber at 5pm' })
+  it('keeps repeating Android alarms on their own channel', () => {
+    const list = ringAlarms(wake(), NOW, false, true)
+    expect(list[0].channelId).toBe('reminders')
+    expect(list.slice(1).map((n) => n.channelId)).toEqual(['alarms', 'alarms', 'alarms', 'alarms'])
+  })
 
   it('is one of iOS where that is allowed, and then no notification as well', () => {
     const s = wake()

@@ -1,3 +1,5 @@
+import { SystemBars, SystemBarsStyle } from '@capacitor/core'
+import { android } from './android'
 import { useSyncExternalStore } from 'react'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { native } from './platform'
@@ -32,7 +34,8 @@ export function applyLook() {
   document.documentElement.dataset.look = as
   document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', as)
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', GROUND[as])
-  if (native) void StatusBar.setStyle({ style: as === 'light' ? Style.Light : Style.Dark }).catch(() => {})
+  if (android) void SystemBars.setStyle({ style: as === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(() => {})
+  else if (native) void StatusBar.setStyle({ style: as === 'light' ? Style.Light : Style.Dark }).catch(() => {})
 }
 
 export function setLook(to: Look) {

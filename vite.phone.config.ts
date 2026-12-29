@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { buildInfo } from './build-info'
 
 // The phone app's web layer: src/phone, built into mobile/www, which Capacitor wraps for iOS
-// (and later Android). `npm run phone` serves it at localhost:5200 for a browser (?demo for
+// and Android. `npm run phone` serves it at localhost:5200 for a browser (?demo for
 // sample data); `npm run ship:ios` builds it into the app on the phone.
 /** The app's own native code: plugins that live in the iOS project rather than in a package. */
 const NATIVE_FILES = ['mobile/ios/App/App/AuthSession.swift', 'mobile/ios/App/App/Dictation.swift', 'mobile/ios/App/App/SceneDelegate.swift', 'mobile/ios/App/App/Info.plist', 'mobile/ios/App/App/LiveActivity.swift', 'mobile/ios/App/App/Screenshot.swift', 'mobile/ios/App/App/AppleSignIn.swift', 'mobile/ios/App/App/BirthdaysPlugin.swift', 'mobile/ios/App/App/DatesPlugin.swift', 'mobile/ios/App/App/SiriPlugin.swift', 'mobile/ios/App/App/SiriDesk.swift', 'mobile/ios/App/App/SiriIntents.swift', 'mobile/ios/App/App/DeskActivity.swift', 'mobile/ios/App/App/DeskAttributes.swift', 'mobile/ios/App/DeskWidget/DeskWidget.swift', 'mobile/ios/App/App/App.entitlements',
@@ -26,11 +26,29 @@ const NATIVE_FILES = ['mobile/ios/App/App/AuthSession.swift', 'mobile/ios/App/Ap
  * app's own native code. A bundle sent over the air only goes to a phone whose installed app has
  * the same; anything else waits for an install (npm run ship:ios).
  */
-function shell(): string {
-  const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { devDependencies: Record<string, string> }
-  const native = Object.entries(pkg.devDependencies).filter(([name]) => name.startsWith('@capacitor/') && name !== '@capacitor/cli').sort().map(([n, v]) => `${n}@${v}`).join(',')
+const packages: Record<string, string> = JSON.parse(readFileSync('package.json', 'utf8')).devDependencies
+
+function androidFiles() {
+  const root = 'mobile/android'
+  const main = 'app/src/main'
+  // cap sync copies the page and generates its own settings. Neither belongs in the id.
+  const files = readdirSync(join(root, main), { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).replaceAll('\\', '/'))
+    .filter((f) => !/\/main\/assets\/(public\/|capacitor\.(config|plugins)\.json$)/.test(f) && !f.endsWith('/res/xml/config.xml') && !f.endsWith('/.DS_Store'))
+  const gradle = [root, root + '/app'].flatMap((dir) => readdirSync(dir)
+    .filter((name) => name.endsWith('.gradle') && !name.startsWith('capacitor.')).map((name) => dir + '/' + name))
+  return [...files, ...gradle, root + '/gradle.properties', root + '/gradle/wrapper/gradle-wrapper.properties',
+    'capacitor.config.json', ...readdirSync('src/phone/public').filter((f) => f.endsWith('.wav')).map((f) => 'src/phone/public/' + f)].sort()
+}
+
+export function shell(platform: 'ios' | 'android' = 'ios', deps = packages): string {
+  const omit = platform === 'ios' ? '@capacitor/android' : '@capacitor/ios'
+  const native = Object.entries(deps).filter(([name]) => name.startsWith('@capacitor/') && name !== '@capacitor/cli' && name !== omit).sort().map(([n, v]) => `${n}@${v}`).join(',')
   const h = createHash('sha256').update(native)
-  for (const f of NATIVE_FILES) h.update(readFileSync(f))
+  for (const f of platform === 'ios' ? NATIVE_FILES : androidFiles()) {
+    if (platform === 'android') h.update(f + '\0')
+    h.update(readFileSync(f))
+  }
   return h.digest('hex').slice(0, 12)
 }
 
@@ -82,6 +100,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const build = buildInfo(true)
   const id = shell()
+  const android = WEB ? '' : shell('android')
   return {
     root: resolve('src/phone'),
     base: './',
@@ -90,7 +109,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), ...(WEB ? [forWeb(build.commit)] : []), {
       name: 'phone-meta',
       generateBundle() {
-        this.emitFile({ type: 'asset', fileName: 'phone.json', source: JSON.stringify({ version: build.version, commit: build.commit, builtAt: build.builtAt, shell: id }) })
+        this.emitFile({ type: 'asset', fileName: 'phone.json', source: JSON.stringify({ version: build.version, commit: build.commit, builtAt: build.builtAt, shell: id, android }) })
       },
     }],
     resolve: { alias: { '@core': resolve('src/core') } },
@@ -99,6 +118,7 @@ export default defineConfig(({ mode }) => {
       __API_URL__: WEB ? 'location.origin' : JSON.stringify(env.MAIN_VITE_API_URL ?? ''),
       __WEB__: JSON.stringify(WEB),
       __PHONE_SHELL__: JSON.stringify(id),
+      __ANDROID_SHELL__: JSON.stringify(android),
     },
     build: { outDir: resolve('mobile/www'), emptyOutDir: true, target: 'safari16', assetsInlineLimit: 0 },
     server: { port: 5200, host: true },

@@ -1,3 +1,4 @@
+import { android } from './android'
 import { BUILD } from '../shared/build'
 import { crashReport, type CrashReport } from '../shared/crash'
 import { API_URL, web } from './platform'
@@ -9,7 +10,7 @@ const SEND_MS = 10_000
 
 /** `within`: the parts of the screen it was in, as React writes them. Null where there is no server, or it was no error and says nothing of where. */
 export function reportOf(error: unknown, within = ''): CrashReport | null {
-  const r = crashReport(error, BUILD, web ? 'web' : 'ios', within)
+  const r = crashReport(error, BUILD, web ? 'web' : android ? 'android' : 'ios', within)
   return API_URL && r.stack ? r : null
 }
 

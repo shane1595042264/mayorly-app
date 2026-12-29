@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckMark, Gauge, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
-import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, clockHere, dayTime, DEFAULT_HOTKEYS, FEEDS_CAP, hourCycle, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type ReminderSettings, type EyeSettings, type MayorlyState, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
+import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, clockHere, dayTime, DEFAULT_HOTKEYS, FEEDS_CAP, FILL_KINDS, FILL_NAMES, hourCycle, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type ReminderSettings, type EyeSettings, type MayorlyState, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
 import { fullWords, momentSaid, syncTrouble } from '../../../shared/synctrouble'
@@ -13,7 +13,8 @@ import { untilText, webAllOff, WEB_FOR, WEB_FOREVER, webNext, webOf, webSet, WEB
 import { bridge } from '../bridge'
 import type { ExportKind } from '../../../shared/export'
 import { openImport } from '../lib/welcome'
-import { hotkeyLabel, IS_MAC } from '../lib/keys'
+import { LINUX } from '../../../shared/linux'
+import { hotkeyLabel, IS_MAC, IS_LINUX } from '../lib/keys'
 import { useHotkeyCapture } from '../lib/keyCapture'
 import { actionFor, GLOBAL_ACTIONS, keymapOpen, RULE_HOTKEYS } from '../lib/keymap'
 import { aiReads, current, dispatch, useAccount, useAi, useNow, useSyncStatus } from '../store'
@@ -78,6 +79,10 @@ export function SettingsTab(p: TabProps) {
 
 function Page({ s, kind, openKeymap, openNotes }: TabProps) {
   const ownDates = useOwnDates()
+  const [wayland, setWayland] = useState(false)
+  useEffect(() => {
+    if (IS_LINUX) void bridge.getInfo().then((info) => setWayland(!!info.wayland))
+  }, [])
   const st = s.settings
   const set = (patch: Partial<Settings>) => dispatch({ type: 'settings/update', patch })
   const page = useRef<HTMLDivElement>(null)
@@ -323,7 +328,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
             <Row
               scope="hotkeys"
               title="Global hotkeys"
-              desc={<>They work from any app. To change one, click its box and press the new keys, a combo such as {EXAMPLE} or Ctrl+Shift+Space; Esc keeps the old one, Backspace leaves it without a key. Each auto switch rule has a key of its own beside it, under Auto switch.{IS_MAC && ' Option combos replace the characters they would type while Mayorly runs.'}</>}
+              desc={<>{!wayland && 'They work from any app. '}To change one, click its box and press the new keys, a combo such as {EXAMPLE} or Ctrl+Shift+Space; Esc keeps the old one, Backspace leaves it without a key. Each auto switch rule has a key of its own beside it, under Auto switch.{IS_MAC && ' Option combos replace the characters they would type while Mayorly runs.'}</>}
               setting="hotkeys, shortcuts, keys, global"
               aside={
                 <button type="button" className="btn" onClick={openKeymap} title="Every key in the app, and the ones you changed (? in the deck)" {...tip('deck.keymap', 'every key in the app')}>
@@ -337,6 +342,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
                 ))}
               </div>
             </Row>
+            {wayland && <DesktopShortcuts />}
             {bridge.keyGuard && <KeyGuardRow s={s} set={set} />}
           </Area>
 
@@ -724,6 +730,7 @@ function AiRows({ clerk, setClerk }: { clerk: ClerkSettings; setClerk: (p: Parti
 
   return (
     <>
+      <ClerkFills clerk={clerk} set={setClerk} ai={ai} />
       <Row title="Who reads your lines" desc="Your clerk: it files what you capture, sorts the tray and does what you ask of it in Capture." setting="AI clerk, plan, subscription, Claude, ChatGPT, model, who files">
         <p className="field-help">
           {ai.reads ? <><b>{readerWords(ai.reads)}</b>. </> : 'Nobody yet: lines are filed by their prefix and tag only. '}
@@ -893,12 +900,38 @@ function ClerkShelf({ clerk, set, ai }: { clerk: ClerkSettings; set: (p: Partial
   )
 }
 
+/** What the clerk fills in of a new task beside its ledger. */
+function ClerkFills({ clerk, set, ai }: { clerk: ClerkSettings; set: (p: Partial<ClerkSettings>) => void; ai: AiPublic }) {
+  return (
+    <Row
+      title="New tasks"
+      desc="What your line leaves out, the AI fills in as it files it: on any device, and with whichever of your AIs files. What you write yourself always stands. Change what it filled in, and it knows for the next one like it; the task's own sheet takes all of it off again."
+      setting="automatic, automation, configure a task, fill in, priority, tags, estimate, duration, section, steps, checklist, break down"
+    >
+      <div className="checks">
+        <Check scope="clerk.fill" label="Fill in new tasks" value={clerk.fill} onChange={(fill) => set({ fill })} />
+      </div>
+      {clerk.fill && (
+        <>
+          <div className="scoped"><span className="field-help">What it fills in</span><Marks scope="clerk.fills" what="What it fills in" /></div>
+          <div className="checks" role="group" aria-label="What it fills in">
+            {FILL_KINDS.map((k) => <Check key={k} knob={`clerk.fills.${k}`} label={FILL_NAMES[k]} value={clerk.fills[k]} onChange={(v) => set({ fills: { ...clerk.fills, [k]: v } })} />)}
+          </div>
+        </>
+      )}
+      {clerk.fill && !aiReads(ai) && <p className="field-help">Needs one of your AIs: get one ready on the AI tab.</p>}
+    </Row>
+  )
+}
+
 /** The rules that move the desk on their own. Each is built in and only turned on or off here. */
 const AUTO_SWITCH: { key: keyof AutoSwitchRules; label: string; help: string }[] = [
   {
     key: 'aiPrompt',
     label: 'When you send an AI a prompt, switch to your recent task',
-    help: IS_MAC
+    help: IS_LINUX && !LINUX.watchApps
+      ? 'A prompt switches to your recent task through the Claude Code and Codex hooks or the Chrome extension. Mayorly cannot watch other apps on Linux.'
+      : IS_MAC
       ? 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. While this is on, Mayorly connects Claude Code (one hook in ~/.claude/settings.json, in its app or a terminal) and Codex (one hook in ~/.codex/hooks.json, which it asks you to trust once) by itself, and keeps no word of your prompt; Gemini CLI comes through its own hook. ChatGPT\'s app, Claude\'s chat, Claude Duet, Gemini\'s app, Aside\'s own AI, and ChatGPT, Claude and Gemini in Safari, Firefox and other browsers are seen on the screen, by their Stop button, once you allow Mayorly in Accessibility. In Chrome they come through the Mayorly extension where you have it, else the same way. Not during a rest or when the desk is idle, and not when an AI starts by itself with nobody at the keys.'
       : 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. While this is on, Mayorly connects Claude Code (one hook in ~/.claude/settings.json, in its app or a terminal) and Codex (one hook in ~/.codex/hooks.json, which it asks you to trust once) by itself, and keeps no word of your prompt; Gemini CLI comes through its own hook. The Claude, ChatGPT and Gemini apps and the AI sites in a browser are seen on the screen while they are in front, their Stop button near the box you type in; ChatGPT, Claude and Gemini in Chrome also come through the Mayorly extension. Not during a rest or when the desk is idle; scheduled tasks and background notices never count.',
   },
@@ -950,10 +983,10 @@ const SWITCH_GROUPS: { title: string; desc: string; setting: string; keys: (keyo
   },
   {
     title: 'Games',
-    desc: IS_MAC ? 'Your own League of Legends match, known from the game itself on this computer.' : "Your own games on this computer: a League of Legends match, known from the game itself, and Baldur's Gate 3's loading screens.",
+    desc: IS_MAC || (IS_LINUX && !LINUX.bg3) ? 'Your own League of Legends match, known from the game itself on this computer.' : "Your own games on this computer: a League of Legends match, known from the game itself, and Baldur's Gate 3's loading screens.",
     setting: "league, lol, game, match, play, baldur's gate, bg3, loading",
     // Baldur's Gate 3's loading screen is read from the screen, which a Mac would ask permission for.
-    keys: IS_MAC ? ['leaguePlay'] : ['leaguePlay', 'bg3Loading'],
+    keys: IS_MAC || (IS_LINUX && !LINUX.bg3) ? ['leaguePlay'] : ['leaguePlay', 'bg3Loading'],
   },
 ]
 
@@ -1127,8 +1160,8 @@ function ClaudeHookLink() {
   const codex = st.codex
   const screen = st.screen
   // ChatGPT's app is seen on a Mac's screen, whatever becomes of the hook, which is then about Codex alone.
-  const hooked = IS_MAC ? 'Codex' : 'ChatGPT and Codex'
-  const have = IS_MAC ? 'has' : 'have'
+  const hooked = IS_MAC || IS_LINUX ? 'Codex' : 'ChatGPT and Codex'
+  const have = IS_MAC || IS_LINUX ? 'has' : 'have'
   // Aside is a browser with an AI of its own.
   const apps = screen?.installed.filter((a) => a !== 'aside') ?? []
   const places = screen ? [
@@ -1154,16 +1187,16 @@ function ClaudeHookLink() {
     {codex && (
       <div className="switch-rule-link" role="status">
         {codex.connected && codex.trusted ? (
-          <><CheckMark size={14} weight="bold" aria-hidden /> {hooked} {IS_MAC ? 'is' : 'are'} connected on this computer{codex.heardAt ? `, last heard from ${heardWhen(codex.heardAt)}` : ''}</>
+          <><CheckMark size={14} weight="bold" aria-hidden /> {hooked} {IS_MAC || IS_LINUX ? 'is' : 'are'} connected on this computer{codex.heardAt ? `, last heard from ${heardWhen(codex.heardAt)}` : ''}</>
         ) : codex.connected && codex.off ? (
-          <span>{hooked} {have} Mayorly's hook, but it is turned off there: turn it on in ChatGPT's Settings, Hooks.</span>
+          IS_LINUX ? <span>Turn on Mayorly’s hook with /hooks in Codex.</span> : <span>{hooked} {have} Mayorly's hook, but it is turned off there: turn it on in ChatGPT's Settings, Hooks.</span>
         ) : codex.connected ? (
-          IS_MAC
+          IS_LINUX ? <span>Trust Mayorly’s hook with /hooks in Codex.</span> : IS_MAC
             ? <span>Only if you use Codex in a terminal: it has Mayorly's hook, and skips it until you trust it, with /hooks there or in ChatGPT's Settings, Hooks. ChatGPT's app needs no hook.</span>
             : <span>ChatGPT and Codex have Mayorly's hook, and skip it until you trust it: in ChatGPT, choose Review hooks beside the message box, or open Settings, Hooks.</span>
         ) : (
           <>
-            <span>{hooked} {IS_MAC ? 'is' : 'are'} not connected on this computer, so a prompt in Codex{IS_MAC ? ' in a terminal' : ''} switches nothing here</span>
+            <span>{hooked} {IS_MAC || IS_LINUX ? 'is' : 'are'} not connected on this computer, so a prompt in Codex{IS_MAC ? ' in a terminal' : ''} switches nothing here</span>
             {link.connectCodex && <button type="button" className="btn" disabled={busyCodex} title="Adds one hook to ~/.codex/hooks.json. Codex then asks you to trust it" onClick={() => void connectCodex()}>{busyCodex ? 'Connecting' : codex.error ? 'Try again' : 'Connect'}</button>}
             {codex.error && <span className="field-error">{codex.error}</span>}
           </>
@@ -1187,7 +1220,7 @@ function ClaudeHookLink() {
         {!st.chrome ? (
           <>
             <span>
-              {IS_MAC
+              {IS_LINUX ? 'The Chrome extension has not connected. Mayorly cannot see streams or prompts in Chrome yet.' : IS_MAC
                 ? `The Chrome extension has not been heard from on this computer, so no stream is watched; a prompt in Chrome is ${screen?.trusted ? 'still seen while Chrome is in front' : 'seen only once Mayorly has Accessibility'}.`
                 : 'The Chrome extension has not been heard from on this computer, so no stream is watched; a prompt in Chrome is still seen while Chrome is in front.'}
             </span>
@@ -1334,11 +1367,12 @@ function EyesRow({ eyes, set, hotkeys }: { eyes: EyeSettings; set: (e: EyeSettin
   const force = eyes.on && eyes.force
   const how = force
     ? "The timer runs on. Force mode waits for nothing: not for typing, a call, a game or slides. Its 20 minutes run as long as this computer is on and unlocked, whatever you do. To stop it for a while, turn it off here."
+    : IS_LINUX && !LINUX.fullscreen ? 'A break waits while you type. Linux cannot detect calls or full screen apps. Turn on gaming mode to hold breaks.'
     : `Any rest fills it in 20 seconds. The timer runs on. A break waits until you stop typing, and never comes in a call, a game or a full screen film.${IS_MAC ? ' Showing slides from a browser on a second screen? Turn on gaming mode first.' : ''}`
   return (
     <Row
       title="Eye break"
-      desc={`The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The eye over the tomato is how rested they are: its bar runs out over the 20 minutes. ${how} Esc or Skip ends one, unless you choose No skipping. The video you are watching waits for it to be over, whatever plays it${IS_MAC ? '; music goes on' : '; so does music in a browser'}.`}
+      desc={`The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The eye over the tomato is how rested they are: its bar runs out over the 20 minutes. ${how} Esc or Skip ends one, unless you choose No skipping. ${IS_LINUX ? 'Players that support MPRIS pause during the break, including music.' : `The video you are watching waits for it to be over, whatever plays it${IS_MAC ? '; music goes on' : '; so does music in a browser'}.`}`}
       setting="eye break, ibreak, hotkey, shortcut, eyes, eye over the tomato, stat, meter, bar, ring, 20-20-20, twenty, black screen, blackout, look away, eye strain, rest my eyes, force mode, mute, sound off, no matter what, no skipping, Esc, way out, youtube, video, film, movie, stream, netflix, twitch, pause, resume, play"
     >
       <div className="checks">
@@ -1354,7 +1388,7 @@ function EyesRow({ eyes, set, hotkeys }: { eyes: EyeSettings; set: (e: EyeSettin
         </div>
         {key.note && <div className="switch-rule-key-note">{key.note}</div>}
         <Check scope="eyes.force" label="Force mode: whatever you are doing, and with the sound off" value={force} onChange={(force) => set({ ...eyes, force, on: eyes.on || force })} />
-        <Check scope="eyes.video" label="Pause the video you are watching" value={eyes.video} onChange={(video) => set({ ...eyes, video })} />
+        <Check scope="eyes.video" label={IS_LINUX ? 'Pause video and music in supported players' : 'Pause the video you are watching'} value={eyes.video} onChange={(video) => set({ ...eyes, video })} />
       </div>
       {says && <p className="field-help">{says}</p>}
       <div className="rules chore-how eye-how">
@@ -1544,6 +1578,33 @@ function KeyGuardRow({ s, set }: { s: MayorlyState; set: (patch: Partial<Setting
 }
 
 /** A global hotkey in the Hotkeys area: its name, its box, and the way back to its default. */
+function DesktopShortcuts() {
+  const [copied, setCopied] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  return (
+    <Row title="Shortcuts on Wayland" setting="keyboard, wayland, copy, command"
+      desc="This desktop does not let Mayorly hear keys from every app. In your desktop’s keyboard settings, add a custom shortcut and paste its command. For an AppImage, replace mayorly with its full path if it is outside your PATH.">
+      {GLOBAL_ACTIONS.map(([action, label]) => {
+        const command = `mayorly --do=${action}`
+        const copy = () => void navigator.clipboard.writeText(command).then(() => {
+          setCopied(action)
+          setFailed(false)
+        }, () => setFailed(true))
+        return (
+          <div className="field" key={action}>
+            <span>{label}</span>
+            <div className="btn-row">
+              <code>{command}</code>
+              <button type="button" className="btn small" aria-label={`Copy ${command}`} onClick={copy}>{copied === action ? 'Copied' : 'Copy'}</button>
+            </div>
+          </div>
+        )
+      })}
+      {failed && <span role="status">Select the command and press Ctrl+C to copy it.</span>}
+    </Row>
+  )
+}
+
 function HotkeyField({ action, label, onCommit }: {
   action: HotkeyAction
   label: string

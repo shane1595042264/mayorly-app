@@ -65,7 +65,7 @@ export function eyeRule(o: {
   open: () => boolean
   /** Since the last key or mouse move, in ms. */
   idle: () => number
-  busy: BusyWatch
+  busy: BusyWatch | null
   covers: EyeCovers
   mute: Mute
   /** That stat took another course: told once, and the page works out the rest of the way. */
@@ -129,13 +129,13 @@ export function eyeRule(o: {
     const s = o.engine.state
     const { on, force, everyScreen } = s.settings.eyes
     const near = on && eyeNear(clock)
-    o.busy.want(near && !clock.asked && !force)
+    o.busy?.want(near && !clock.asked && !force)
     if (near && force) o.mute.warm()
     else if (clock.phase === 'count') o.mute.off()
     if (near && s.settings.eyes.video) o.media.warm()
     else if (clock.phase === 'count') o.media.cool()
     // Nobody can say it is safe to black the screen out, so the pet says it is time and that is all.
-    if (near && !force && clock.phase === 'count' && clock.seen >= EYE.everyMs && now >= lookAway && o.busy.blind() && o.hold() === null && !o.open()) {
+    if (near && !force && clock.phase === 'count' && clock.seen >= EYE.everyMs && now >= lookAway && o.busy?.blind() && o.hold() === null && !o.open()) {
       o.say({ phase: 'done', text: 'Eye break: look far away for 20 seconds' })
       // From the next look on.
       lookAway = now + EYE.restMs + TICK_MS
@@ -151,7 +151,7 @@ export function eyeRule(o: {
           soon: desk.soon,
           idleMs: o.idle(),
           // Nobody can say whether you are in a call: nothing goes black, and the pet only says it is time.
-          hold: o.hold() ?? (near ? (o.busy.why() ?? (o.busy.blind() ? 'checking' : null)) : null) ?? (o.open() ? 'Mayorly is open' : null),
+          hold: o.hold() ?? (near ? (o.busy?.why() ?? (o.busy?.blind() ? 'checking' : null)) : null) ?? (o.open() ? 'Mayorly is open' : null),
         }
     seen = see
     const was = clock
@@ -208,7 +208,7 @@ export function eyeRule(o: {
         // A full disk costs these 20 minutes, never a clean way out.
         log.warn('[eyes]', `how far the 20 minutes were could not be kept: ${err instanceof Error ? err.message : String(err)}`)
       }
-      o.busy.stop()
+      o.busy?.stop()
       o.mute.off()
       o.rest(false)
       o.media.off()

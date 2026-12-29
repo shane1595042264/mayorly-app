@@ -1,7 +1,9 @@
 import { accessSync, constants, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, autoUpdater as squirrel } from 'electron'
-import { autoUpdater } from 'electron-updater'
+import { AppImageUpdater, autoUpdater as automatic } from 'electron-updater'
+import { imageMoved } from './linux'
+import { linuxPackage } from '../shared/linux'
 import { BUILD } from '../shared/build'
 import { NOT_LOOKED, whyNoUpdate, type NoUpdates, type UpdateView } from '../shared/updateview'
 import { log } from './log'
@@ -145,7 +147,14 @@ export function updateTeller(off: NoUpdates | null) {
 
 export function installUpdates(dataDir: string): Updates {
   const mac = process.platform === 'darwin'
-  const tell = updateTeller(process.mas ? 'store' : process.env.PORTABLE_EXECUTABLE_DIR ? 'portable' : app.isPackaged ? null : 'code')
+  // Builder leaves the deb marker in linux-unpacked too. Only the installed path is a deb.
+  const linux = process.platform === 'linux' && app.isPackaged
+  const marker = linux && join(process.resourcesPath, 'package-type')
+  const kind = linux && linuxPackage(process.env.APPIMAGE, process.execPath, marker && existsSync(marker) ? readFileSync(marker, 'utf8') : '')
+  // Both targets use the same staging folder. A deb marker can also end up inside the image.
+  const autoUpdater = kind === 'AppImage' ? new AppImageUpdater() : automatic
+  if (kind === 'AppImage') autoUpdater.on('appimage-filename-updated', imageMoved)
+  const tell = updateTeller(kind === 'unpacked' ? 'unpacked' : process.mas ? 'store' : process.env.PORTABLE_EXECUTABLE_DIR ? 'portable' : app.isPackaged ? null : 'code')
   let ready: string | null = null
   const subs = new Set<(version: string) => void>()
   const updates: Updates = {
@@ -160,10 +169,10 @@ export function installUpdates(dataDir: string): Updates {
     view: tell.view,
     onView: tell.onView,
   }
-  const going = goingDown(dataDir, updates, () => (mac && !mayReplace() ? PASSWORD_MS : INSTALL_MS))
+  const going = goingDown(dataDir, updates, () => (kind === 'deb' || (mac && !mayReplace()) ? PASSWORD_MS : INSTALL_MS))
   // The portable Windows exe is packed from the same folder as the installer and so carries the
   // feed; left alone it would download the setup and run it on quit. Portable means portable.
-  if (!app.isPackaged || process.mas || process.env.PORTABLE_EXECUTABLE_DIR) return updates
+  if (tell.view().off) return updates
   // A Mac build without a Developer ID (every build until the certificate exists, and every
   // ship:mac) updates itself from the same releases: see macupdate.ts.
   if (mac && !signedWithDeveloperId()) return installMacUpdates(dataDir)
@@ -193,7 +202,8 @@ export function installUpdates(dataDir: string): Updates {
   // commit.
   let coming: string | null = null
   autoUpdater.autoDownload = !mac
-  autoUpdater.autoInstallOnAppQuit = true
+  // Only ask for an administrator password after an explicit Update now.
+  autoUpdater.autoInstallOnAppQuit = kind !== 'deb'
   autoUpdater.logger = null
   autoUpdater.on('error', (err) => {
     console.warn('[updates]', err.message)

@@ -34,7 +34,7 @@ const person = (seed: number) => Array.from({ length: 32 }, (_, i) => Math.sin(s
 const ME = person(1)
 const TV = person(2)
 
-function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked' | 'refused'; have?: boolean; unable?: string; print?: Voiceprint; knows?: Record<string, Learned>; asleep?: boolean; id?: string; from?: MayorlyState; clerk?: number; callsStart?: number; seed?: (run: (a: Action, device?: string) => void) => void } = {}) {
+function room(o: { linux?: boolean; voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked' | 'refused'; have?: boolean; unable?: string; print?: Voiceprint; knows?: Record<string, Learned>; asleep?: boolean; id?: string; from?: MayorlyState; clerk?: number; callsStart?: number; seed?: (run: (a: Action, device?: string) => void) => void } = {}) {
   let s: MayorlyState = o.from ?? { ...sampleState(T0 - 60 * MIN, () => `s${++n}`), entries: [], leisure: [], segments: [], sittings: [], supersets: [] }
   const run = (a: Action, device = o.id ?? 'mac') => (s = reduce(s, a, { now: T0 - 60 * MIN, newId: () => `n${++n}`, random: () => 0.5, device }).state)
   if (!o.from) for (const text of ['legal: Report', 'legal: Dishes', "legal: Baldur's Gate 3", "legal: Baldur's Gate stream"]) run({ type: 'entry/capture', text })
@@ -62,6 +62,7 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     moments: [] as string[], big: false, logged: [] as string[], learned: [] as [string, number][], kept: undefined as Voiceprint | null | undefined, status: null as VoiceStatus | null, dropped: 0, grace: null as string | null, flushes: 0, pokes: 0, slept: [] as boolean[], sent: () => {}, asked: () => {},
   }
   const deps: VoiceDeps = {
+    linux: o.linux,
     engine,
     moment: (m) => (w.moments.push(m), w.big),
     ears: {
@@ -2967,4 +2968,13 @@ describe('while a stream, a film or music plays in the room', () => {
     await plays(r, [], 5)
     expect(r.service.status().asleep).toBe(false)
   })
+})
+
+it('on Linux listens locally without starting a speaker or the call watcher', async () => {
+  const r = listening({ linux: true, voice: { talk: true, speak: true, offInCalls: true, playing: 'rest', any: true, anyInCalls: false } })
+  r.w.calls = ['meeting']
+  r.service.look()
+  await pass(50)
+  expect(r.service.status().phase).toBe('on')
+  expect([r.w.readied.at(-1), r.w.callsWanted]).toEqual([false, false])
 })

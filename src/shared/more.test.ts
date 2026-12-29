@@ -1104,7 +1104,8 @@ describe('how much a task matters, and where in its ledger it stands', () => {
   it('is told of both, and changes both by name', () => {
     const { w, b, sink, under } = set()
     expect(told(w)).toContain('sections: "Kitchen", "Garden"')
-    expect(told(w)).not.toContain('priority')
+    // Of the tasks, that is: the settings know the word.
+    expect(told(w).split('\nCouch:')[0]).not.toContain('priority')
     expect(w.run({ do: [{ op: 'edit', id: 'e2', priority: 1, section: 'garden' }] })).toBe('Fix the sink: under Garden, priority 1')
     expect([sink().level, under()]).toEqual([1, 'Garden'])
     expect(told(w)).toContain(`"Fix the sink" ${b}, in "Garden", priority 1`)

@@ -1,3 +1,5 @@
+import { android } from './android'
+import { allowedToRing, cancelHere, ourAction, scheduleHere } from './channels'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { ringsAgain, type MayorlyState, type Ring } from '@core/index'
 import { againAt, LATER_MS } from '../shared/siri'
@@ -24,8 +26,8 @@ let turn = 0
 async function schedule(s: MayorlyState): Promise<void> {
   const now = Date.now()
   const loud = loudOn()
-  const next = ringAlarms(s, now, loud)
-  const places = placeRings(s, now, deskBells() + next.length)
+  const next = ringAlarms(s, now, loud, android)
+  const places = android ? [] : placeRings(s, now, deskBells() + next.length)
   void setLoud(loud ? loudOf(s, now) : [], !set)
   void setPlaces(places, !set)
   const key = JSON.stringify([next, places.length > 0, s.pushes?.siri])
@@ -34,10 +36,10 @@ async function schedule(s: MayorlyState): Promise<void> {
   if (!native) return setAhead('rings', next)
   const mine = ++turn
   try {
-    await LocalNotifications.cancel({ notifications: RING_IDS.map((id) => ({ id })) })
+    await cancelHere(RING_IDS)
     if (mine !== turn || (!next.length && !places.length)) return
     if (!(await mayRing(places.length > 0 || next.some((a) => a.extra?.kind === 'remind'))) || mine !== turn || !next.length) return
-    await LocalNotifications.schedule({ notifications: next })
+    await scheduleHere(next)
   } catch (err) {
     set = ''
     console.warn('[rings]', err instanceof Error ? err.message : String(err))
@@ -46,6 +48,7 @@ async function schedule(s: MayorlyState): Promise<void> {
 
 /** iOS is asked for leave the first time somebody `asked` to be reminded, at a time or a place, never for what the calendar alone would ring. */
 async function mayRing(asked: boolean): Promise<boolean> {
+  if (android) return allowedToRing(asked)
   const p = await LocalNotifications.checkPermissions()
   if (p.display === 'granted') return true
   if (p.display === 'denied' || !asked) return false
@@ -74,7 +77,7 @@ export function startRings(engine: PhoneEngine): void {
   }).catch(() => {})
   void LocalNotifications.addListener('localNotificationActionPerformed', ({ actionId, notification }) => {
     const about = notification.extra as Alarm['extra'] | undefined
-    if (!about) return
+    if (!about || !ourAction(notification.extra)) return
     answered(engine, actionId, about)
     // From the lock screen iOS gives a few seconds: what was done is sent there and then.
     if (document.visibilityState !== 'visible') engine.onForeground?.(false)

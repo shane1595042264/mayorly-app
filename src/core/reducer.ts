@@ -1,9 +1,9 @@
 import { LEDGER_THEMES, type DeepPartial, type DeviceOrder, type CalBlock, type CalendarSettings, type ClerkSettings, type CalEvent, type CalFeed, type ClerkCommand, type Wait, type Epoch, type ExternalEvent, type HoursWindow, type Interval, type LedgerTheme, type Overflow, type Calendar, type ClerkAllow, type Recipe, type RecipeWhen, type ImpactMoment, type ImpactSettings, type ImpactStyle, type Asker, type TeamSettings, type VoiceTrigger } from './model'
 import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTask } from './schedule'
 import { ASKERS, DEFAULT_SETTINGS, hotkeysOf } from './seed'
-import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
+import { deriveCode, prefixClerk, type Clerk, type Fill, type Filing } from './clerk'
 import type {
-  Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, FileRef, GlyphName, HeldSession, HudEvent, Id, ImportItem, Ledger, LeisureItem, Level, MayorlyState, Mode, Plan, Section, Settings, Superset, TokenTx, TrashedEntry, VoiceSettings, WebOff, WebTrigger,
+  Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, FileRef, FillKind, GlyphName, HeldSession, HudEvent, Id, ImportItem, Ledger, LeisureItem, Level, MayorlyState, Mode, Plan, Section, Settings, Superset, TokenTx, TrashedEntry, VoiceSettings, WebOff, WebTrigger,
 } from './model'
 import { advance, entrySpentMs, firstBlock, firstOpenInLedger, focusForSlot, initialPlan, leisureBlock, nextInFlow, nextOfFlow, openFlow, type DeployOpts } from './planner'
 import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, PROMPTS_KEPT, SLEEP_GAP_MS, tokensForTomato, WORD_CAP } from './rules'
@@ -35,6 +35,7 @@ import { dayMeant } from './day'
 import { usualTimes } from './record'
 import { NOTES_MAX, cleanTags, cleanWait, released, tagsIn, waitsInRound } from './facts'
 import { cleanLevel } from './levels'
+import { cleanFills, corrected, CORRECTS_MS, fillFor, fillRule, fillsNow, unfilled } from './fill'
 import { cleanPlace } from './place'
 import { cleanSections, foldedSections, movedSection, rankBack, sectionIn, sectionName, sectionRefused, sectionsBack, withSection } from './sections'
 import { cleanReaders, FEEDS_CAP, isGiven, withReaders } from './feeds'
@@ -97,7 +98,11 @@ export type Action =
   /** Watch a stream for this task's rules, or not; null goes back to its rules' words. */
   | { type: 'entry/watch'; id: Id; watch: boolean | null }
   /** The clerk filed an existing entry (a tray sweep): ledger, an estimate if it had none, its log line, and the day its words say where no reader here could make one out. */
-  | { type: 'entry/file'; id: Id; ledgerId: Id | null; estimateMin: number | null; log: string; model?: string; confidence?: 'sure' | 'unsure'; sessionMin?: number | null; due?: Epoch | null; notBefore?: Epoch | null }
+  | { type: 'entry/file'; id: Id; ledgerId: Id | null; estimateMin: number | null; log: string; model?: string; confidence?: 'sure' | 'unsure'; sessionMin?: number | null; due?: Epoch | null; notBefore?: Epoch | null; fill?: Fill }
+  /** What the clerk made of the rest of a task that was put into its ledger by hand. */
+  | { type: 'entry/fill'; id: Id; fill: Fill; log: string }
+  /** What the clerk filled in of a task, taken off again; what somebody changed since stays. */
+  | { type: 'entry/unfill'; id: Id }
   /** You looked at an unsure filing and left it: the question mark goes, no rule is learned. */
   | { type: 'entry/confirm'; id: Id }
   | { type: 'rule/add'; text: string }
@@ -699,6 +704,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (byClerk) {
         e.clerkFiled = { ledgerId: filing.ledgerId, model: filing.model ?? 'clerk', confidence: filing.confidence ?? 'sure' }
         clerkSession(e, filing.sessionMin)
+        fillIn(s, e, filing.fill)
       }
       log(s, now, filing.log)
       if (action.start) {
@@ -772,7 +778,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'entry/duplicate': {
       const e = s.entries.find((x) => x.id === action.id)
       if (!e) break
-      const { id: _id, history: _h, harvestedAt: _p, restoredAt: _r, clerkFiled: _c, putOffs: _o, ringMin: _m, next: _n, by: _b, talk: _t, was: _w, ...same } = e
+      const { id: _id, history: _h, harvestedAt: _p, restoredAt: _r, clerkFiled: _c, filled: _f, putOffs: _o, ringMin: _m, next: _n, by: _b, talk: _t, was: _w, ...same } = e
       under(s, e, {
         ...same, id: ctx.newId(), createdAt: now, doneAt: null, tomatoes: 0,
         ...(e.subtasks ? { subtasks: e.subtasks.map((t) => ({ ...t, id: ctx.newId(), done: false })) } : {}),
@@ -861,10 +867,14 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       clerkSession(e, action.sessionMin)
       // A day that can still be read in its title was left there on purpose: the words were meant as they are written.
       if (!e.repeat && !readLine(e.title, [], now, s.settings.calendar.tz, s.settings.reminders.morningMin).said) clerksDay(e, action, s.settings.calendar.tz, now)
-      if (action.ledgerId === e.ledgerId) break
+      if (action.ledgerId === e.ledgerId) {
+        if (fillIn(s, e, action.fill)) log(s, now, action.log)
+        break
+      }
       moveInto(s, e, action.ledgerId)
       e.clerkFiled = { ledgerId: action.ledgerId, model: action.model ?? 'clerk', confidence: action.confidence ?? 'sure' }
       if (e.estimateMin === null && action.estimateMin !== null) e.estimateMin = clampEstimate(action.estimateMin)
+      fillIn(s, e, action.fill)
       // Filed while on the desk (captured and started): the block follows it to its ledger.
       if (s.desk.block?.entryId === e.id) {
         s.desk.block.ledgerId = e.ledgerId
@@ -872,6 +882,18 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         if (cycles(s.desk.plan)) s.desk.plan.anchorLedgerId = e.ledgerId
       }
       if (typeof action.log === 'string' && action.log.trim()) log(s, now, action.log)
+      break
+    }
+    case 'entry/fill': {
+      const e = s.entries.find((x) => x.id === action.id && x.doneAt === null)
+      if (e && fillIn(s, e, action.fill)) log(s, now, action.log)
+      break
+    }
+    case 'entry/unfill': {
+      const e = s.entries.find((x) => x.id === action.id)
+      if (!e?.filled) break
+      Object.assign(e, unfilled(e))
+      for (const k of ['filled', 'tags', 'subtasks'] as const) if (e[k] === undefined) delete e[k]
       break
     }
     case 'entry/confirm': {
@@ -2077,6 +2099,7 @@ function updateEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, p: Entry
   if (!e) return
   if (p.title !== undefined && p.title.trim()) e.title = p.title.trim()
   if (typeof p.heard === 'number' && p.heard <= now) e.heard = Math.max(e.heard ?? 0, p.heard)
+  const had = { level: e.level, sectionId: e.sectionId, tags: e.tags, estimateMin: e.estimateMin }
   const rang = e.remindAt && e.remindAt <= now ? wallClock(e.remindAt, s.settings.calendar.tz).minutes : null
   planPatch(e, p, s.settings.calendar.tz)
   if (p.repeat !== undefined) Object.assign(e, repeatSet(e, p.repeat, now, s.settings.calendar.tz, p.due !== undefined))
@@ -2088,7 +2111,7 @@ function updateEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, p: Entry
   if (p.ledgerId !== undefined) {
     const to = validLedger(s, p.ledgerId)
     // On its way through the ledgers with ] it has taught the first one it came to: what is meant is where it ends.
-    const taught = e.clerkFiled ? undefined : s.houseRules.find((r) => r.learnedFrom && !r.learnedFrom.chore && r.learnedFrom.title === e.title && r.learnedFrom.toLedgerId === e.ledgerId && now - r.createdAt < STILL_MOVING_MS)
+    const taught = e.clerkFiled ? undefined : s.houseRules.find((r) => r.learnedFrom && !r.learnedFrom.chore && !r.learnedFrom.fill && r.learnedFrom.title === e.title && r.learnedFrom.toLedgerId === e.ledgerId && now - r.createdAt < STILL_MOVING_MS)
     // Moving an entry the clerk filed is a correction: it becomes a house rule.
     if (e.clerkFiled && to !== e.clerkFiled.ledgerId) {
       const ruleId = learnRule(s, ctx, e.title, e.clerkFiled.ledgerId, to)
@@ -2119,6 +2142,9 @@ function updateEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, p: Entry
     if (tags.length) e.tags = tags
     else delete e.tags
   }
+  // In another ledger it stands under another heading: that corrects nothing, and is the person's from here on.
+  if (p.ledgerId !== undefined && e.filled) e.filled = e.filled.filter((k) => k !== 'section')
+  if (e.filled) correctFill(s, ctx, e, corrected(had, e, e.filled))
   const b = s.desk.block
   if (b?.entryId === e.id) {
     b.ledgerId = e.ledgerId
@@ -2802,12 +2828,34 @@ const ledgerName = (s: MayorlyState, id: Id | null) => s.ledgers.find((l) => l.i
 
 /** One correction, one rule, in plain words the clerk can read back. The same correction twice does not make two. */
 function learnRule(s: MayorlyState, ctx: Ctx, title: string, from: Id | null, to: Id | null): Id {
-  const dup = s.houseRules.find((r) => r.learnedFrom && r.learnedFrom.title.toLowerCase() === title.toLowerCase() && r.learnedFrom.toLedgerId === to)
+  const dup = s.houseRules.find((r) => r.learnedFrom && !r.learnedFrom.fill && r.learnedFrom.title.toLowerCase() === title.toLowerCase() && r.learnedFrom.toLedgerId === to)
   if (dup) return dup.id
   const id = ctx.newId()
   const text = `Entries like "${title}" go to ${ledgerName(s, to)}, not ${ledgerName(s, from)}.`
   s.houseRules.push({ id, text, createdAt: ctx.now, learnedFrom: { title, fromLedgerId: from, toLedgerId: to } })
   return id
+}
+
+/** Somebody changed what the clerk had filled in: from here on it is theirs, and said soon after the task was written down it teaches the clerk, one rule for each part of it. */
+function correctFill(s: MayorlyState, ctx: Ctx, e: Entry, kinds: FillKind[]) {
+  const left = e.filled!.filter((k) => !kinds.includes(k))
+  if (left.length) e.filled = left
+  else delete e.filled
+  if (ctx.now - e.createdAt > CORRECTS_MS) return
+  for (const fill of kinds) {
+    const text = cut(fillRule(s, e, fill), 300)
+    const was = s.houseRules.find((r) => r.learnedFrom?.fill === fill && r.learnedFrom.title.toLowerCase() === e.title.toLowerCase())
+    if (was) was.text = text
+    else s.houseRules.push({ id: ctx.newId(), text, createdAt: ctx.now, learnedFrom: { title: e.title, fromLedgerId: e.ledgerId, toLedgerId: e.ledgerId, fill } })
+    log(s, ctx.now, `house rule learned: ${brief(text, 80)}`)
+  }
+}
+
+/** What the AI clerk made of the rest of a line, where the person lets it and the task has none. */
+function fillIn(s: MayorlyState, e: Entry, fill: Fill | undefined): boolean {
+  const patch = fillFor(e, fill, s.ledgers, fillsNow(s.settings.clerk))
+  if (patch) Object.assign(e, patch)
+  return !!patch
 }
 
 /** What a chore's rule says of how often it is done. */
@@ -3057,6 +3105,8 @@ function sanitiseClerk(c: Partial<ClerkSettings> | undefined): ClerkSettings {
     createLedgers: typeof c?.createLedgers === 'boolean' ? c.createLedgers : base.createLedgers,
     consolidate: typeof c?.consolidate === 'boolean' ? c.consolidate : base.consolidate,
     minConfidence: c?.minConfidence === null || c?.minConfidence === undefined || !Number.isFinite(n) ? null : Math.min(0.99, Math.max(0.5, Math.round(n * 100) / 100)),
+    fill: typeof c?.fill === 'boolean' ? c.fill : base.fill,
+    fills: cleanFills(c?.fills, base.fills),
   }
 }
 

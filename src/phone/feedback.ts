@@ -1,3 +1,4 @@
+import { android } from './android'
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { useSyncExternalStore } from 'react'
 import { BUILD } from '../shared/build'
@@ -38,7 +39,7 @@ export function useFeedback(): { shot: string | null; n: number } | null {
 }
 
 export function submitFeedback(text: string, screenshot: string | null): Promise<FeedbackSent> {
-  return sendFeedback(API_URL, sessionToken(), 'iphone', `${BUILD.version} (${BUILD.commit})`, { text, screenshot })
+  return sendFeedback(API_URL, sessionToken(), android ? 'android' : 'iphone', `${BUILD.version} (${BUILD.commit})`, { text, screenshot })
 }
 
 /** What this account sent, where it stands, and the rest of the board (MAYOR-74). ?demo has a sample. */

@@ -1,3 +1,4 @@
+import { android } from '../android'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowsClockwise, MagnifyingGlass, MapPin, NavigationArrow, X } from '@phosphor-icons/react'
 import { cleanPlace, PLACE_STEPS, placesKnown, stepOfPlace, type Entry, type MayorlyState, type TaskPlace } from '@core/index'
@@ -46,7 +47,7 @@ export function AtPlace({ s, e, set }: { s: MayorlyState; e: Entry; set: (place:
             {PLACE_STEPS.map((x) => chip(x.label, stepOfPlace(p.radius).id === x.id, () => set({ ...p, radius: x.m })))}
           </div>
           {no && <div className="place-no"><p role="status">{no}</p>{s.settings.reminders.on && <button type="button" className="btn" onClick={() => { tap(); openContactsSettings() }}>Open Settings</button>}</div>}
-          {!here && <p className="help">It rings on your iPhone.</p>}
+          {!here && <p className="help">{android ? 'Place reminders ring only on iPhone.' : 'It rings on your iPhone.'}</p>}
           <div className="place-acts">
             {here && <button type="button" className="btn" onClick={() => { tap(); show(true) }}><ArrowsClockwise size={18} />Another place</button>}
             <button type="button" className="btn" onClick={() => { tap(); give(null) }}><X size={18} />Take it off</button>

@@ -61,6 +61,8 @@ export interface Entry {
   doneAt: Epoch | null
   /** Set when the AI clerk chose the ledger; cleared once you move it, which teaches the clerk a house rule. `unsure` shows as a question mark. */
   clerkFiled?: { ledgerId: Id | null; model: string; confidence: 'sure' | 'unsure' }
+  /** What the AI clerk filled in of it, since its line left it out, and nobody has changed since (core/fill.ts). */
+  filled?: FillKind[]
   /** Tomatoes grown on this entry and not yet harvested. They pay out as coins when the entry is cleared. */
   tomatoes: number
   /** When the entry was cleared and its tomatoes paid. */
@@ -443,7 +445,7 @@ export interface HouseRule {
   text: string
   createdAt: Epoch
   /** The correction this rule was learned from, if it was. */
-  learnedFrom?: { title: string; fromLedgerId: Id | null; toLedgerId: Id | null; /** It is about a chore: that it is one, or none, or how often. One rule for each. */ chore?: true }
+  learnedFrom?: { title: string; fromLedgerId: Id | null; toLedgerId: Id | null; /** It is about a chore: that it is one, or none, or how often. One rule for each. */ chore?: true; /** It is about that part of a task, which the clerk had filled in otherwise. */ fill?: FillKind }
 }
 
 /**
@@ -1073,6 +1075,9 @@ export interface AutoSwitchRules {
 /** What the clerk does with an instruction of that kind: do it (with Undo), ask first, or never. */
 export type ClerkAllow = 'auto' | 'ask' | 'never'
 
+/** What the clerk can fill in of a new task beside its ledger: how much it matters, the heading it stands under, the person's own tags, how long it takes, its steps. */
+export type FillKind = 'level' | 'section' | 'tags' | 'estimate' | 'steps'
+
 export interface ClerkSettings {
   /** Per kind of instruction typed into Alt+N: settings (work hours, days off, sessions) and recipes (daily entries, shortcuts). */
   allow: { settings: ClerkAllow; recipes: ClerkAllow }
@@ -1082,6 +1087,9 @@ export interface ClerkSettings {
   consolidate: boolean
   /** How sure it must be, 0.5 to 0.99, for either; null takes the level tuned by trial for its model. */
   minConfidence: number | null
+  /** Fill in what a new task's line leaves out, of what `fills` says. What the line says itself always stands. */
+  fill: boolean
+  fills: Record<FillKind, boolean>
 }
 
 export type AlarmKind = 'work' | 'rest'

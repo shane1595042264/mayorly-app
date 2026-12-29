@@ -7,6 +7,7 @@
 
 import { acceleratorHere, acceleratorKey } from '../../../shared/accelerator'
 
+export const IS_LINUX = typeof window !== 'undefined' && window.mayorly?.linux === true
 export const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** 't' for KeyT however it was modified, '3' for Digit3, otherwise the key name ('Escape', 'Enter'). */
@@ -55,7 +56,7 @@ export function acceleratorOf(e: KeyboardEvent): string | null {
 
 /** Why this key event cannot be a global hotkey, in words, or null when it can. */
 export function hotkeyRefusal(e: KeyboardEvent): string | null {
-  if (!hasHotkeyModifier(e)) return IS_MAC ? 'Hold Control, Option or Cmd with the key' : 'Hold Ctrl, Alt or the Windows key with the key'
+  if (!hasHotkeyModifier(e)) return IS_MAC ? 'Hold Control, Option or Cmd with the key' : IS_LINUX ? 'Hold Ctrl, Alt or Super with the key' : 'Hold Ctrl, Alt or the Windows key with the key'
   if (!acceleratorKey(e)) return `The ${e.key === ' ' ? 'Space' : e.key} key cannot be in a hotkey. Press another`
   return null
 }

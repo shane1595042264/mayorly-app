@@ -12,8 +12,8 @@
 // And on both desktops it stops a build without voice's engine (electron-builder.yml, extraResources): a package that is
 // not there is only a warning to electron-builder, and the app would go out unable to listen.
 const { execFileSync } = require('node:child_process')
-const { chmodSync, copyFileSync, existsSync } = require('node:fs')
-const { join } = require('node:path')
+const { chmodSync, copyFileSync, existsSync, readdirSync } = require('node:fs')
+const { dirname, join } = require('node:path')
 const { Arch } = require('electron-builder')
 
 const HELPERS = ['ai-watch', 'contacts', 'busy', 'keyguard', 'mute', 'speak', 'press', 'shot', 'grab', 'dates']
@@ -21,10 +21,26 @@ const HELPERS = ['ai-watch', 'contacts', 'busy', 'keyguard', 'mute', 'speak', 'p
 exports.default = async function afterPack(context) {
   const platform = context.electronPlatformName
   const mac = join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
-  const resources = platform === 'win32' ? join(context.appOutDir, 'resources') : mac
+  const resources = platform === 'win32' || platform === 'linux' ? join(context.appOutDir, 'resources') : mac
   if (platform !== 'mas') {
     const engine = join(resources, 'voice-engine', 'node_modules', `sherpa-onnx-${platform === 'win32' ? 'win' : platform}-${Arch[context.arch]}`, 'sherpa-onnx.node')
     if (!existsSync(engine)) throw new Error(`No voice engine for this build: ${engine} (npm ci, and scripts/voice-engine.mjs for the other Mac)`)
+    if (platform === 'linux') {
+      // The builder copies the app over its generated AppRun, which otherwise disables the sandbox on some hosts.
+      const launcher = join(context.appOutDir, 'AppRun')
+      copyFileSync(join(__dirname, 'AppRun'), launcher)
+      chmodSync(launcher, 0o755)
+      const dir = dirname(engine)
+      const libraries = readdirSync(dir).filter((name) => /\.so(\.|$)/.test(name))
+      if (!libraries.length) throw new Error('Missing Linux voice libraries')
+      // Each dependency resolves its own neighbours. Do not change the search path for the rest of the app.
+      for (const file of new Set([engine, ...libraries.map((name) => join(dir, name))])) {
+        execFileSync('patchelf', ['--set-rpath', '$ORIGIN', file])
+      }
+      const env = { ...process.env }
+      delete env.LD_LIBRARY_PATH
+      execFileSync(process.execPath, ['-e', 'require(process.argv[1]); require(process.argv[2])', engine, join(resources, 'voice-engine/node_modules/sherpa-onnx-node')], { env, stdio: 'inherit' })
+    }
   }
   if (platform !== 'darwin') return
   execFileSync(process.execPath, [join(__dirname, 'mac-watch.mjs')], { stdio: 'inherit' })

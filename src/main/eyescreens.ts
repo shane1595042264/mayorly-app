@@ -84,7 +84,7 @@ export class EyeScreens {
       const up = () => {
         if (c.win.isDestroyed() || !this.covers.includes(c)) return
         c.win.webContents.send(IPC.eyes, this.shows(c.win.webContents))
-        c.win.setOpacity(0)
+        if (process.platform !== 'linux') c.win.setOpacity(0)
         c.win.setBounds(c.bounds)
         c.win.showInactive()
         c.win.moveTop()
@@ -159,6 +159,11 @@ export class EyeScreens {
 
   private fade(c: Cover, to: number, ms: number) {
     if (c.fade) clearInterval(c.fade)
+    // Opacity is a no-op on Linux. Hide at once while the page finishes its sound.
+    if (process.platform === 'linux') {
+      if (!to) c.win.hide()
+      return
+    }
     const from = c.win.getOpacity()
     const t0 = Date.now()
     const step = () => {
@@ -179,7 +184,7 @@ export class EyeScreens {
       show: false,
       frame: false,
       backgroundColor: '#000000',
-      opacity: 0,
+      opacity: process.platform === 'linux' ? 1 : 0,
       hasShadow: false,
       roundedCorners: false,
       resizable: false,

@@ -1,3 +1,4 @@
+import { onLinuxPath } from './linux'
 import { execFile } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -63,6 +64,7 @@ export function claudeHookStatus(file = SETTINGS): ClaudeHookStatus {
  * shell's PATH, so there the hook names the file itself.
  */
 export async function findNode(): Promise<string | null> {
+  if (process.platform === 'linux') return onLinuxPath('node')
   // Windows: the hook runs `node` from the PATH, which Claude Code and Codex share with Mayorly
   // (all three started from Explorer), so Node.js is there for them if where.exe finds it here.
   if (process.platform === 'win32') {

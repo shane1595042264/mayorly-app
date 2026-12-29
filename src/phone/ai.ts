@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from 'react'
-import { placeInShelf, type Action, type FileRef } from '@core/index'
+import { placeInShelf, type Action, type FileRef, type MayorlyState } from '@core/index'
 import type { AiPublic, ClerkNotice } from '../shared/bridge'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { KeySync } from '../shared/ai/keysync'
 import type { Room } from '../shared/meaning'
-import { makeCapture, whenLabel, type TimeAsk } from '../shared/capture'
+import { filedSince, makeCapture, whenLabel, type TimeAsk } from '../shared/capture'
 import { onSessionToken, sessionToken } from './account'
 import type { PhoneEngine } from './engine'
 import { afterAct, beginAct } from './feel'
@@ -107,6 +107,11 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
       void clerk?.refreshFree()
     }
   })
+}
+
+/** Tasks just put into a ledger by hand, since `had`: what their lines leave out is filled in once the clerk answers, where this phone has one; else a computer does as it hears of them. */
+export const fillAdded = (had: MayorlyState): void => {
+  if (engineRef) void capture?.fillNew(filedSince(had, engineRef.state))
 }
 
 /** What lets go of the line whose time is asked for, once it is on the calendar or a task. */

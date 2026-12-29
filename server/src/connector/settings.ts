@@ -52,6 +52,7 @@ export const settingsShape = {
   clerk: z.strictObject({
     may_start_ledgers: on, may_fold_ledgers: on, min_confidence: z.number().min(0.5).max(0.99).nullable().optional().describe('How sure it must be; null lets Mayorly tune it.'),
     instructions_settings: allow, instructions_recipes: allow,
+    fill_in: z.strictObject({ on, priority: on, section: on, tags: on, estimate: on, steps: on }).optional().describe('What the AI fills in of a new task where its line leaves it out; on: any of it at all.'),
   }).optional().describe('What the AI clerk may do on its own.'),
   keymap: z.record(z.string().regex(/^[a-z]+\.[A-Za-z]+$/), z.array(z.string().max(30)).max(2)).optional().describe('Keys inside the app by action id, such as {"list.down": ["j"]}; [] puts that action back to its default. Ids are on the Keymap screen in the app.'),
   hidden_market_ideas: z.array(z.string().max(120)).max(50).optional(),

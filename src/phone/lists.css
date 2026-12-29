@@ -142,3 +142,9 @@ button.stats:active > .stat { background: var(--raised); }
 .mark.is-wait > span:first-child { max-width: min(100%, calc(210 * var(--px))); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .task-sheet .link-strip { margin-top: 8px; }
 textarea.field.is-line { min-height: 52px; padding: 14px 16px; line-height: 1.4; overflow: hidden; }
+
+/* What the AI filled in of a task, with the way to take it off again. */
+.task-filled { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; }
+.task-filled > svg { flex: none; }
+.task-filled > span { flex: 1; min-width: 0; }
+.task-filled > .btn { flex: none; }

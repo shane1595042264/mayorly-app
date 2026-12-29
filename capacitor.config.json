@@ -20,8 +20,9 @@
         "list"
       ]
     },
-    "Keyboard": {
-      "resizeOnFullScreen": true
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
     }
   },
   "android": {

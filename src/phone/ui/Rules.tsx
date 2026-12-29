@@ -1,10 +1,10 @@
 import { X } from '@phosphor-icons/react'
-import type { ClerkSettings, HouseRule } from '@core/index'
+import { FILL_KINDS, FILL_NAMES, type ClerkSettings, type HouseRule } from '@core/index'
 import { tap } from '../feel'
 import { ALLOW, ALLOWED } from '../rules'
 import { act, useMayorly } from '../store'
 import { ScopedRow } from './ScopedRow'
-import { AddLine, Kept, Seg, Sheet, Toggle } from './parts'
+import { AddLine, Kept, Seg, SettingRow, Sheet, Toggle } from './parts'
 import { useSaid } from './SetupParts'
 
 // The clerk's standing instructions, and what it may do without asking. Most rules are learned: something it filed is
@@ -51,6 +51,14 @@ export function Rules({ onClose }: { onClose: () => void }) {
       <p className="help setup-lead">In Capture, as you would say it: "set work to weekdays 7am to 4pm", or "every workday add Water the ferns". A line that begins with ! is always read as one.</p>
       {allow('settings', 'Settings', 'Work hours, days off, how long a session is.')}
       {allow('recipes', 'Recipes', 'Tasks it adds on their days.')}
+
+      <h3 className="section-title">New tasks</h3>
+      <p className="help setup-lead">What your line leaves out, the AI fills in. What you write yourself always stands, and changing what it filled in teaches it.</p>
+      <div className="list">
+        <ScopedRow k="clerk.fill" title="Fill in new tasks"><Toggle label="Fill in new tasks" on={clerk.fill} onChange={(fill) => set({ fill })} /></ScopedRow>
+        {clerk.fill && <ScopedRow k="clerk.fills" title="What it fills in">{null}</ScopedRow>}
+        {clerk.fill && FILL_KINDS.map((k) => <SettingRow key={k} title={FILL_NAMES[k]}><Toggle label={`Fill in: ${FILL_NAMES[k]}`} on={clerk.fills[k]} onChange={(v) => set({ fills: { ...clerk.fills, [k]: v } })} /></SettingRow>)}
+      </div>
 
       <h3 className="section-title">What it may do with ledgers</h3>
       <div className="list">

@@ -27,6 +27,15 @@ const TEXT = JSON.stringify(SESSION)
 describe('the sign-in and the AI keys', () => {
   beforeEach(() => void vi.spyOn(console, 'warn').mockImplementation(() => {}))
 
+  it('never uses a plain file for an Android secret, even if the plugin fails', async () => {
+    const files = { write: vi.fn(), read: vi.fn(), remove: vi.fn() }
+    const secrets = secretsOf(() => null, files, async () => {}, true)
+    await expect(secrets.write('session', SESSION)).rejects.toThrow()
+    expect(await secrets.read('session')).toBeNull()
+    expect(files.write).not.toHaveBeenCalled()
+    expect(files.read).not.toHaveBeenCalled()
+  })
+
   it('move from their files into the keychain once, and a file goes only after the keychain gave it back', async () => {
     const p = phone({ files: { 'session.json': TEXT } })
     expect(await p.secrets.read('session')).toEqual(SESSION)

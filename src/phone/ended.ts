@@ -1,4 +1,4 @@
-import { LocalNotifications } from '@capacitor/local-notifications'
+import { scheduleHere } from './channels'
 import { askedChore, nextChore, type Action, type MayorlyState } from '@core/index'
 import { END, type Alarm } from './alarms'
 import type { EndAct } from './endings'
@@ -67,7 +67,7 @@ function sayChore(s: MayorlyState, now: number): void {
   if (!a?.chore || a.done) return
   const kind = `${END}chore` as const
   const it = { id: CHORE_ID, title: 'Another chore', body: `${a.chore.title}.`, ...(a.others.length ? { actionTypeId: kind } : {}), extra: { kind, of: null, when: now } }
-  if (native) void LocalNotifications.schedule({ notifications: [it] }).catch(() => {})
+  if (native) void scheduleHere([it]).catch(() => {})
   else void navigator.serviceWorker?.ready.then((reg) => reg.showNotification(it.title, noticeOf(it))).catch(() => {})
 }
 

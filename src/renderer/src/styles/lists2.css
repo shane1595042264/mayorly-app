@@ -38,3 +38,9 @@
 .flow-plan { flex: none; }
 
 @media (prefers-reduced-motion: reduce) { .drops { animation: none; } }
+
+/* What the AI filled in of a task, over its fields, with the way to take it off again. */
+.sheet-filled { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.sheet-filled > svg { flex: none; }
+.sheet-filled > span { flex: 1; min-width: 0; }
+.sheet-filled > .btn { flex: none; }

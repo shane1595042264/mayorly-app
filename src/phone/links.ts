@@ -1,10 +1,13 @@
+import { keepDraft } from '../renderer/src/lib/useDraft'
+import { android } from './android'
+import { Phone } from './phone'
 import { App as CapApp } from '@capacitor/app'
 import { DECK_PLACE, PHONE_PLACE, parseLink, stepOfLink } from '../shared/deeplink'
 import { openLinksWith } from '../renderer/src/lib/Linked'
 import { captureLine, sweepTray } from './ai'
 import { announce } from './feel'
 import { native } from './platform'
-import { openedBy } from './shared'
+import { opened, openedBy } from './shared'
 import { act, current } from './store'
 import { closeTask, openTask } from './taskacts'
 import { showToast } from './toast'
@@ -52,6 +55,18 @@ export function follow(raw: string): void {
 
 export function startLinks(): void {
   openLinksWith((href) => (href.startsWith('mayorly:') ? follow(href) : void window.open(href, '_blank', 'noopener')))
+  if (android) {
+    void Phone.addListener('share', ({ text }) => {
+      keepDraft('capture', text)
+      bring('capture')
+    })
+    void CapApp.addListener('appUrlOpen', ({ url }) => {
+      const widget = /^mayorly:\/\/(desk|task\/[^/?#]+)$/i.test(url) && openedBy(url)
+      if (widget) opened(widget)
+      else follow(url)
+    })
+    return
+  }
   // iOS holds an address back until somebody listens, so one that started Mayorly is heard too. A widget's is shared.ts's.
   if (native) void CapApp.addListener('appUrlOpen', ({ url }) => { if (!openedBy(url)) follow(url) })
 }

@@ -17,7 +17,7 @@ const dir = mkdtempSync(join(tmpdir(), 'eyes-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 let files = 0
 
-function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eyes${++files}.json`)) {
+function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eyes${++files}.json`), linux = false) {
   let n = 0
   const newId = () => `id${++n}`
   let state: MayorlyState = sampleState(Date.now(), newId)
@@ -45,7 +45,7 @@ function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eye
     hold: () => shell.hold,
     open: () => shell.open,
     idle: () => shell.idle,
-    busy: { want: (on) => (shell.wanted = !!on), why: () => shell.why, calls: () => [], ask: async () => [], hears: async () => [], blind: () => shell.blind, stop: () => (shell.wanted = false) },
+    busy: linux ? null : { want: (on) => (shell.wanted = !!on), why: () => shell.why, calls: () => [], ask: async () => [], hears: async () => [], blind: () => shell.blind, stop: () => (shell.wanted = false) },
     ring: (r) => rings.push([at(), r ? Math.round(r.full * 100) : -1, !r ? 'off' : r.rate > 0 ? 'fills' : r.rate < 0 ? 'drains' : 'stands']),
     covers: {
       warm: () => screens.push([at(), 'warm']),
@@ -98,6 +98,17 @@ describe('the eye break on a computer', () => {
     expect(w.screens).toEqual([[1200, 'warm'], [1205, 'black 20s everywhere with sound'], [1225, 'over']])
     expect(w.rule.up()).toBe(false)
     expect(w.shell.wanted).toBe(false)
+  })
+
+  it('on Linux still waits for a pause when there is no call reader', () => {
+    const w = setup(undefined, undefined, undefined, true)
+    w.shell.idle = 0
+    vi.advanceTimersByTime(21 * MIN)
+    expect(w.screens.some(([, d]) => d.startsWith('black'))).toBe(false)
+    w.shell.idle = 3000
+    vi.advanceTimersByTime(MIN)
+    expect(w.screens.map(([, d]) => d)).toContain('black 20s everywhere with sound')
+    w.rule.stop()
   })
 
   it('has whatever video is on wait from the black to its end, unless that is off', () => {

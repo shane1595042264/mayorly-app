@@ -1,3 +1,4 @@
+import { android } from './android'
 import { App as CapApp } from '@capacitor/app'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import type { PhoneEngine } from './engine'
@@ -46,7 +47,7 @@ const parsed = (text: string | null | undefined): unknown => {
  * keychain, or was written because that would not take it. It moves over, and is deleted only once the keychain has
  * given back the very same. What is asked of one secret is done in the order it was asked.
  */
-export function secretsOf(kept: () => Omit<KeptPlugin, 'widgets'> | null, files: Files, wait: (ms: number) => Promise<void>) {
+export function secretsOf(kept: () => Omit<KeptPlugin, 'widgets'> | null, files: Files, wait: (ms: number) => Promise<void>, sealedOnly = false) {
   const queue = new Map<Secret, Promise<unknown>>()
   const inTurn = <T>(name: Secret, job: () => Promise<T>): Promise<T> => {
     const done = (queue.get(name) ?? Promise.resolve()).then(job, job)
@@ -61,7 +62,7 @@ export function secretsOf(kept: () => Omit<KeptPlugin, 'widgets'> | null, files:
   }
   const read = async (name: Secret): Promise<unknown> => {
     const k = kept()
-    const text = await files.read(`${name}.json`).catch(() => null)
+    const text = sealedOnly ? null : await files.read(`${name}.json`).catch(() => null)
     const plain = parsed(text)
     if (!k) return plain
     if (text !== null && plain !== null) {
@@ -80,6 +81,10 @@ export function secretsOf(kept: () => Omit<KeptPlugin, 'widgets'> | null, files:
   }
   const write = async (name: Secret, value: unknown): Promise<void> => {
     const k = kept()
+    if (sealedOnly) {
+      if (!k) throw new Error('Secure storage unavailable')
+      return k.put({ name, value: JSON.stringify(value) })
+    }
     if (!k) return files.write(`${name}.json`, value)
     try {
       await move(k, name, JSON.stringify(value))
@@ -100,7 +105,7 @@ export function secretsOf(kept: () => Omit<KeptPlugin, 'widgets'> | null, files:
   }
 }
 
-const secrets = secretsOf(() => (here() ? Kept : null), { read: (n) => readText(n), write: (n, v) => writeJson(n, v), remove: (n) => removeFile(n) }, (ms) => new Promise((done) => setTimeout(done, ms)))
+const secrets = secretsOf(() => (here() ? Kept : null), { read: (n) => readText(n), write: (n, v) => writeJson(n, v), remove: (n) => removeFile(n) }, (ms) => new Promise((done) => setTimeout(done, ms)), android)
 export const readSecret = secrets.read
 export const writeSecret = secrets.write
 export const removeSecret = secrets.remove
@@ -156,7 +161,7 @@ export const onOpened = (f: (o: Opened) => void): (() => void) => {
   asked = null
   return () => void (opens = null)
 }
-const opened = (o: Opened) => (opens ? opens(o) : void (asked = o))
+export const opened = (o: Opened) => (opens ? opens(o) : void (asked = o))
 
 /** The widgets kept up to date, and heard when one is tapped. */
 export function startWidgets(engine: PhoneEngine): void {
@@ -173,6 +178,7 @@ export function startWidgets(engine: PhoneEngine): void {
   })
   document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? void w.now() : w.soon()))
   void w.now()
+  if (android) return // One listener gets the launch intent on Android (links.ts).
   // iOS holds the address back until somebody listens, so one that started Mayorly is heard too.
   void CapApp.addListener('appUrlOpen', ({ url }) => {
     const o = openedBy(url)

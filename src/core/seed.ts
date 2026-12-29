@@ -149,7 +149,7 @@ export const DEFAULT_SETTINGS: Settings = {
   team: { on: false, lead: 'claude', roles: { claude: '', chatgpt: '', gemini: '' } },
   autoSwitch: { aiPrompt: true, streamDeath: true, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true },
   webOff: { ai: 0, streamDeath: 0, streamAd: 0, streamOpen: 0, streamMute: 0 },
-  clerk: { createLedgers: true, consolidate: true, minConfidence: null, allow: { settings: 'ask', recipes: 'ask' } },
+  clerk: { createLedgers: true, consolidate: true, minConfidence: null, allow: { settings: 'ask', recipes: 'ask' }, fill: true, fills: { level: true, section: true, tags: true, estimate: true, steps: false } },
   marketHidden: [],
   views: [],
   chores: { on: true, pick: 'order', keep: true, again: 'day' },

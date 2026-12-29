@@ -29,7 +29,7 @@ const FLOW_S = 15 * 60
 const CLAIM_S = 60
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 
-const sign = (what: 'web-signin' | 'web-claim', body: Record<string, string>, seconds: number) =>
+const sign = (what: 'phone-signin' | 'web-signin' | 'web-claim', body: Record<string, string>, seconds: number) =>
   new SignJWT(body).setProtectedHeader({ alg: 'HS256' }).setIssuer(PUBLIC_URL).setAudience(what).setExpirationTime(`${seconds}s`).sign(KEYS[0])
 
 /** What was signed for this, null when it is no such thing, has run out, or came from another browser. */
@@ -46,9 +46,9 @@ async function read(c: Context, what: 'web-signin' | 'web-claim', token: unknown
 }
 
 /** Whether a state is one of ours at all, also one that has run out: then the answer is the page's, not the connector's. */
-const ours = (state: string | undefined): boolean => {
+const ours = (state: string | undefined, audience = 'web-signin'): boolean => {
   try {
-    return JSON.parse(Buffer.from((state ?? '').split('.')[1] ?? '', 'base64url').toString()).aud === 'web-signin'
+    return JSON.parse(Buffer.from((state ?? '').split('.')[1] ?? '', 'base64url').toString()).aud === audience
   } catch {
     return false
   }
@@ -58,6 +58,66 @@ const ours = (state: string | undefined): boolean => {
 const spent = new Map<string, number>()
 const starts: Counts = new Map()
 const claims: Counts = new Map()
+
+// The browser hands back only a short-lived code. The verifier stays in the app that opened it.
+const phoneCodes = new Map<string, { challenge: string; user: string; version: number; until: number }>()
+const phoneStarts: Counts = new Map()
+const phoneClaims: Counts = new Map()
+const digest = /^[A-Za-z0-9_-]{43}$/
+const expire = (now: number) => {
+  for (const [id, code] of phoneCodes) if (code.until <= now) phoneCodes.delete(id)
+}
+
+function mountPhone(app: Hono<any>) {
+  app.get('/phone/signin', async (c) => {
+    c.header('Cache-Control', 'no-store')
+    if (limited(addressOf(c), phoneStarts, 60)) return c.text('Try again in a few minutes.', 429)
+    const challenge = c.req.query('challenge')
+    if (!challenge || !digest.test(challenge)) return c.text('Start again in Mayorly.', 400)
+    if (!google.configured()) return c.text('Google sign-in is unavailable.', 503)
+    const n = randomBytes(16).toString('base64url')
+    return c.redirect(google.authUrl(await sign('phone-signin', { n, challenge }, FLOW_S), n), 302)
+  })
+
+  onGoogle.push(async (c) => {
+    const q = c.req.query()
+    if (!ours(q.state, 'phone-signin')) return null
+    const back = (query: string) => c.redirect(`mayorly://signed-in?${query}`, 302)
+    let flow
+    try {
+      flow = await readSigned(q.state, KEYS, { issuer: PUBLIC_URL, audience: 'phone-signin' })
+    } catch {
+      return back('error=expired')
+    }
+    if (typeof flow.n !== 'string' || typeof flow.challenge !== 'string' || !digest.test(flow.challenge)) return back('error=invalid')
+    if (q.error || !q.code) return back('error=cancelled')
+    const r = await google.account(q.code, flow.n)
+    if (!r.ok) return back('error=refused')
+    const code = randomBytes(32).toString('base64url')
+    const now = Date.now()
+    expire(now)
+    phoneCodes.set(sha(code), { challenge: flow.challenge, user: r.user.id, version: r.tokenVersion, until: now + CLAIM_S * 1000 })
+    return back(`code=${code}`)
+  })
+
+  app.post('/phone/claim', bodyLimit({ maxSize: 8 * 1024 }), async (c) => {
+    c.header('Cache-Control', 'no-store')
+    if (limited(addressOf(c), phoneClaims, 60)) return c.json({ error: 'Too many tries. Wait a few minutes.' }, 429)
+    const { code, verifier } = (await c.req.json().catch(() => null)) ?? {}
+    expire(Date.now())
+    const id = typeof code === 'string' && digest.test(code) ? sha(code) : ''
+    const claim = phoneCodes.get(id)
+    if (!claim || typeof verifier !== 'string' || !/^[a-zA-Z0-9._~-]{43,128}$/.test(verifier) ||
+      createHash('sha256').update(verifier).digest('base64url') !== claim.challenge) {
+      return c.json({ error: 'That sign-in ran out. Try again.' }, 400)
+    }
+    // Consume before the first await so two requests cannot both get a session.
+    phoneCodes.delete(id)
+    const user = await userById(claim.user)
+    if (!user) return c.json({ error: 'That account no longer exists.' }, 400)
+    return c.json({ token: await issueToken(user.id, claim.version), user })
+  })
+}
 
 // ---- The page's files ----
 
@@ -117,6 +177,7 @@ async function send(c: Context, name: string, f: File) {
 const nowhere = page('Mayorly', '<h1>Mayorly in a browser</h1><p class="lede">This server was started without it.</p><p><a href="/">Mayorly</a></p>')
 
 export function mountWebApp(app: Hono<any>, dir = process.env.MAYORLY_WEB_DIR ?? join(process.cwd(), 'web')) {
+  mountPhone(app)
   const files = readFiles(dir)
 
   app.get('/app/signin', async (c) => {

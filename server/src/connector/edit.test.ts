@@ -22,7 +22,7 @@ type MayorlyState = ReturnType<typeof emptyState>
  * compile here until somebody says which tool carries it, or why none does.
  */
 const REACHED: Record<Action['type'], string | { not: string }> = {
-  'entry/capture': 'mayorly_capture', 'entry/add': 'mayorly_create_entry', 'entry/update': 'mayorly_update_entry', 'entry/note': 'mayorly_update_entry',
+  'entry/capture': 'mayorly_capture', 'entry/fill': { not: "the AI clerk's own answer; an agent says each thing itself" }, 'entry/unfill': 'mayorly_update_entry', 'entry/add': 'mayorly_create_entry', 'entry/update': 'mayorly_update_entry', 'entry/note': 'mayorly_update_entry',
   'entry/subtask-add': 'mayorly_update_entry', 'entry/subtask-toggle': 'mayorly_update_entry', 'entry/subtask-delete': 'mayorly_update_entry', 'entry/subtask-edit': 'mayorly_update_entry', 'entry/next': 'mayorly_update_entry',
   'entry/say': { not: 'other people read it: what is said to them is the person\'s own to write' }, 'entry/unsay': { not: 'the same' },
   'entry/subtask-move': { not: 'checklist gives the whole list, in its order' }, 'entry/subtask-promote': { not: 'mayorly_create_entry, and remove_checklist' }, 'entry/duplicate': { not: 'mayorly_create_entry with the same fields' },

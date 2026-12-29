@@ -6,7 +6,7 @@ import { standsWords, type RoundRow } from '../../../shared/ai/round'
 import type { AskWho } from '../../../shared/ask'
 import { isEnter } from '../../../shared/ime'
 import { requestDeckTab } from '../lib/deckTab'
-import { IS_MAC } from '../lib/keys'
+import { IS_MAC, IS_LINUX } from '../lib/keys'
 import { PLAN_LOOK } from '../lib/planLook'
 import { useLeave } from '../lib/useLeave'
 import { keysOf, Shortcut, useKeyboard } from './ShortcutBox'
@@ -40,7 +40,7 @@ export function Askers({ v, set, who, mine }: { v: VoiceSettings; set: SetVoice;
     <div className="field">
       <span className="field-label caps">Automatic goes to</span>
       <ul className="askers">
-        {v.askers.map((a) => (
+        {v.askers.filter((a) => !IS_LINUX || (known(a.id) && a.id !== 'skydive')).map((a) => (
           <One
             key={a.id} a={a} row={who.round.find((r) => r.id === a.id)} label={a.keys ? keysOf({ keys: a.keys, at: a.at }, keyboard) : ''} fresh={a.id === fresh}
             ours={!!a.keys && mine.some((k) => comboOf(k) === comboOf(a.keys!))}
@@ -50,11 +50,11 @@ export function Askers({ v, set, who, mine }: { v: VoiceSettings; set: SetVoice;
       </ul>
       <p className="field-help">
         {next ? <>Next: <b>{next.name}</b>. </> : 'None of them can be asked just now. '}
-        {v.askBy === 'turns' ? 'They take turns, and the one with the most left before its reset gets the most of them.' : 'The first of these that can.'} Say a name to ask a certain one: "ask Skydive".
+        {v.askBy === 'turns' ? 'They take turns, and the one with the most left before its reset gets the most of them.' : 'The first of these that can.'} Say a name to ask a certain one: "ask {IS_LINUX ? 'Claude' : 'Skydive'}".
       </p>
       <div className="form-actions">
         <button type="button" className="btn" onClick={() => requestDeckTab('AI')}>Their order, and signing in</button>
-        {v.askers.filter((a) => !known(a.id)).length < MOST && <button type="button" className="btn" onClick={add}><Plus size={14} weight="bold" aria-hidden /> Add another AI app</button>}
+        {!IS_LINUX && v.askers.filter((a) => !known(a.id)).length < MOST && <button type="button" className="btn" onClick={add}><Plus size={14} weight="bold" aria-hidden /> Add another AI app</button>}
       </div>
     </div>
   )

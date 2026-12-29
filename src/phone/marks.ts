@@ -24,6 +24,7 @@ function set(to: ReadonlySet<Id> | null) {
 }
 
 /** What is marked, in no order; null while nobody is marking. */
+export const marking = () => marked !== null
 export const useMarks = (): ReadonlySet<Id> | null => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => marked)
 /** Marked ones in the order they stand, which is the order they are done in. */
 export const markedOnes = (): Id[] => shown.filter((id) => marked?.has(id))

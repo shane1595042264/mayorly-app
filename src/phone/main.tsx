@@ -1,3 +1,4 @@
+import { onGrant } from './channels'
 import { StrictMode } from 'react'
 import { IconContext } from '@phosphor-icons/react'
 import { MotionConfig } from 'motion/react'
@@ -55,6 +56,16 @@ async function boot() {
   if (applyStagedAtLaunch()) return
   // Before anything is drawn: the room the clock and the home bar take, whether WebKit said or not.
   if (platformName === 'ios') keepSafeArea()
+  if (platformName === 'android') {
+    document.documentElement.classList.add('android')
+    const reveal = () => requestAnimationFrame(() => {
+      const field = document.activeElement
+      if (field?.matches('input, textarea, [contenteditable=true]')) field.scrollIntoView({ block: 'nearest' })
+    })
+    window.addEventListener('resize', reveal)
+    window.visualViewport?.addEventListener('resize', reveal)
+    document.addEventListener('focusin', reveal)
+  }
   // One line in the device log saying what this bundle can reach natively, for diagnosing an install.
   if (isParked()) return root.render(<Elsewhere here={unpark} />)
   readAddress()
@@ -91,6 +102,7 @@ async function start(goOn = false) {
   engine.start()
   onForce(() => void showDesk(engine.state, engine.deviceId))
   onAgain(() => void showDesk(engine.state, engine.deviceId, true))
+  if (platformName === 'android') onGrant(() => void showDesk(engine.state, engine.deviceId, true))
   startAlarms(engine)
   startRings(engine)
   startGuests(engine)

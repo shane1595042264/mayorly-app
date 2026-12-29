@@ -40,6 +40,7 @@ export function makeVoiceService(o: VoiceParts): VoiceService {
 
   const service = voiceService({
     ...o,
+    linux: process.platform === 'linux',
     ears: realEars(dir),
     speaker: speaker(),
     unable: () =>
@@ -49,13 +50,16 @@ export function makeVoiceService(o: VoiceParts): VoiceService {
       !existsSync(join(engineRoot(), 'node_modules/sherpa-onnx-node/package.json')) ? 'this build came without its voice engine' : null,
     access: {
       now() {
+        if (process.platform === 'linux') return 'granted'
         const said = systemPreferences.getMediaAccessStatus('microphone')
         if (said === 'denied' || said === 'restricted') return 'refused'
         // Windows asks nobody: opening it tells.
         return mac && said !== 'granted' ? 'unasked' : 'granted'
       },
       ask: () => o.asking(() => systemPreferences.askForMediaAccess('microphone')),
-      open: () => void shell.openExternal(mac ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone' : 'ms-settings:privacy-microphone'),
+      open: () => {
+        if (process.platform !== 'linux') void shell.openExternal(mac ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone' : 'ms-settings:privacy-microphone')
+      },
     },
     models: {
       have: () => haveModels(dir),

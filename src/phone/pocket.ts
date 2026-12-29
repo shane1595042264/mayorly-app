@@ -1,3 +1,5 @@
+import { android } from './android'
+import { LocalNotifications } from '@capacitor/local-notifications'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import type { PhoneEngine } from './engine'
 import { foundOf, type FoundTask } from './outside'
@@ -118,6 +120,18 @@ export const setSearchable = async (on: boolean): Promise<boolean> => (running ?
 
 /** `account`: what account.ts has, given here so that neither of the two needs the other. */
 export function startPocket(engine: PhoneEngine, account: { fresh: (ms: number) => Promise<unknown>; onToken: (fn: (token: string | null) => void) => void }): void {
+  if (android) {
+    // A first grant or a change in Settings can make a previously silent desk visible.
+    let allowed = false
+    const look = async () => {
+      const next = (await LocalNotifications.checkPermissions()).display === 'granted'
+      if (next !== allowed) anew.forEach((fn) => fn())
+      allowed = next
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void look() })
+    void look()
+    return
+  }
   if (!pocketAvailable() || engine.scratch) return
   const p = (running = pocketOf({ plugin: Pocket, tasks: () => foundOf(engine.state), mark: () => engine.mark as ReturnType<PocketDeps['mark']>, fresh: account.fresh, again: () => anew.forEach((fn) => fn()) }))
   account.onToken(() => void p.account())
