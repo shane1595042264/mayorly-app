@@ -1128,3 +1128,14 @@ textarea.field.task-notes { min-height: 76px; max-height: 38dvh; overflow-y: aut
 /* A choice of a few, at a row's end. */
 .field.lead { width: auto; min-width: 118px; max-width: 46%; min-height: 40px; padding: 6px 12px; text-align: right; text-align-last: right; appearance: none; }
 .task-skip { margin-top: 10px; }
+
+/* Capacitor supplies the same insets to WebViews that do not yet report them in env(). */
+:root.android {
+  --kept-t: var(--safe-area-inset-top, 0px);
+  --kept-b: var(--safe-area-inset-bottom, 0px);
+  --safe-l: var(--safe-area-inset-left, 0px);
+  --safe-r: var(--safe-area-inset-right, 0px);
+}
+.android .app { margin-left: var(--safe-l); margin-right: var(--safe-r); }
+.android :is(.sheet, .welc, .news-layer, .stopped, .mark-bar) { left: var(--safe-l); right: var(--safe-r); }
+.android :is(input, textarea, [contenteditable=true]) { scroll-margin-block: 12px; }

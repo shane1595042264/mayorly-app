@@ -1,3 +1,4 @@
+import { android } from './android'
 import { useSyncExternalStore } from 'react'
 import type { FlowSide } from './flowlist'
 
@@ -11,9 +12,12 @@ export type Page =
   | { kind: 'past'; side: 'cleared' | 'trash'; words: string }
   | { kind: 'record' }
 
+const under: Page[] = []
 let page: Page | null = null
 const subs = new Set<() => void>()
 export function setPage(to: Page | null) {
+  if (!to) under.length = 0
+  else if (android && page && pageKey(page) !== pageKey(to)) under.push(page)
   page = to
   subs.forEach((f) => f())
 }
@@ -38,4 +42,11 @@ export const justVisited = () => {
   const is = came
   came = false
   return is
+}
+
+export function pageBack(): boolean {
+  if (!page) return false
+  page = under.pop() ?? null
+  subs.forEach((f) => f())
+  return true
 }

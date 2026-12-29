@@ -1,3 +1,4 @@
+import { android } from '../android'
 import { useState, type ReactNode } from 'react'
 import { ArrowSquareOut, ChatCircleText, HandWaving, MagnifyingGlass, X } from '@phosphor-icons/react'
 import { HOW, lookUp, privacyAt, STORED, WORDS } from '../../shared/words'
@@ -10,6 +11,17 @@ import '../welcome.css'
 
 // Help on the phone: how to do what is done most, what Mayorly's own words mean, and what is kept where, out of the
 // same words as the computer's (shared/words.ts). One search for all three.
+
+const androidHow: Record<string, string> = {
+  anywhere: 'Share text or a link to Mayorly. Check the words in Capture and tap Add.',
+  calendars: 'Choose outside calendars on a computer. Their events appear here after sync.',
+  alarm: 'Set a time on the task and turn on As an alarm. It repeats as a notification until answered, up to three more times.',
+  place: 'Place reminders ring only on iPhone.',
+  import: 'In Settings, open Bring tasks in and pick a file or paste a list.',
+  anything: 'Settings has a search at the top.',
+}
+const howHere = android ? HOW.map((h) => ({ ...h, phone: androidHow[h.id] ?? h.phone })) : HOW
+const keptHere = android ? STORED.map((x) => ({ ...x, phone: x.phone.replace("this iPhone's keychain", 'encrypted storage on this phone').replace('this iPhone', 'this phone') })) : STORED
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
   <section>
@@ -28,9 +40,9 @@ const Said = ({ name, says }: { name: string; says: string }) => (
 
 export function Help({ onClose }: { onClose: () => void }) {
   const [typed, setTyped] = useState('')
-  const how = lookUp(HOW, typed, (h) => ({ name: h.title, rest: `${h.phone} ${h.also}` }))
+  const how = lookUp(howHere, typed, (h) => ({ name: h.title, rest: `${h.phone} ${h.also}` }))
   const words = lookUp(WORDS, typed, (w) => ({ name: w.word, rest: `${w.means} ${w.also}` }))
-  const stored = lookUp(STORED, typed, (x) => ({ name: x.what, rest: `${x.phone} ${x.also}` }))
+  const stored = lookUp(keptHere, typed, (x) => ({ name: x.what, rest: `${x.phone} ${x.also}` }))
   const none = !how.length && !words.length && !stored.length
   return (
     <Sheet title="Help" className="help-sheet" onClose={onClose}>

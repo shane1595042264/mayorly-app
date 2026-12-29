@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Mayorly</string>
+    <string name="title_activity_main">Mayorly</string>
+    <string name="package_name">app.mayorly</string>
+    <string name="custom_url_scheme">app.mayorly</string>
+    <string name="desk">Desk</string>
+    <string name="today">Today</string>
+    <string name="empty">No tasks today</string>
+</resources>
+

@@ -1,3 +1,8 @@
+import { App as CapApp } from '@capacitor/app'
+import { android } from '../android'
+import { backTo } from '../back'
+import { marking, stopMarks } from '../marks'
+import { anySheet } from '../sheets'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useFeedback } from '../feedback'
 import { Feedback } from './Feedback'
@@ -6,7 +11,7 @@ import { onFeel, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { CalendarBlank, Couch as CouchIcon, Plus, SquaresFour, Timer as TimerIcon, type Icon } from '@phosphor-icons/react'
 import { onShown } from '../links'
-import { onVisit, setPage, visitPage } from '../pages'
+import { onVisit, pageBack, setPage, visitPage } from '../pages'
 import { DayHost } from './DayRun'
 import { onOpened } from '../shared'
 import { onShowCalendar, openTask } from '../taskacts'
@@ -190,6 +195,20 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
   // A block that turns over while another place is open is said in a toast, not only heard.
   const tabRef = useRef(tab)
   tabRef.current = tab
+  useEffect(() => {
+    if (!android) return
+    const listener = CapApp.addListener('backButton', () => {
+      const where = backTo(anySheet(), marking(), tabRef.current)
+      if (where === 'sheet') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+      else if (where === 'selection') stopMarks()
+      else if (where === 'leave') void CapApp.minimizeApp()
+      else if (where !== 'page' || !pageBack()) {
+        setDir(-1)
+        setTab('desk')
+      }
+    })
+    return () => { void listener.then((h) => h.remove()) }
+  }, [])
   useEffect(() => onFeel((f) => {
     if (f !== 'block' || tabRef.current === 'desk') return
     setTimeout(() => {

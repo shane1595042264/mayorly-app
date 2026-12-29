@@ -1,3 +1,5 @@
+import { android } from './android'
+import { allowedToRing, cancelHere, scheduleHere } from './channels'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import type { MayorlyState } from '@core/index'
 import { EYE_IDS, IDS, NO_PLAN, planned } from './alarms'
@@ -70,15 +72,19 @@ async function scheduleAlarms(s: MayorlyState, device: string, keep: boolean): P
   if (!native) return setAhead('desk', next.notifications)
   const mine = ++turn
   try {
-    await LocalNotifications.cancel({ notifications: [...IDS, ...EYE_IDS].map((id) => ({ id })) })
+    await cancelHere([...IDS, ...EYE_IDS])
     if (mine !== turn || !next.notifications.length) return
-    if (!asked) {
+    if (android) {
+      const granted = await allowedToRing(!asked)
+      asked = true
+      if (!granted || mine !== turn) return
+    } else if (!asked) {
       asked = true
       const p = await LocalNotifications.checkPermissions()
       if (p.display !== 'granted') await LocalNotifications.requestPermissions()
       if (mine !== turn) return
     }
-    await LocalNotifications.schedule({ notifications: next.notifications })
+    await scheduleHere(next.notifications)
   } catch (err) {
     console.warn('[notify]', err instanceof Error ? err.message : String(err))
   }
@@ -88,5 +94,5 @@ async function scheduleAlarms(s: MayorlyState, device: string, keep: boolean): P
 export async function quietEyes(at: number): Promise<void> {
   const i = plan.breaks.indexOf(at)
   if (!native || i < 0) return
-  await LocalNotifications.cancel({ notifications: [{ id: EYE_IDS[i * 2 + 1] }] }).catch(() => {})
+  await cancelHere([EYE_IDS[i * 2 + 1]]).catch(() => {})
 }

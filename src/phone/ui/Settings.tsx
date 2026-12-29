@@ -1,3 +1,4 @@
+import { android } from '../android'
 import { useRef, useState, type ReactNode } from 'react'
 import { SettingsSearch } from '../../renderer/src/lib/settingsSearch'
 import { AppleLogo, ArrowCounterClockwise, ArrowsClockwise, ArrowSquareOut, Broom, ChatCircleText, GoogleLogo, Question, SignOut, Sparkle, X } from '@phosphor-icons/react'
@@ -12,7 +13,7 @@ import { BUILD } from '../../shared/build'
 import { privacyAt } from '../../shared/words'
 import { accountsAvailable, deleteAccount, linkWithCode, signInWithApple, signInWithGoogle, signOut, useAccount } from '../account'
 import { googleAvailable } from '../google'
-import { checkForUpdate, restartIntoUpdate, useUpdates } from '../updater'
+import { apkOf, checkForUpdate, restartIntoUpdate, useUpdates } from '../updater'
 import { hasNews, openNews } from '../news'
 import { openHelp } from '../welcome'
 import { tap } from '../feel'
@@ -63,7 +64,7 @@ export function Settings({ inSheet = false, openChores }: { inSheet?: boolean; o
         <ScopedRow k="autoStartRest" title="Start rests on its own" sub="After a focus block ends"><Toggle label="Start rests on its own" on={s.settings.autoStartRest} onChange={(on) => set({ autoStartRest: on })} /></ScopedRow>
         <ScopedRow k="sound" title="Sound cues" sub="Start, pause, clear and ripe tomatoes" also="On a computer it is every sound, its alarms too."><Toggle label="Sound cues" on={s.settings.sound} onChange={(on) => set({ sound: on })} /></ScopedRow>
       </div>
-      <p className="help">{scopes && 'Universal is the same on all your devices. Tap a setting to keep it ' + (web ? 'in this browser only. ' : 'on this iPhone only. ')}{!web && !silent && 'The phone rings at the end of each block, also when locked.'}</p>
+      <p className="help">{scopes && 'Universal is the same on all your devices. Tap a setting to keep it ' + (web ? 'in this browser only. ' : `on ${thisDevice} only. `)}{!web && !silent && 'The phone rings at the end of each block, also when locked.'}</p>
       <SilentRow what="Nothing rings at the end of a block while the phone is locked." />
       </section>
       <TextSize />
@@ -232,7 +233,7 @@ function Clerk() {
   return (
     <section>
       <h2 className="section-title" data-setting="AI clerk, API key, keys, passphrase, Gemini, OpenAI, Anthropic, Claude, xAI, free">AI clerk</h2>
-      <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>The clerk files what you capture into the right ledger. A computer of yours that is signed in to Claude or ChatGPT does it on the plan you pay for: a line captured here waits in the tray until that computer hears of it, a second or two while Mayorly is open there. {web ? 'Away from a computer it takes a free filing; your keys never come into a browser.' : 'An iPhone cannot run their programs itself, so away from a computer it takes a free filing or a key.'}</p>
+      <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>The clerk files what you capture into the right ledger. A computer of yours that is signed in to Claude or ChatGPT does it on the plan you pay for: a line captured here waits in the tray until that computer hears of it, a second or two while Mayorly is open there. {web ? 'Away from a computer it takes a free filing; your keys never come into a browser.' : `${android ? 'This phone' : 'An iPhone'} cannot run their programs itself, so away from a computer it takes a free filing or a key.`}</p>
       {freeOn && ai.keys.length === 0 && (
         <div className="list" style={{ marginBottom: 10 }} data-setting="free AI uses">
           <div className="row">
@@ -437,7 +438,7 @@ function Reminders() {
           </label>
         </>}
       </div>
-      {r.on && <SilentRow what="No reminder rings on this iPhone. A computer that is on still does." />}
+      {r.on && <SilentRow what={`No reminder rings on ${thisDevice}. A computer that is on still does.`} />}
       {!web && <p className="help">From the lock screen, Done clears the task and In 10 minutes asks again.</p>}
     </section>
   )
@@ -510,7 +511,7 @@ function About() {
   else if (u.phase === 'downloading') line = `Downloading ${u.version}`
   else if (u.phase === 'ready') line = `${u.version} is ready`
   else if (u.phase === 'current') line = 'Up to date'
-  else if (u.phase === 'install') line = `${u.version} needs a new install from the computer`
+  else if (u.phase === 'install') line = android ? `${u.version} needs a new Android app` : `${u.version} needs a new install from the computer`
   else if (u.phase === 'error') line = `Update failed: ${u.message}`
   return (
     <section>
@@ -521,7 +522,9 @@ function About() {
             <span className="row-title num">Build {BUILD.version}, {BUILD.commit}</span>
             <span className="row-sub">{BUILD.builtAt ? `Built ${when(BUILD.builtAt)}` : 'Development'}{line ? `. ${line}` : ''}</span>
           </span>
-          {native && (u.phase === 'ready' ? (
+          {native && (android && u.phase === 'install' && u.version ? (
+            <a className="btn white" style={{ height: 36 }} href={apkOf(u.version)}>Download APK</a>
+          ) : u.phase === 'ready' ? (
             <button type="button" className="btn white" style={{ height: 36 }} onClick={restartIntoUpdate}>Restart</button>
           ) : (
             <button type="button" className="btn" style={{ height: 36 }} aria-label="Check for an update" disabled={u.phase === 'checking' || u.phase === 'downloading'} onClick={() => void checkForUpdate()}><ArrowsClockwise size={16} /></button>
@@ -546,7 +549,7 @@ function About() {
         <div className="row" data-setting="feedback, bug, report, suggestion, help, contact">
           <span className="row-main">
             <span className="row-title">Send feedback</span>
-            <span className="row-sub wrap">A bug, an idea, anything. A screenshot of the app offers itself too.</span>
+            <span className="row-sub wrap">A bug, an idea, anything.{!android && ' A screenshot of the app offers itself too.'}</span>
           </span>
           <button type="button" className="btn" style={{ height: 36 }} aria-label="Send feedback" onClick={() => openFeedback()}><ChatCircleText size={16} /></button>
         </div>

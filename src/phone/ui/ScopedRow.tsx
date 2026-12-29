@@ -1,3 +1,4 @@
+import { android } from '../android'
 import { useId, useState, type ReactNode } from 'react'
 import { DeviceMobile, Devices } from '@phosphor-icons/react'
 import { SCOPES, scopeOf, settingOf, type Scope, type ScopedKey } from '@core/index'
@@ -34,7 +35,7 @@ export function ScopedRow({ k, title, sub, also, children }: { k: ScopedKey; tit
   const theirs = said(own ? account : undefined)
   // What it was the last time it was this phone's own: it is that again if it is turned back.
   const had = own ? undefined : s.here?.own[k]
-  const before = had === undefined || sameValue(had, settingOf(s.settings, k)) ? '' : ` ${web ? 'This browser' : 'This iPhone'} had ${said(had) ?? 'its own'} before, and has it again as This device.`
+  const before = had === undefined || sameValue(had, settingOf(s.settings, k)) ? '' : ` ${web ? 'This browser' : android ? 'This phone' : 'This iPhone'} had ${said(had) ?? 'its own'} before, and has it again as This device.`
   return (
     <div className="row scoped-row">
       <button type="button" className="row-main" aria-expanded={open} aria-describedby={sub ? more : undefined} aria-label={`${title}: ${own ? 'on this device only' : 'the same on all your devices'}. Choose`} onClick={() => setOpen(!open)}>
@@ -50,7 +51,7 @@ export function ScopedRow({ k, title, sub, also, children }: { k: ScopedKey; tit
         <div className="scope-choice">
           <Seg<Scope> label={`Where ${title} counts`} value={scope} options={[['universal', 'Universal'], ['device', 'This device']]} onChange={(to) => act({ type: 'settings/scope', key: k, scope: to })} />
           <p className="help">
-            {own ? `Kept on this iPhone only.${theirs ? ` Your other devices have ${theirs}.` : account === undefined ? ' Universal, all your devices take what is set here.' : ''}` : `The same on all your devices. A change on one is a change on all.${before}`}
+            {own ? `Kept on ${android ? 'this phone' : 'this iPhone'} only.${theirs ? ` Your other devices have ${theirs}.` : account === undefined ? ' Universal, all your devices take what is set here.' : ''}` : `The same on all your devices. A change on one is a change on all.${before}`}
             {also && ` ${also}`}
           </p>
         </div>

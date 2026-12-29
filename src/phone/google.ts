@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { web } from './platform'
+import { android } from './android'
+import { API_URL, web } from './platform'
 
 // Google sign-in on the phone, the way Google wants a native app to do it: the authorization
 // code flow with PKCE, opened in iOS's own sign-in sheet (AuthSession.swift), with the iOS
@@ -16,7 +17,7 @@ interface AuthSession {
 const AuthSession = registerPlugin<AuthSession>('AuthSession')
 
 /** This install has the sign-in sheet (an older app over the air would not) and a client to use; a browser goes to Google and back (web.ts). */
-export const googleAvailable = () => web || (Capacitor.isPluginAvailable('AuthSession') && IOS_CLIENT_ID.endsWith('.apps.googleusercontent.com'))
+export const googleAvailable = () => web || (Capacitor.isPluginAvailable('AuthSession') && (android || IOS_CLIENT_ID.endsWith('.apps.googleusercontent.com')))
 
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const random = (n: number) => b64url(crypto.getRandomValues(new Uint8Array(n)))
@@ -61,4 +62,21 @@ export async function googleIdToken(): Promise<string> {
   const tokens = (await res.json().catch(() => ({}))) as { id_token?: string; error?: string }
   if (!res.ok || !tokens.id_token) throw new Error(`Google refused the sign-in (${tokens.error ?? res.status})`)
   return tokens.id_token
+}
+
+export async function googleSignIn() {
+  if (!android) return { path: '/auth/google', body: { credential: await googleIdToken() } }
+  const verifier = random(32)
+  const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
+  const url = `${API_URL}/phone/signin?challenge=${challenge}`
+  const back = await AuthSession.start({ url, callbackScheme: 'mayorly' }).catch((err) => {
+    if (err.code === 'CANCELLED') throw new Error('cancelled')
+    throw err
+  })
+  const reply = new URL(back.url)
+  if (reply.protocol !== 'mayorly:' || reply.host !== 'signed-in') throw new Error('Sign-in did not complete')
+  if (reply.searchParams.get('error') === 'cancelled') throw new Error('cancelled')
+  const code = reply.searchParams.get('code')
+  if (!code) throw new Error('Sign-in did not complete')
+  return { path: '/phone/claim', body: { code, verifier } }
 }

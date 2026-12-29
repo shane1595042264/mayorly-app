@@ -1,3 +1,4 @@
+import { android } from './android'
 import { accountCopy, dayAt, mergeStates, migrate, type MayorlyState } from '@core/index'
 import { exported, type ExportKind } from '../shared/export'
 import { IMPORT_BYTES, IMPORT_TYPES, textOf, type GroupPlan, type ImportFile, type Plan, type To } from '../shared/import'
@@ -44,7 +45,7 @@ export async function handOver({ name, text, type }: ReturnType<typeof fileOf>):
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
   return 'saved'
 }
-export const HANDED: Record<Handed, string> = { shared: 'Handed over.', saved: 'It is in your downloads.', copied: 'This iPhone would not share the file, so it is copied as text. Paste it where you want it.', left: '' }
+export const HANDED: Record<Handed, string> = { shared: 'Handed over.', saved: 'It is in your downloads.', copied: `${android ? 'This phone' : 'This iPhone'} would not share the file, so it is copied as text. Paste it where you want it.`, left: '' }
 
 // ------------------------------------------------------------------ in
 

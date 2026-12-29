@@ -230,6 +230,26 @@ if (base.width !== 16 || base.height !== 16) throw new Error(`${src} should be 1
 const png = (k) => encodePng(scale(base, k))
 const at = (k) => ({ size: 16 * k, png: png(k) })
 
+// The adaptive layer leaves the outer 22 dp to the launcher. Status icons use only the tomato's alpha.
+const res = 'mobile/android/app/src/main/res'
+const ground = [0x0e, 0x0d, 0x0c]
+for (const [density, unit] of Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 })) {
+  const folder = `${res}/mipmap-${density}`
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(`${folder}/ic_launcher.png`, encodePng(onGround(scale(base, Math.round(2 * unit)), 48 * unit, ground)))
+  const size = 108 * unit
+  const art = scale(base, 4 * unit)
+  const rgba = Buffer.alloc(size * size * 4)
+  const pad = (size - art.width) / 2
+  for (let y = 0; y < art.height; y++) art.rgba.copy(rgba, ((y + pad) * size + pad) * 4, y * art.width * 4, (y + 1) * art.width * 4)
+  writeFileSync(`${folder}/ic_launcher_foreground.png`, encodePng({ width: size, height: size, rgba }))
+}
+const status = scale(base, 6)
+for (let i = 0; i < status.rgba.length; i += 4) status.rgba.fill(255, i, i + 3)
+mkdirSync(`${res}/drawable-xxxhdpi`, { recursive: true })
+writeFileSync(`${res}/drawable-xxxhdpi/ic_status.png`, encodePng(status))
+if (process.argv.includes('--android')) process.exit(0)
+
 // Reference render, 64x. The macOS and Windows icons below carry their own sizes.
 writeFileSync('build/icon.png', png(64))
 // Tray: 2x. Windows uses it as is; macOS pairs it with tomato@1x.png as the 1x representation.

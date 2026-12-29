@@ -5,7 +5,7 @@ import { API_URL, native, web } from './platform'
 // Who is signed in to the account, from the server's own list (server/src/sessions.ts), and signing out one of them: the
 // phone that was lost, a computer sold on, an assistant no longer used.
 
-const SYSTEM: Record<string, string> = { mac: 'Mac', windows: 'Windows PC', linux: 'Linux', ios: 'iPhone' }
+const SYSTEM: Record<string, string> = { mac: 'Mac', windows: 'Windows PC', linux: 'Linux', ios: 'iPhone', android: 'Android' }
 
 /** ?signedin in a browser shows a made-up account's. */
 export const signedInDemo = !native && typeof location !== 'undefined' && new URLSearchParams(location.search).has('signedin')

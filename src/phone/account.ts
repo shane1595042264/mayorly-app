@@ -1,9 +1,10 @@
+import { android } from './android'
 import { appleCredential } from './apple'
 import { useSyncExternalStore } from 'react'
 import type { Account, SyncStatus } from '../shared/bridge'
 import { SyncClient } from '../shared/sync-client'
 import type { PhoneEngine } from './engine'
-import { googleIdToken } from './google'
+import { googleSignIn } from './google'
 import { API_URL, deviceName, hash, platformName, web } from './platform'
 import { readSecret, removeSecret, writeSecret } from './shared'
 
@@ -99,8 +100,11 @@ async function signInWith(path: string, body: unknown): Promise<void> {
   })
   const data = (await res.json().catch(() => ({}))) as { token?: string; user?: Account; error?: string }
   if (!res.ok || !data.token || !data.user) throw new Error(data.error ?? `The server answered ${res.status}`)
-  session = { token: data.token, user: { email: data.user.email, name: data.user.name, avatarUrl: data.user.avatarUrl } }
-  await writeSecret('session', session)
+  const next = { token: data.token, user: { email: data.user.email, name: data.user.name, avatarUrl: data.user.avatarUrl } }
+  // Android has no file fallback. Keep the previous session until the Keystore accepts this one.
+  if (android) await writeSecret('session', next)
+  session = next
+  if (!android) await writeSecret('session', next)
   set({ account: session.user })
   client.setSession(session.token)
   tellToken(session.token)
@@ -114,7 +118,8 @@ export async function signInWithGoogle(): Promise<void> {
     location.assign('./signin')
     return new Promise(() => {})
   }
-  await signInWith('/auth/google', { credential: await googleIdToken() })
+  const { path, body } = await googleSignIn()
+  await signInWith(path, body)
 }
 
 /** Apple, in iOS's own sheet. The same account as Google's when Apple shares the same email. */

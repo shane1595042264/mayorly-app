@@ -6,7 +6,7 @@
 // the system say which code that was. The server (server/src/crash.ts) reads what it is sent with the same frame reader
 // and throws the rest away once more.
 
-export type CrashPlatform = 'mac' | 'windows' | 'linux' | 'ios' | 'web'
+export type CrashPlatform = 'mac' | 'windows' | 'linux' | 'ios' | 'android' | 'web'
 
 export interface CrashReport {
   version: string
@@ -110,7 +110,7 @@ export function goneReport(what: string, where: string, build: Build, platform: 
   return crashReport({ name: what, stack: `at ${where} (index.html:1)` }, build, platform)
 }
 
-const PLATFORMS: readonly string[] = ['mac', 'windows', 'linux', 'ios', 'web']
+const PLATFORMS: readonly string[] = ['mac', 'windows', 'linux', 'ios', 'android', 'web']
 
 /** A report as it came from somewhere else, a page or a file: made again out of what it holds, or null when it is none. */
 export function readReport(raw: unknown): CrashReport | null {
@@ -132,7 +132,7 @@ export function readReport(raw: unknown): CrashReport | null {
 export const sameCrash = (a: CrashReport, b: CrashReport): boolean => a.version === b.version && a.name === b.name && top(a) === top(b)
 const top = (r: CrashReport) => r.stack.split('\n').slice(0, 5).join('\n')
 
-const SYSTEMS: Record<CrashPlatform, string> = { mac: 'macOS', windows: 'Windows', linux: 'Linux', ios: 'iPhone', web: 'a browser' }
+const SYSTEMS: Record<CrashPlatform, string> = { mac: 'macOS', windows: 'Windows', linux: 'Linux', ios: 'iPhone', android: 'Android', web: 'a browser' }
 
 /** All a report holds, to be read by the person it came from, or copied: what they see is what goes out. */
 export function crashText(r: CrashReport): string {
