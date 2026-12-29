@@ -1,33 +1,58 @@
 #!/usr/bin/env bash
-# On GitHub alone: one of Mayorly's apps for Apple's other screens, just built, opened in a simulator with made-up tasks
-# (SmallSample in mobile/apple/Shared/SmallStore.swift), a page and a moment of it at a time. Each has to draw something
-# and still be there some seconds later.
-#   bash scripts/small-open.sh watchOS path/MayorlyWatch.app app.mayorly.watchkitapp looks focus:0 rest:0 signin:0
-# The pictures go into the folder named fourth. With TELL=1 they are said as annotations too, small and in pieces: a public
-# repository's artifacts need a sign-in to read, its annotations do not. scripts/small-seen.py puts them together again.
+# On GitHub alone: one of Mayorly's apps for Apple's screens, just built, opened in a simulator, those for the small ones with
+# made-up tasks (SmallSample in mobile/apple/Shared/SmallStore.swift), a page and a moment of it at a time. Each has to draw
+# something and still be there some seconds later.
+#   bash scripts/small-open.sh watchOS path/MayorlyWatch.app app.mayorly.watchkitapp looks focus:0 rest:0 focus:0@40mm
+# What follows an @ is a part of a device's name; without one it is the newest there is. The pictures go into the folder named
+# fourth. With TELL=1 they are said as annotations too, small and in pieces: a public repository's artifacts need a sign-in to
+# read, its annotations do not. scripts/small-seen.py puts them together again.
 set -euo pipefail
 system=$1 app=$2 id=$3 out=$4
 shift 4
 tmp=${RUNNER_TEMP:?for GitHub runners alone}
-mkdir -p "$out"
+mkdir -p "$out" && out=$(cd "$out" && pwd)
 
 case $system in watchOS) family='Apple Watch' ;; visionOS) family='Apple Vision' ;; *) family=iPhone ;; esac
+# The newest simulator of a kind. The iPhone Duo has a system of its own beside the other iPhones', of the same version, and is
+# only taken when it is asked for.
 newest() {
-  xcrun simctl list runtimes -j | jq -r --arg s "$system " --arg f "$family" '[.runtimes[] | select(.isAvailable and (.name | startswith($s)))]
-    | sort_by(.version | split(".") | map(tonumber)) | last // empty
-    | "\(.identifier) \([.supportedDeviceTypes[] | select(.productFamily == $f)] | last | .identifier)"'
+  xcrun simctl list runtimes -j | jq -r --arg s "$system " --arg f "$family" --arg kind "$1" '[.runtimes[] | select(.isAvailable and (.name | startswith($s))) | . as $r
+      | [.supportedDeviceTypes[] | select(.productFamily == $f and (if $kind == "" then (.name | contains("Duo") | not) else (.name | contains($kind)) end))]
+      | select(length > 0) | { runtime: $r.identifier, version: ($r.version | split(".") | map(tonumber)), type: .[0].identifier }]
+    | sort_by(.version) | last // empty | "\(.runtime) \(.type)"'
 }
-if [ -z "$(newest)" ]; then
-  echo "::notice title=$system::No simulator here, so it is fetched."
-  xcodebuild -downloadPlatform "$system" > "$tmp/platform.log" 2>&1 || { tail -5 "$tmp/platform.log"; exit 1; }
-fi
-read -r runtime kind <<< "$(newest)"
-echo "$runtime $kind"
-device=$(xcrun simctl create "Mayorly $system" "$kind" "$runtime")
-trap 'xcrun simctl shutdown "$device" > /dev/null 2>&1 || true' EXIT
-xcrun simctl boot "$device"
-xcrun simctl bootstatus "$device" -b > /dev/null
-xcrun simctl install "$device" "$app"
+device= now=none
+trap '[ -z "$device" ] || xcrun simctl shutdown "$device" > /dev/null 2>&1 || true' EXIT
+start() {
+  xcrun simctl boot "$device"
+  xcrun simctl bootstatus "$device" -b > /dev/null
+  # The first look takes its time in a simulator that has only just begun, a minute and more on a runner with a lot to do.
+  most=240
+}
+# From here on it is that kind.
+take() {
+  local runtime type
+  [ "$1" != "$now" ] || return 0
+  [ -z "$device" ] || xcrun simctl shutdown "$device" > /dev/null 2>&1 || true
+  if [ -z "$(newest "$1")" ] && [ -z "$(newest '')" ]; then
+    echo "::notice title=$system::No simulator here, so it is fetched."
+    xcodebuild -downloadPlatform "$system" > "$tmp/platform.log" 2>&1 || { tail -5 "$tmp/platform.log"; exit 1; }
+  fi
+  read -r runtime type <<< "$(newest "$1")"
+  if [ -z "$runtime" ]; then
+    [ -n "$1" ] || { echo "::error title=$system::There is no simulator for it here."; exit 1; }
+    echo "::warning title=$system::There is no $1 here."
+    return 1
+  fi
+  echo "$runtime $type"
+  device=$(xcrun simctl create "Mayorly $system $1" "$type" "$runtime") now=$1
+  start
+  xcrun simctl install "$device" "$app"
+}
+# An iPhone Duo has two screens, and this is the one that is lit.
+shoot() {
+  if [ "$system" = iOS ]; then xcrun simctl io "$device" screenshot --display=internal "$picture"; else xcrun simctl io "$device" screenshot "$picture"; fi > "$tmp/shot.log" 2>&1
+}
 
 # How many colours there are in a picture. Where nothing was drawn it is a handful.
 colours() {
@@ -70,38 +95,82 @@ tell() {
   done
 }
 
-first=30
-# The iPhone's welcome comes once the keychain was asked, and a build with nothing signed has none, which takes its time.
-stays=5; [ "$system" != iOS ] || stays=25
-for look in "$@"; do
-  sample=${look%%:*} page=${look#*:} pid=
+# What the app said on its way, the page inside the iPhone's too, as one line for an annotation.
+heard() { cat "$log" "$log.err" 2> /dev/null | grep -v '^ *$' | cut -c1-180 | "$@" | awk '{ printf "%s%%0A", $0 }' | cut -c1-3900 || true; }
+has() { grep -q -E "$1" "$log" 2> /dev/null; }
+
+# One look: it opens, draws something and is still there some seconds later. What is not so goes into `wrong`.
+look_at() {
+  local what=${1%@*} pid='' drawn='' end crash attempt sample page
+  sample=${what%%:*} page=${what#*:} wrong=
+  name="$system-$sample-$page${now:+-$now}"
+  log="$out/$name.log" picture="$out/$name.png"
+  [ ! -f "$picture" ] || unlink "$picture"
+  : > "$log"
+  : > "$log.err"
   for attempt in 1 2 3 4 5; do
-    pid=$(SIMCTL_CHILD_MAYORLY_SAMPLE=$sample SIMCTL_CHILD_MAYORLY_PAGE=$page xcrun simctl launch --terminate-running-process "$device" "$id" 2> "$tmp/launch.log" | sed -n 's/^.*: //p') || true
+    pid=$(SIMCTL_CHILD_NSUnbufferedIO=YES SIMCTL_CHILD_MAYORLY_SAMPLE=$sample SIMCTL_CHILD_MAYORLY_PAGE=$page xcrun simctl launch --terminate-running-process \
+      --stdout="$log" --stderr="$log.err" "$device" "$id" 2> "$tmp/launch.log" | sed -n 's/^.*: //p') || true
     [ -z "$pid" ] || break
     sleep 10
   done
-  [ -n "$pid" ] || { echo "::error title=$system::It does not open: $(tail -2 "$tmp/launch.log" | tr '\n' ' ')"; exit 1; }
-  picture="$out/$system-$sample-$page.png" drawn=
-  # A simulator that has only just begun takes its time over the first one: a minute and more, on a runner with a lot to do.
-  for attempt in $(seq "$first"); do
-    sleep 6
-    xcrun simctl io "$device" screenshot "$picture" > /dev/null 2>&1 || continue
+  [ -n "$pid" ] || { wrong="It does not open: $(tail -2 "$tmp/launch.log" | tr '\n' ' ')"; return 1; }
+  end=$((SECONDS + most))
+  while [ $SECONDS -lt $end ]; do
+    sleep 5
+    shoot || continue
     if [ "$(colours "$picture")" -gt 12 ]; then drawn=1; break; fi
   done
-  first=8
-  sleep "$stays"
-  if ! kill -0 "$pid" 2> /dev/null; then
-    crash=$(find ~/Library/Logs/DiagnosticReports -name 'Mayorly*' -newer "$tmp/launch.log" 2> /dev/null | head -1)
-    echo "::error title=$system::It opened on $look and went away. $([ -z "$crash" ] || grep -m 12 -E '"(type|signal|reason|symbol|sourceFile)"' "$crash" | tr -d '\n' | cut -c1-1500)"
-    exit 1
+  # The iPhone's page says when all of it has come up, and on a first start the welcome is there by then. That is a second on any
+  # Mac, but a simulator on GitHub takes half a minute for each question to its keychain, so it has its time and is only waited for:
+  # src/phone/start.test.ts is what holds the page to its seconds.
+  if [ "$system" = iOS ]; then
+    end=$((SECONDS + 420))
+    until has '\[phone\] (all up after|did not (come up whole|start))' || [ $SECONDS -ge $end ]; do sleep 3; done
   fi
+  sleep 5
+  if [ -z "$drawn" ] && shoot && [ "$(colours "$picture")" -gt 12 ]; then drawn=1; fi
+  if ! kill -0 "$pid" 2> /dev/null; then
+    crash=$(find ~/Library/Logs/DiagnosticReports \( -name 'Mayorly*' -o -name 'App*' \) -newer "$tmp/launch.log" 2> /dev/null | head -1)
+    wrong="It opened and went away. $([ -z "$crash" ] || grep -m 12 -E '"(type|signal|reason|symbol|sourceFile)"' "$crash" | tr -d '\n' | cut -c1-1500)"
+    return 1
+  fi
+  if has '\[phone\] did not (come up whole|start)'; then wrong='Its page does not come up whole.'; return 1; fi
   if [ -z "$drawn" ]; then
-    echo "::error title=$system::Nothing is drawn on $look."
-    [ -z "${TELL:-}" ] || tell "$picture" "$system-$sample-$page"
-    exit 1
+    # No picture at all is a simulator without a screen, which a busy runner has now and then.
+    wrong="Nothing is drawn. $([ -f "$picture" ] || tail -2 "$tmp/shot.log" | tr '\n' ' ')"
+    return 1
   fi
   # Once more, as it is by now.
-  xcrun simctl io "$device" screenshot "$picture" > /dev/null 2>&1 || true
+  shoot || true
+  [ "$system" != iOS ] || echo "::notice title=$name::$(grep -o -m 1 'all up after.*' "$log" || echo 'drawn, and not all of it up after seven minutes')"
+}
+# What there is to see and to hear of it, for whoever is not signed in to GitHub.
+show() {
+  [ -n "${TELL:-}" ] || return 0
+  [ ! -f "$picture" ] || tell "$picture" "$name"
+  if [ "$system" = iOS ]; then
+    # Those two, and what look_at said.
+    said=$((said + 3))
+    echo "::notice title=said first by $name::$(heard head -45)"
+    echo "::notice title=said last by $name::$(heard tail -45)"
+  fi
+}
+
+for look in "$@"; do
+  kind=
+  [ "${look%@*}" = "$look" ] || kind=${look##*@}
+  # A kind this runner has none of is no reason to stop.
+  take "$kind" || continue
+  if ! look_at "$look"; then
+    echo "::warning title=$name::$wrong Tried once more, in a simulator started anew. $(heard tail -12)"
+    show
+    xcrun simctl shutdown "$device" > /dev/null 2>&1 || true
+    start
+    look_at "$look" || { echo "::error title=$name::$wrong $(heard tail -12)"; show; exit 1; }
+  fi
+  most=60
+  heard tail -40 | sed 's/%0A/\n/g'
   echo "$look is drawn, and it stays."
-  [ -z "${TELL:-}" ] || tell "$picture" "$system-$sample-$page"
+  show
 done

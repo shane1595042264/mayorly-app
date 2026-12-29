@@ -66,9 +66,9 @@ Each platform has a workflow of its own, green or red by itself, that can be run
 | `mac.yml` | tests, signs, notarizes, starts the finished app once | every release | `release-mac`: dmg and zip for both processors, `latest-mac.yml` |
 | `windows.yml` | tests, starts the finished app once | every release | `release-windows`: installer, portable exe, `latest.yml` |
 | `linux.yml` | on x64 and arm64: tests, looks into both packages, starts the app | every release, and branches that touch the desktop app | `release-linux-*`: deb, AppImage, `latest-linux*.yml` |
-| `iphone.yml` | the page for phones, and the app for the simulator, opened there once | every release, and branches that touch the phone | `release-iphone`: the page with its manifest |
+| `iphone.yml` | the page for phones, and the app for the simulator, its first start looked at on the newest iPhone and on an iPhone Duo | every release, and branches that touch the phone | `release-iphone`: the page with its manifest |
 | `android.yml` | tests, lint, both packages, opened on an emulator | every release, and branches that touch the phone | `release-android` where there is a key, else `android-test-build` |
-| `watch.yml` | the shared Swift's tests, the watch app and its faces, every page of it opened in a simulator with made-up tasks | every release, and branches that touch it | the simulator's app, and pictures |
+| `watch.yml` | the shared Swift's tests, the watch app and its faces, every page of it opened on the smallest watch with made-up tasks | every release, and branches that touch it | the simulator's app, and pictures |
 | `vision.yml` | the same for Vision Pro | every release, and branches that touch it | the simulator's app, and pictures |
 | `web.yml` | the server's image beside an empty database, opened in Chrome as a first visit and again with the server gone; on main it goes live | every release, and pushes that touch the server or the phone | the live server, and pictures of the pages |
 | `extension.yml` | the Chrome extension's two zips | every release, and branches that touch it | `release-extension`, which the release hands to the store |

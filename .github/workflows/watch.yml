@@ -34,5 +34,6 @@ jobs:
       sdk: watchsimulator
       system: watchOS
       bundle: app.mayorly.watchkitapp
-      looks: focus:0 rest:0 paused:0 idle:0 focus:1 focus:2 signin:0
+      # All of it on the smallest one, where it is tight, and two on the newest.
+      looks: focus:0@40mm rest:0@40mm paused:0@40mm idle:0@40mm focus:1@40mm focus:2@40mm signin:0@40mm focus:0 idle:0
       tests: true

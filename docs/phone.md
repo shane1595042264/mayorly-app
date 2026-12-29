@@ -116,7 +116,7 @@ So the clock, the camera and the battery are a strip down one side, and turned r
 
 Open, there are two pages (`src/phone/spread.ts`, `spread.css`): the desk stays on the left one and the ledgers, the calendar and the couch turn on the right one, where sheets and the toast come up too. The fold is the middle of the screen and not of what is left beside the strip, so nothing one presses lies on it. A browser's window from 900 points on is shown the same way. The size alone decides it: half open is the same page as open.
 
-`scripts/web-look.mjs` opens all three shapes on GitHub with those edges, and fails for a button under the strip or across the fold. To see it here: Xcode's simulator **iPhone Duo**, `IOS_SIM=1 npm run ship:ios`, and its hinge.
+`scripts/web-look.mjs` opens all three shapes on GitHub with those edges, and fails for a button under the strip or across the fold. `iphone.yml` starts the app itself in a simulated Duo, and in the newest iPhone; the Duo's simulator is a system of its own (`simctl list runtimes`) of the same version as the other iPhones', and a picture of it needs `--display`, since it has two screens. To see it here: Xcode's simulator **iPhone Duo**, `IOS_SIM=1 npm run ship:ios`, and its hinge.
 
 ## Outside the app
 
@@ -264,9 +264,13 @@ Capacitor Android serves from. Nothing in `src/core` or `src/shared` changes.
 
 ```
 npm run phone                      the app at localhost:5200 (?demo, ?fresh, &tab=, &pick; ?refused with notifications off, ?alarm=allowed, refused or unasked for what iOS says to alarms, ?signedin with a made-up list of devices)
+E2E_PHONE=<folder> npx vitest run src/phone/start.test.ts
+                                   the first start and the one after it, unseen, with pictures in the folder
 IOS_SIM=1 npm run ship:ios         build and run in the booted simulator
 npm run ship:ios                   on the phone
 ```
+
+A browser's preview never runs what is different in the app: its disk, its keychain, the order things come up in. `scripts/e2e-phone-start.cjs` does, with no phone: the built page and Capacitor's own bridge in an unseen window, and behind it a stand-in for the native parts, whose names and methods it reads out of the Swift. Once with a keychain that works (all of it is up after half a second, and the welcome with it) and once with one that refuses everything, as in an app nobody signed (five seconds, since each secret is asked for four times). GitHub's Mac runs it at every push. `iphone.yml` starts the real app in a simulator beside it, and looks for the same line, `[phone] all up after`, which is in the phone's own log too: there a simulator's keychain takes half a minute for each question, so that is no measure of the app, which on a Mac's own simulator is up in a second.
 
 ## In a browser
 

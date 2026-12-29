@@ -397,6 +397,11 @@ jobs:
         env:
           E2E_ASK: shots
           E2E_MOVEIN: '1'
+      # The first start on an iPhone and the one after it, with a stand-in for its native side (scripts/e2e-phone-start.cjs).
+      - run: npx vitest run src/phone/start.test.ts --disable-console-intercept
+        if: always()
+        env:
+          E2E_PHONE: shots
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

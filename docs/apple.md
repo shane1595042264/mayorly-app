@@ -161,7 +161,7 @@ This is a release of its own, by hand: no workflow has a signing credential for 
 
 ## What has been tried
 
-GitHub builds both apps with Xcode on every release, from the same Swift that `swift test --package-path mobile/apple` holds to its rules on any Mac, and then opens them in a simulator with made-up tasks (`scripts/small-open.sh`; `SmallSample` in `SmallStore.swift`, in debug builds alone): every page of the watch, and the desk at work, at rest, paused, clear and signed out. Each has to draw something and stay up. The pictures are kept with the run as `looks-<scheme>`. On a branch they are said as annotations too, and this puts them together again with no sign-in:
+GitHub builds both apps with Xcode on every release, from the same Swift that `swift test --package-path mobile/apple` holds to its rules on any Mac, and then opens them in a simulator with made-up tasks (`scripts/small-open.sh`; `SmallSample` in `SmallStore.swift`, in debug builds alone): every page of the watch on the smallest one there is, and the desk at work, at rest, paused, clear and signed out. Each has to draw something and stay up. The pictures are kept with the run as `looks-<scheme>`. On a branch they are said as annotations too, and this puts them together again with no sign-in:
 
 ```bash
 python3 scripts/small-seen.py <run id> looks

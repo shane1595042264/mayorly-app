@@ -150,6 +150,8 @@ async function start(goOn = false) {
     // here: the bundle is left at the next launch, or by hand before (ui/Boundary.tsx, which looks for a newer one).
     await drawn()
     markBooted()
+    // For a look at an install, as above; scripts/small-open.sh waits for it.
+    if (native) console.log('[phone] all up after', Math.round(performance.now()), 'ms,', document.visibilityState)
   } catch (err) {
     // The desk is on the screen and works; what did not come up may be mended by the next version.
     console.error('[phone] did not come up whole:', err)

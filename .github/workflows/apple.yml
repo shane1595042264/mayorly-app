@@ -1,4 +1,4 @@
-# One of Mayorly's apps for Apple's smaller and larger screens, built for its simulator with nothing signed, by the workflow
+# One of Mayorly's apps for Apple's smaller and larger screens, built for its simulator and signed by nobody, by the workflow
 # that is called after it (iphone.yml, watch.yml, vision.yml). What only a signed build can do, and how to make one, is in
 # docs/apple.md and docs/phone.md; nothing here goes to Apple.
 name: Apple
@@ -39,7 +39,7 @@ jobs:
   build:
     # The Xcode with the SDKs of iOS, watchOS and visionOS 27.
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
       MAYORLY_VERSION: ${{ inputs.version }}
@@ -66,15 +66,19 @@ jobs:
         if: inputs.tests
         working-directory: mobile/apple
         run: node ../../scripts/aloud.mjs swift test
+      # The iPhone's gets the signature a simulator is content with, `-`: without any, the keychain refuses it, and it starts as no
+      # iPhone's does.
       - name: Build
+        env:
+          SIGNING: ${{ inputs.system == 'iOS' && 'CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=' || 'CODE_SIGNING_ALLOWED=NO' }}
         run: >-
           node scripts/aloud.mjs xcodebuild -project mobile/ios/App/App.xcodeproj
           -scheme "$SCHEME" -configuration Debug -sdk ${{ inputs.sdk }}
           -destination 'generic/platform=${{ inputs.system }} Simulator' -derivedDataPath .scratch/dd
-          CODE_SIGNING_ALLOWED=NO MAIN_VITE_API_URL="$MAIN_VITE_API_URL" MARKETING_VERSION="$MAYORLY_VERSION" build
+          $SIGNING MAIN_VITE_API_URL="$MAIN_VITE_API_URL" MARKETING_VERSION="$MAYORLY_VERSION" build
       # On a branch the pictures are said as annotations too, so that they can be looked at without a sign-in.
       - name: It opens
-        timeout-minutes: 30
+        timeout-minutes: 45
         env:
           SYSTEM: ${{ inputs.system }}
           SDK: ${{ inputs.sdk }}

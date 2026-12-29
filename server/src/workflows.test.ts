@@ -83,11 +83,13 @@ describe('the workflows', () => {
     expect(text).not.toMatch(/secrets\.|github\.token/)
     expect(of('dist.yml')).toContain("'.github/workflows/uptime.yml'")
   })
-  it('build the iPhone, the watch and Vision Pro for their simulators, with nothing signed, and say what a compiler said', () => {
+  it('build the iPhone, the watch and Vision Pro for their simulators, signed by nobody, and say what a compiler said', () => {
     const text = of('apple.yml')
     expect(text).toContain('runs-on: xcode-27')
     expect(text).toContain('node ../../scripts/aloud.mjs swift test')
-    expect(text).toMatch(/node scripts\/aloud\.mjs xcodebuild [\s\S]*CODE_SIGNING_ALLOWED=NO/)
+    // `-` is no one's name: what a simulator is content with, and all its keychain wants.
+    expect(text).toMatch(/SIGNING: .*'CODE_SIGN_IDENTITY=- [^']*DEVELOPMENT_TEAM= [^']*' \|\| 'CODE_SIGNING_ALLOWED=NO'/)
+    expect(text).toMatch(/node scripts\/aloud\.mjs xcodebuild [\s\S]*\$SIGNING /)
     expect(text).not.toMatch(/secrets\.|altool|notarytool|allowProvisioning/)
     for (const [f, scheme, sdk, system] of [['iphone.yml', 'App', 'iphonesimulator', 'iOS'], ['watch.yml', 'MayorlyWatch', 'watchsimulator', 'watchOS'], ['vision.yml', 'MayorlyVision', 'xrsimulator', 'visionOS']]) {
       expect(of(f), f).toMatch(new RegExp(`uses: \\./\\.github/workflows/apple\\.yml\\n[\\s\\S]*scheme: ${scheme}\\n\\s+sdk: ${sdk}\\n\\s+system: ${system}\\n`))

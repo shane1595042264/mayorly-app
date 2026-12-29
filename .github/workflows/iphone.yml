@@ -88,4 +88,5 @@ jobs:
       sdk: iphonesimulator
       system: iOS
       bundle: app.mayorly
-      looks: open:0
+      # Its first start, on the newest iPhone and on an iPhone Duo.
+      looks: open:0 open:0@Duo
