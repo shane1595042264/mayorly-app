@@ -1,3 +1,4 @@
+import { startWatch } from './watch'
 import { onGrant } from './channels'
 import { StrictMode } from 'react'
 import { IconContext } from '@phosphor-icons/react'
@@ -127,6 +128,7 @@ async function start(goOn = false) {
   try {
     startNews(engine)
     await startAccount(engine)
+    if (!engine.scratch) startWatch()
     // After the account: what was put on a task and has not gone up goes now.
     startFiles(engine)
     await startClerk(engine)

@@ -334,6 +334,17 @@ export const STEPS: readonly Step[] = [
       PRIMARY KEY (user_id, month)
     );`,
   },
+  {
+    id: 7,
+    what: 'answers to small device presses',
+    sql: `CREATE TABLE IF NOT EXISTS small_presses (
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      id uuid NOT NULL,
+      answer jsonb NOT NULL,
+      at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, id)
+    );`,
+  },
 ]
 
 /** One number for all servers of this database: whoever has the lock runs the steps, and any other waits for it. */

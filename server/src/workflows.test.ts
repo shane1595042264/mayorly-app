@@ -43,4 +43,15 @@ describe('the workflows', () => {
     expect(text).not.toMatch(/secrets\.|github\.token/)
     expect(of('dist.yml')).toContain("'.github/workflows/uptime.yml'")
   })
+  it('builds the three Apple simulators without signing and annotates compiler failures', () => {
+    const text = of('apple.yml')
+    expect(text).toContain('runs-on: xcode-27')
+    expect(text).toContain('node ../../scripts/aloud.mjs swift test')
+    for (const scheme of ['MayorlyWatch', 'MayorlyVision', 'App']) expect(text).toContain(`-scheme ${scheme} -configuration Debug`)
+    expect(text.match(/node scripts\/aloud.mjs xcodebuild/g)).toHaveLength(3)
+    expect(text.match(/CODE_SIGNING_ALLOWED=NO/g)).toHaveLength(3)
+    expect(text).toContain('name: apple-simulator')
+    expect(text).not.toMatch(/secrets\.|altool|notarytool|allowProvisioning/)
+  })
+
 })

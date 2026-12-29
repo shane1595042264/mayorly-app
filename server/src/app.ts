@@ -26,6 +26,7 @@ import { mountPush } from './push.js'
 import { mountDoor } from './door.js'
 import { mountApi } from './api.js'
 import { mountShare } from './share.js'
+import { mountSmall } from './small.js'
 import { mountPocket } from './pocket.js'
 import { mountFiles } from './files.js'
 import { addressOf, limited, secondsLeft, type Counts } from './limits.js'
@@ -70,6 +71,7 @@ mountDoor(app)
 mountApi(app)
 mountShare(app)
 mountPocket(app)
+mountSmall(app)
 mountFiles(app)
 mountHistory(app)
 

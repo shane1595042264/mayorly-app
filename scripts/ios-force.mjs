@@ -33,7 +33,11 @@ const once = (text, find, put) => {
   return text.replace(find, () => put)
 }
 
+/** The founder has no paired watch. These targets and their embed phases stay in the public project alone. */
+export const withoutSmallApps = (pbx) => pbx.replace(/\/\* Begin Small Apple \*\/[\s\S]*?\/\* End Small Apple \*\/\n/g, '').replace(/(targets = \()\n+(?=\t{4}504EC303)/g, '$1\n')
+
 export function forceProject(pbx) {
+  pbx = withoutSmallApps(pbx)
   const add = (section, what) => {
     pbx = once(pbx, `/* End ${section} section */`, `${what}/* End ${section} section */`)
   }
@@ -101,6 +105,7 @@ function make() {
   rmSync(project, { recursive: true, force: true })
   // With what Swift packages it settled on, which is beside the project file.
   cpSync(join(app, 'App.xcodeproj'), project, { recursive: true, filter: (at) => !at.includes('xcuserdata') })
+  for (const name of ['MayorlyWatch', 'MayorlyWatchWidget', 'MayorlyVision']) rmSync(join(project, `xcshareddata/xcschemes/${name}.xcscheme`), { force: true })
   writeFileSync(join(project, 'project.pbxproj'), forceProject(readFileSync(join(app, 'App.xcodeproj/project.pbxproj'), 'utf8')))
   rmSync(made, { recursive: true, force: true })
   cpSync(join(app, 'App/App.entitlements'), join(made, 'App.entitlements'))

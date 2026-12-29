@@ -14,6 +14,8 @@ cd "$(dirname "$0")/.."
 
 TEAM=${IOS_TEAM:-88FX7T6985}
 npm run phone:build
+# The watch's native client uses the same API as the phone's production page.
+MAYORLY_API=$(node --input-type=module -e 'import { loadEnv } from "vite"; process.stdout.write(loadEnv("production", process.cwd(), "MAIN_VITE_API_URL").MAIN_VITE_API_URL ?? "")')
 npx cap sync ios >/dev/null
 PROJECT=mobile/ios/App/App.xcodeproj
 OUT=mobile/ios/DerivedData/testflight
@@ -25,7 +27,7 @@ mkdir -p "$OUT"
 
 xcodebuild -quiet -packageAuthorizationProvider netrc -project "$PROJECT" -scheme App -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$OUT/Mayorly.xcarchive" \
-  -allowProvisioningUpdates DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NO" MARKETING_VERSION="$MAYORLY_VERSION" archive
+  -allowProvisioningUpdates DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NO" MARKETING_VERSION="$MAYORLY_VERSION" MAIN_VITE_API_URL="$MAYORLY_API" archive
 
 cat > "$OUT/ExportOptions.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

@@ -62,6 +62,67 @@
 		E1F7C20BCEA700F8F08018B2 /* DeskControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEB19BA832B15B0B5308212A /* DeskControls.swift */; };
 		412EEF70992A4AA369C239F6 /* DeskControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEB19BA832B15B0B5308212A /* DeskControls.swift */; };
 		68F0E00AA39D36A8AEEE8884 /* Controls.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD10742025D755E0620B4011 /* Controls.swift */; };
+		2944A7F2693A719E5B0E35C0 /* WatchPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CB72349F676CEBE9EB17D0; };
+/* Begin Small Apple */
+		D8062B0F2F52D42B3A6A13F9 /* SmallModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39EC6D9A8AEBBF8D220F894C; };
+/* End Small Apple */
+/* Begin Small Apple */
+		1C0D6965F525D1AE7B57CDEC /* SmallClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 748D90BD6D6C6F6F80AB0645; };
+/* End Small Apple */
+/* Begin Small Apple */
+		C873336AC7C079BE069A6175 /* SmallStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCFCD2310A3E9F80FFA48BD9; };
+/* End Small Apple */
+/* Begin Small Apple */
+		7A64BBAEA3205E6AE69355B7 /* SmallViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D93BC76D925C6EF39D2341C; };
+/* End Small Apple */
+/* Begin Small Apple */
+		BC82BD889F358DAB7F6297CA /* MayorlyWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = F39311E1AF93F6B007CC1041; };
+/* End Small Apple */
+/* Begin Small Apple */
+		E08286BE41E811D3B8594E3A /* WatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0CA79634986C136A5C24405; };
+/* End Small Apple */
+/* Begin Small Apple */
+		CD2311F549BCA310CEEF365A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2D6B3F15FCCCAF602F6C6EE7; };
+/* End Small Apple */
+/* Begin Small Apple */
+		18C52C9EFCABA2A46E4CFDD5 /* SmallModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39EC6D9A8AEBBF8D220F894C; };
+/* End Small Apple */
+/* Begin Small Apple */
+		647B7AC8BC24B9CCBEE3C0EB /* SmallClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 748D90BD6D6C6F6F80AB0645; };
+/* End Small Apple */
+/* Begin Small Apple */
+		7C3517BC55C39A6EE8921667 /* SmallViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D93BC76D925C6EF39D2341C; };
+/* End Small Apple */
+/* Begin Small Apple */
+		E607E91617F121557A02786C /* MayorlyWatchWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C883DB92EF10E45BCE233B56; };
+/* End Small Apple */
+/* Begin Small Apple */
+		3E9C743B2774FC903745F7B4 /* SmallModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39EC6D9A8AEBBF8D220F894C; };
+/* End Small Apple */
+/* Begin Small Apple */
+		A2580E8C66F441F955248E0F /* SmallClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 748D90BD6D6C6F6F80AB0645; };
+/* End Small Apple */
+/* Begin Small Apple */
+		6BA387722217856639C0E349 /* SmallStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCFCD2310A3E9F80FFA48BD9; };
+/* End Small Apple */
+/* Begin Small Apple */
+		6FEFFE2DC3D18D8030F6A7F6 /* SmallViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D93BC76D925C6EF39D2341C; };
+/* End Small Apple */
+/* Begin Small Apple */
+		5CD4E06F836F4A1F841B3D90 /* MayorlyVision.swift in Sources */ = {isa = PBXBuildFile; fileRef = 337BFDC19A8F5FEA0ADF5445; };
+/* End Small Apple */
+/* Begin Small Apple */
+		C9BCAC2C0AF633FD18670FDD /* VisionSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 924A3A2C369D6755F177ECA0; };
+/* End Small Apple */
+/* Begin Small Apple */
+		4C016FB9358F91E6FE5AF922 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1F5969C464048FCE374F175D; };
+/* End Small Apple */
+/* Begin Small Apple */
+		59881D02D9B0738B2C5D5DBC = {isa = PBXBuildFile; fileRef = 4650934B0230C1FBB1892B96; settings = {ATTRIBUTES = (RemoveHeadersOnCopy,); }; };
+/* End Small Apple */
+/* Begin Small Apple */
+		C3F619688564496C139C8B40 = {isa = PBXBuildFile; fileRef = C38B5364D213493E9CB5976D; settings = {ATTRIBUTES = (RemoveHeadersOnCopy,); }; };
+/* End Small Apple */
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -79,6 +140,12 @@
 			remoteGlobalIDString = A36DFF24AEB00DBDD1C41653;
 			remoteInfo = ShareTask;
 		};
+/* Begin Small Apple */
+		B973E80C8C96931C1801DA6A = {isa = PBXContainerItemProxy; containerPortal = 504EC2FC1FED79650016851F; proxyType = 1; remoteGlobalIDString = 05C86D8643DC575B10A94528; remoteInfo = MayorlyWatchWidget; };
+/* End Small Apple */
+/* Begin Small Apple */
+		F38391353B3E6149122E7AC2 = {isa = PBXContainerItemProxy; containerPortal = 504EC2FC1FED79650016851F; proxyType = 1; remoteGlobalIDString = D1F709999BD018D58675B4D4; remoteInfo = MayorlyWatch; };
+/* End Small Apple */
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -94,6 +161,12 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+/* Begin Small Apple */
+		EBADD90216A55EB929735975 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (59881D02D9B0738B2C5D5DBC,); name = "embed widget"; runOnlyForDeploymentPostprocessing = 0; };
+/* End Small Apple */
+/* Begin Small Apple */
+		5DA0FF8F551B92B0B835814A = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = "$(CONTENTS_FOLDER_PATH)/Watch"; dstSubfolderSpec = 16; files = (C3F619688564496C139C8B40,); name = "embed watch"; runOnlyForDeploymentPostprocessing = 0; };
+/* End Small Apple */
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -150,6 +223,64 @@
 		698DBC8D3B368324896A1B08 /* AlarmPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlarmPlugin.swift; sourceTree = "<group>"; };
 		EEB19BA832B15B0B5308212A /* DeskControls.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskControls.swift; sourceTree = "<group>"; };
 		DD10742025D755E0620B4011 /* Controls.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Controls.swift; sourceTree = "<group>"; };
+		C1CB72349F676CEBE9EB17D0 /* WatchPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/WatchPlugin.swift"; sourceTree = SOURCE_ROOT; };
+/* Begin Small Apple */
+		C38B5364D213493E9CB5976D /* MayorlyWatch.app */ = {isa = PBXFileReference; explicitFileType = "wrapper.application"; path = MayorlyWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End Small Apple */
+/* Begin Small Apple */
+		39EC6D9A8AEBBF8D220F894C /* SmallModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../apple/Shared/SmallModel.swift"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		748D90BD6D6C6F6F80AB0645 /* SmallClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../apple/Shared/SmallClient.swift"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		DCFCD2310A3E9F80FFA48BD9 /* SmallStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../apple/Shared/SmallStore.swift"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		9D93BC76D925C6EF39D2341C /* SmallViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../apple/Shared/SmallViews.swift"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		F39311E1AF93F6B007CC1041 /* MayorlyWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Watch/MayorlyWatch.swift"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		C0CA79634986C136A5C24405 /* WatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Watch/WatchLink.swift"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		2D6B3F15FCCCAF602F6C6EE7 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Watch/Assets.xcassets"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		F270AFD677B444923AB3C905 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Watch/Info.plist"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		6A1854070D23F7988F400004 /* Watch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Watch/Watch.entitlements"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		4650934B0230C1FBB1892B96 /* MayorlyWatchWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = MayorlyWatchWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End Small Apple */
+/* Begin Small Apple */
+		C883DB92EF10E45BCE233B56 /* MayorlyWatchWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WatchWidget/MayorlyWatchWidget.swift"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		F5C64B9601723D23D314D546 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "WatchWidget/Info.plist"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		607104633CEE0F5D3C608DAB /* Watch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "WatchWidget/Watch.entitlements"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		11017401CE65B9570DA66F08 /* MayorlyVision.app */ = {isa = PBXFileReference; explicitFileType = "wrapper.application"; path = MayorlyVision.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End Small Apple */
+/* Begin Small Apple */
+		337BFDC19A8F5FEA0ADF5445 /* MayorlyVision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../vision/MayorlyVision.swift"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		924A3A2C369D6755F177ECA0 /* VisionSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../vision/VisionSignIn.swift"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		1F5969C464048FCE374F175D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "../../vision/Assets.xcassets"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
+/* Begin Small Apple */
+		CADED6AA607B6BC20DB3D3DA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "../../vision/Info.plist"; sourceTree = SOURCE_ROOT; };
+/* End Small Apple */
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -179,12 +310,25 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+/* Begin Small Apple */
+		8F35F4A6B2BF9C30DD55B3FF /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End Small Apple */
+/* Begin Small Apple */
+		0A7EB034F80B74D9DA03DC3B /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End Small Apple */
+/* Begin Small Apple */
+		F37F672B2C6E1F2CD402789A /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End Small Apple */
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		504EC2FB1FED79650016851F = {
 			isa = PBXGroup;
 			children = (
+/* Begin Small Apple */
+				1469A19F83FD2B2FB38AF8E9 /* Small Apple */,
+/* End Small Apple */
+
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
 				504EC3051FED79650016851F /* Products */,
@@ -198,6 +342,18 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+/* Begin Small Apple */
+				11017401CE65B9570DA66F08 /* MayorlyVision.app */,
+/* End Small Apple */
+
+/* Begin Small Apple */
+				4650934B0230C1FBB1892B96 /* MayorlyWatchWidget.appex */,
+/* End Small Apple */
+
+/* Begin Small Apple */
+				C38B5364D213493E9CB5976D /* MayorlyWatch.app */,
+/* End Small Apple */
+
 				C2D1ECE1789AC1DF1EBA0B7A /* DeskWidget.appex */,
 				A86C9355851BC390B9FF1D20 /* ShareTask.appex */,
 			);
@@ -207,6 +363,7 @@
 		504EC3061FED79650016851F /* App */ = {
 			isa = PBXGroup;
 			children = (
+				C1CB72349F676CEBE9EB17D0 /* WatchPlugin.swift */,
 				68705D290B70B2DD5AF7376E /* Refresh.swift */,
 				4E478602DE7C4E29106D4958 /* PushToken.swift */,
 				D26A34A5BDA2AB4486B8E1F0 /* Found.swift */,
@@ -290,6 +447,9 @@
 			path = ShareTask;
 			sourceTree = "<group>";
 		};
+/* Begin Small Apple */
+		1469A19F83FD2B2FB38AF8E9 /* Small Apple */ = {isa = PBXGroup; children = (39EC6D9A8AEBBF8D220F894C, 748D90BD6D6C6F6F80AB0645, DCFCD2310A3E9F80FFA48BD9, 9D93BC76D925C6EF39D2341C, F39311E1AF93F6B007CC1041, C0CA79634986C136A5C24405, 2D6B3F15FCCCAF602F6C6EE7, F270AFD677B444923AB3C905, 6A1854070D23F7988F400004, C883DB92EF10E45BCE233B56, F5C64B9601723D23D314D546, 607104633CEE0F5D3C608DAB, 337BFDC19A8F5FEA0ADF5445, 924A3A2C369D6755F177ECA0, 1F5969C464048FCE374F175D, CADED6AA607B6BC20DB3D3DA,); name = "Small Apple"; sourceTree = "<group>"; };
+/* End Small Apple */
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -315,6 +475,10 @@
 			buildConfigurationList = 504EC3161FED79650016851F /* Build configuration list for PBXNativeTarget "App" */;
 			buildPhases = (
 				504EC3001FED79650016851F /* Sources */,
+/* Begin Small Apple */
+				5DA0FF8F551B92B0B835814A,
+/* End Small Apple */
+
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
 				20C6C27673885C7EF9C82C74 /* Embed Foundation Extensions */,
@@ -323,6 +487,10 @@
 			);
 			dependencies = (
 				F3D0F11593A0EC23DB261D10 /* PBXTargetDependency */,
+/* Begin Small Apple */
+				FFEBE29B7B10F88B46318A07,
+/* End Small Apple */
+
 				DF6C77612B7970AD92C5CFB1 /* PBXTargetDependency */,
 			);
 			name = App;
@@ -350,6 +518,15 @@
 			productReference = A86C9355851BC390B9FF1D20 /* ShareTask.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+/* Begin Small Apple */
+		D1F709999BD018D58675B4D4 /* MayorlyWatch */ = {isa = PBXNativeTarget; buildConfigurationList = E2C4C8FECF378E95D9F36729; buildPhases = (512A0D9AA30D3E7DEF4876B2, 34E1DDFB83F4E41E35B4B24A, 8F35F4A6B2BF9C30DD55B3FF, EBADD90216A55EB929735975,); buildRules = (); dependencies = (23EDB881D6A0F3D9413F4261,); name = MayorlyWatch; productName = MayorlyWatch; productReference = C38B5364D213493E9CB5976D; productType = "com.apple.product-type.application"; };
+/* End Small Apple */
+/* Begin Small Apple */
+		05C86D8643DC575B10A94528 /* MayorlyWatchWidget */ = {isa = PBXNativeTarget; buildConfigurationList = CB96DEAB30F840E0AD24A92A; buildPhases = (B2D9169850FCE71AE7632642, 575DCA8E46A1503B59C96B5B, 0A7EB034F80B74D9DA03DC3B,); buildRules = (); dependencies = (); name = MayorlyWatchWidget; productName = MayorlyWatchWidget; productReference = 4650934B0230C1FBB1892B96; productType = "com.apple.product-type.app-extension"; };
+/* End Small Apple */
+/* Begin Small Apple */
+		7C0BA0670496C043E3688018 /* MayorlyVision */ = {isa = PBXNativeTarget; buildConfigurationList = 16A2BDEFE22865C15648D82F; buildPhases = (457BB6F16ADE5D4D3234B1B5, 439F7308806BD2331489EE55, F37F672B2C6E1F2CD402789A,); buildRules = (); dependencies = (); name = MayorlyVision; productName = MayorlyVision; productReference = 11017401CE65B9570DA66F08; productType = "com.apple.product-type.application"; };
+/* End Small Apple */
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -382,6 +559,18 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+
+/* Begin Small Apple */
+				7C0BA0670496C043E3688018 /* MayorlyVision */,
+/* End Small Apple */
+
+/* Begin Small Apple */
+				05C86D8643DC575B10A94528 /* MayorlyWatchWidget */,
+/* End Small Apple */
+
+/* Begin Small Apple */
+				D1F709999BD018D58675B4D4 /* MayorlyWatch */,
+/* End Small Apple */
 				504EC3031FED79650016851F /* App */,
 				1D17D90C39951C74C253152B /* DeskWidget */,
 				A36DFF24AEB00DBDD1C41653 /* ShareTask */,
@@ -419,6 +608,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+/* Begin Small Apple */
+		34E1DDFB83F4E41E35B4B24A /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (CD2311F549BCA310CEEF365A,); runOnlyForDeploymentPostprocessing = 0; };
+/* End Small Apple */
+/* Begin Small Apple */
+		575DCA8E46A1503B59C96B5B /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End Small Apple */
+/* Begin Small Apple */
+		439F7308806BD2331489EE55 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (4C016FB9358F91E6FE5AF922,); runOnlyForDeploymentPostprocessing = 0; };
+/* End Small Apple */
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -426,6 +624,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2944A7F2693A719E5B0E35C0,
+
 				954F70FB870658B3EE18EA9E /* Refresh.swift in Sources */,
 				6FAFD674FDEF3B17AB72ACAF /* PushToken.swift in Sources */,
 				6712B5F3AC3B1E73BB48F547 /* Found.swift in Sources */,
@@ -483,6 +683,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+/* Begin Small Apple */
+		512A0D9AA30D3E7DEF4876B2 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (D8062B0F2F52D42B3A6A13F9, 1C0D6965F525D1AE7B57CDEC, C873336AC7C079BE069A6175, 7A64BBAEA3205E6AE69355B7, BC82BD889F358DAB7F6297CA, E08286BE41E811D3B8594E3A,); runOnlyForDeploymentPostprocessing = 0; };
+/* End Small Apple */
+/* Begin Small Apple */
+		B2D9169850FCE71AE7632642 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (18C52C9EFCABA2A46E4CFDD5, 647B7AC8BC24B9CCBEE3C0EB, 7C3517BC55C39A6EE8921667, E607E91617F121557A02786C,); runOnlyForDeploymentPostprocessing = 0; };
+/* End Small Apple */
+/* Begin Small Apple */
+		457BB6F16ADE5D4D3234B1B5 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (3E9C743B2774FC903745F7B4, A2580E8C66F441F955248E0F, 6BA387722217856639C0E349, 6FEFFE2DC3D18D8030F6A7F6, 5CD4E06F836F4A1F841B3D90, C9BCAC2C0AF633FD18670FDD,); runOnlyForDeploymentPostprocessing = 0; };
+/* End Small Apple */
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -498,6 +707,12 @@
 			target = A36DFF24AEB00DBDD1C41653 /* ShareTask */;
 			targetProxy = 3FFE81FE2C6769581A33DE2F /* PBXContainerItemProxy */;
 		};
+/* Begin Small Apple */
+		23EDB881D6A0F3D9413F4261 = {isa = PBXTargetDependency; target = 05C86D8643DC575B10A94528; targetProxy = B973E80C8C96931C1801DA6A; };
+/* End Small Apple */
+/* Begin Small Apple */
+		FFEBE29B7B10F88B46318A07 = {isa = PBXTargetDependency; target = D1F709999BD018D58675B4D4; targetProxy = F38391353B3E6149122E7AC2; };
+/* End Small Apple */
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
@@ -781,6 +996,142 @@
 			};
 			name = Release;
 		};
+/* Begin Small Apple */
+		784840122ED6E7C6E04E8BB3 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = app.mayorly.watchkitapp;
+				SDKROOT = watchos;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				SWIFT_VERSION = 6.0;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Watch/Info.plist;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				SKIP_INSTALL = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				CODE_SIGN_ENTITLEMENTS = Watch/Watch.entitlements;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			}; name = Debug; };
+/* End Small Apple */
+/* Begin Small Apple */
+		2084AF713635356C1535FFC6 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = app.mayorly.watchkitapp;
+				SDKROOT = watchos;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				SWIFT_VERSION = 6.0;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Watch/Info.plist;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				SKIP_INSTALL = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				CODE_SIGN_ENTITLEMENTS = Watch/Watch.entitlements;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			}; name = Release; };
+/* End Small Apple */
+/* Begin Small Apple */
+		0ED64FCFAD8A9D1B816F7638 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = app.mayorly.watchkitapp.widgets;
+				SDKROOT = watchos;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				SWIFT_VERSION = 6.0;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = WatchWidget/Info.plist;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				SKIP_INSTALL = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				CODE_SIGN_ENTITLEMENTS = WatchWidget/Watch.entitlements;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+			}; name = Debug; };
+/* End Small Apple */
+/* Begin Small Apple */
+		CBF2362E3C53A77625FC10C6 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = app.mayorly.watchkitapp.widgets;
+				SDKROOT = watchos;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				SWIFT_VERSION = 6.0;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = WatchWidget/Info.plist;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				SKIP_INSTALL = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				CODE_SIGN_ENTITLEMENTS = WatchWidget/Watch.entitlements;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+			}; name = Release; };
+/* End Small Apple */
+/* Begin Small Apple */
+		D3D108AD27D40FAA0B232E11 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = app.mayorly;
+				SDKROOT = xros;
+				SUPPORTED_PLATFORMS = "xros xrsimulator";
+				XROS_DEPLOYMENT_TARGET = 2.0;
+				TARGETED_DEVICE_FAMILY = 7;
+				SWIFT_VERSION = 6.0;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ../../vision/Info.plist;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				SKIP_INSTALL = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			}; name = Debug; };
+/* End Small Apple */
+/* Begin Small Apple */
+		30DD961FDB8DB56DCB314848 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = app.mayorly;
+				SDKROOT = xros;
+				SUPPORTED_PLATFORMS = "xros xrsimulator";
+				XROS_DEPLOYMENT_TARGET = 2.0;
+				TARGETED_DEVICE_FAMILY = 7;
+				SWIFT_VERSION = 6.0;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ../../vision/Info.plist;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				SKIP_INSTALL = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			}; name = Release; };
+/* End Small Apple */
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -820,6 +1171,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+/* Begin Small Apple */
+		E2C4C8FECF378E95D9F36729 = {isa = XCConfigurationList; buildConfigurations = (784840122ED6E7C6E04E8BB3, 2084AF713635356C1535FFC6,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End Small Apple */
+/* Begin Small Apple */
+		CB96DEAB30F840E0AD24A92A = {isa = XCConfigurationList; buildConfigurations = (0ED64FCFAD8A9D1B816F7638, CBF2362E3C53A77625FC10C6,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End Small Apple */
+/* Begin Small Apple */
+		16A2BDEFE22865C15648D82F = {isa = XCConfigurationList; buildConfigurations = (D3D108AD27D40FAA0B232E11, 30DD961FDB8DB56DCB314848,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End Small Apple */
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
