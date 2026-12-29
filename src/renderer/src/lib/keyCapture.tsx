@@ -3,14 +3,14 @@ import type { HotkeyAction } from '@core/index'
 import { keyTaken, withKey, keyOfCommand, type Command, type On } from '../../../shared/commands'
 import { bridge } from '../bridge'
 import { current, dispatch, useMayorly } from '../store'
-import { acceleratorOf, hotkeyLabel, hotkeyRefusal, IS_MAC, MODIFIER_KEYS, modifiersOf } from './keys'
+import { acceleratorOf, hotkeyLabel, hotkeyRefusal, IS_MAC, IS_LINUX, MODIFIER_KEYS, modifiersOf } from './keys'
 import { sfx } from './sound'
 
 // A shortcut set by pressing it, wherever one can be: a hotkey in Settings, the key of a setting, a line of the box with
 // everything in it.
 
 /** This computer, for what only some have (shared/commands.ts). */
-export const HERE: On = { mac: IS_MAC, app: bridge.kind === 'electron' }
+export const HERE: On = { mac: IS_MAC, linux: IS_LINUX, app: bridge.kind === 'electron' }
 
 /** A label's first word in lower case, unless it is an acronym: "Auto switch" is "auto switch", "AI" stays. */
 export const lowerFirst = (t: string) => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t)

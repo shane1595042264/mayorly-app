@@ -17,3 +17,20 @@ describe('a launch behind a locked screen', () => {
     expect(consoleLocked('')).toBeNull()
   })
 })
+
+it('keeps a Linux lock across a missing reading and stops polling on quit', async () => {
+  const { loginLocked, watchLock } = await import('./locked')
+  expect(['yes\n', 'no', '', 'unknown'].map(loginLocked)).toEqual([true, false, null, null])
+  vi.useFakeTimers()
+  try {
+    const values = [true, null, true, false, true]
+    const heard: boolean[] = []
+    const stop = watchLock((v) => heard.push(v), async () => values.shift() ?? null)
+    await vi.advanceTimersByTimeAsync(36_000)
+    stop()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(heard).toEqual([true, false])
+  } finally {
+    vi.useRealTimers()
+  }
+})

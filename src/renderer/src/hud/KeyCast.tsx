@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { IS_MAC, MODIFIER_KEYS } from '../lib/keys'
+import { IS_LINUX, IS_MAC, MODIFIER_KEYS } from '../lib/keys'
 import { keyLabel } from '../lib/keymap'
 import { Wobble } from './Wobble'
 
@@ -23,7 +23,7 @@ interface Cap {
 }
 
 function comboLabel(e: KeyboardEvent): string {
-  const mods = [e.ctrlKey && (IS_MAC ? 'Control' : 'Ctrl'), e.altKey && (IS_MAC ? 'Option' : 'Alt'), e.metaKey && 'Cmd', e.shiftKey && e.key.length > 1 && 'Shift'].filter(Boolean)
+  const mods = [e.ctrlKey && (IS_MAC ? 'Control' : 'Ctrl'), e.altKey && (IS_MAC ? 'Option' : 'Alt'), e.metaKey && (IS_LINUX ? 'Super' : 'Cmd'), e.shiftKey && e.key.length > 1 && 'Shift'].filter(Boolean)
   // With Option held a Mac composes a character; the key's own letter is what was pressed.
   const key = e.altKey && e.code.startsWith('Key') ? e.code.slice(3) : e.key
   return [...mods, keyLabel(key)].join('+')

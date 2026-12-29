@@ -73,14 +73,18 @@ async function fuses(app) {
 async function main() {
   if (!process.env.CI) throw new Error('This starts a Mayorly of its own, so it runs on a CI runner only')
   const mac = process.platform === 'darwin'
-  const app = resolve(process.argv[2] ?? (mac ? `dist/${process.arch === 'arm64' ? 'mac-arm64' : 'mac'}/Mayorly.app` : 'dist/win-unpacked/Mayorly.exe'))
+  const linux = process.platform === 'linux'
+  const unpacked = process.arch === 'arm64' ? 'linux-arm64-unpacked' : 'linux-unpacked'
+  const app = resolve(process.argv[2] ?? (linux ? `dist/${unpacked}/mayorly` : mac ? `dist/${process.arch === 'arm64' ? 'mac-arm64' : 'mac'}/Mayorly.app` : 'dist/win-unpacked/Mayorly.exe'))
   if (!existsSync(app)) throw new Error(`No app at ${app}`)
   const flipped = await fuses(app)
 
   const data = mkdtempSync(join(tmpdir(), 'mayorly-smoke-'))
   const logFile = join(data, 'logs', 'mayorly.log')
   const boot = join(data, 'boot.json')
-  const child = spawn(mac ? join(app, 'Contents', 'MacOS', 'Mayorly') : app, [], { env: { ...process.env, MAYORLY_DATA_DIR: data }, stdio: 'ignore' })
+  const env = { ...process.env, MAYORLY_DATA_DIR: data }
+  const args = linux ? ['--ozone-platform=x11'] : []
+  const child = spawn(mac ? join(app, 'Contents', 'MacOS', 'Mayorly') : app, args, { env, stdio: linux ? 'inherit' : 'ignore' })
   let over = null
   child.on('error', (err) => (over = err.message))
   child.on('exit', (code, signal) => (over ??= `it went, ${signal ?? `code ${code}`}`))
@@ -108,10 +112,15 @@ async function main() {
     console.log(`[smoke] its save was written, ${seconds()} s after the start`)
     // Taken away by the app itself once its page has run for 30 seconds.
     await until('The HUD, up for 30 seconds (boot.json is still there),', UP_MS, () => Date.now() - up > STAY_MS && !(guarded && existsSync(boot)))
+    if (linux) {
+      const second = spawnSync(app, [...args, '--do=capture'], { env, timeout: 30_000, stdio: 'inherit' })
+      if (second.status !== 0) throw new Error(`Second launch failed: ${second.error ?? second.status}`)
+      await until('Capture in the first copy', 15_000, () => read(logFile).includes('[shortcut] second-instance capture'))
+    }
     console.log(`[smoke] still up after ${seconds()} s${guarded ? ', and the HUD with it' : ''}; ${flipped} fuses as they should be`)
   } finally {
     console.log(read(logFile).split('\n').slice(-60).join('\n'))
-    if (mac) child.kill('SIGKILL')
+    if (mac || linux) child.kill('SIGKILL')
     else spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
     await sleep(2000)
     try {

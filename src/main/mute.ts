@@ -7,6 +7,7 @@ import { AGENT_DIR } from './agents'
 import { helpers } from './helpers'
 import { log } from './log'
 import SCRIPT from './mute.ps1?raw'
+import LINUX from './mute-linux.sh?raw'
 
 // The computer's sound, off while an eye break in force mode has the screen black (eyes.ts, MAYOR-90). A small helper
 // holds it and not Mayorly, so that it comes back whatever happens: mute.swift on a Mac (built into the app's Resources
@@ -44,6 +45,7 @@ const WINDOWS_SCRIPT = join(AGENT_DIR, 'mute.ps1')
 
 /** How the helper for this system is started, or null when this build has none. */
 export function helperOf(note: string, parent = process.pid): [string, string[], SpawnOptions] | null {
+  if (process.platform === 'linux') return ['/bin/sh', ['-c', LINUX, 'mayorly-mute', note], { detached: true }]
   if (process.platform === 'darwin') return existsSync(macBin()) ? [macBin(), [note], {}] : null
   if (process.platform !== 'win32') return null
   const text = SCRIPT.replace(/\r?\n/g, '\r\n')

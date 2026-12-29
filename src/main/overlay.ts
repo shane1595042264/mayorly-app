@@ -24,6 +24,8 @@ const besidePet = (mode: UiMode) => mode === 'drawer' || mode === 'switchLog'
 // activating Mayorly, and closing them leaves the app you were in active.
 
 const mac = process.platform === 'darwin'
+const linux = process.platform === 'linux'
+const petWindow = process.platform !== 'win32'
 const debug = process.env.MAYORLY_DEBUG ? (...a: unknown[]) => console.error('[overlay]', ...a) : () => {}
 
 // The pet's sizes, and the rules for where it, its caption and the drawer sit, are in
@@ -111,14 +113,13 @@ export class Overlay {
 
   constructor(dataDir: string) {
     this.anchorFile = join(dataDir, 'hud.json')
-    // Both desktops remember where the tomato was left: the Mac moves its window there,
-    // Windows draws the pet there inside the overlay.
+    // A small pet window moves to the saved spot. Windows draws the pet there inside its overlay.
     this.anchor = this.loadAnchor()
     this.placed = this.anchor !== null
     const display = this.anchor ? screen.getDisplayNearestPoint(this.anchor) : screen.getPrimaryDisplay()
     this.displayId = display.id
     this.win = new BrowserWindow({
-      ...(mac ? this.fieldBounds(display) : display.workArea),
+      ...(petWindow ? this.fieldBounds(display) : display.workArea),
       show: false,
       frame: false,
       transparent: true,
@@ -126,13 +127,14 @@ export class Overlay {
       hasShadow: false,
       resizable: false,
       // macOS: the tomato is a drag region (hud.css), so the window must be movable.
-      movable: mac,
+      movable: petWindow,
       minimizable: false,
       maximizable: false,
       fullscreenable: false,
       skipTaskbar: true,
       hiddenInMissionControl: true,
-      focusable: false,
+      // Linux cannot change focusability later. This window must take typing when it grows into a panel.
+      focusable: linux,
       alwaysOnTop: true,
       // The type cannot change after construction.
       ...(mac ? { type: 'panel' as const } : {}),
@@ -151,6 +153,8 @@ export class Overlay {
       // The process is already a UI element (accessory policy), so skip the transform
       // that would otherwise blink the window.
       this.win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+    } else if (linux) {
+      this.win.setVisibleOnAllWorkspaces(true)
     } else {
       this.win.setIgnoreMouseEvents(true, { forward: true })
     }
@@ -187,7 +191,7 @@ export class Overlay {
     // Windows: the overlay is exactly the work area of the pet's display. Windows moves windows on
     // its own when a monitor sleeps, wakes or is rearranged, and left the overlay straddling two
     // displays, with every panel centred across the border. Whatever moved it, it goes back.
-    if (!mac) {
+    if (!petWindow) {
       let check: NodeJS.Timeout | null = null
       const later = () => {
         if (this.fitting) return
@@ -217,12 +221,12 @@ export class Overlay {
   }
 
   /**
-   * macOS: the hover caption lives in its own small window beside the pet, always
+   * The hover caption lives in its own small window beside the pet, always
    * click-through, so the pet window can be exactly the pet. It shows the same
    * renderer in caption mode and gets its text over IPC.
    */
   setCaption(text: string | null, style?: CaptionStyle) {
-    if (!mac || this.win.isDestroyed()) return
+    if (!petWindow || this.win.isDestroyed()) return
     if (this.petHidden()) text = null
     this.captionText = text
     this.captionStyle = style
@@ -247,7 +251,7 @@ export class Overlay {
         hiddenInMissionControl: true,
         focusable: false,
         alwaysOnTop: true,
-        type: 'panel',
+        ...(mac ? { type: 'panel' as const } : {}),
         title: 'Mayorly caption',
         webPreferences: {
           preload: join(import.meta.dirname, '../preload/index.cjs'),
@@ -259,7 +263,7 @@ export class Overlay {
         },
       })
       this.caption.setAlwaysOnTop(true, 'screen-saver')
-      this.caption.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+      if (mac) this.caption.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
       // Display only: every click falls through to whatever is beneath.
       this.caption.setIgnoreMouseEvents(true)
       const page = process.env.ELECTRON_RENDERER_URL ? `${process.env.ELECTRON_RENDERER_URL}?caption` : null
@@ -279,7 +283,7 @@ export class Overlay {
    * area appears for the animation and ignores the mouse throughout.
    */
   cashIn(amount: number, balance: number, sound: boolean, out = false) {
-    if (!mac || this.win.isDestroyed()) return
+    if (!petWindow || this.win.isDestroyed()) return
     const wa = this.display().workArea
     const a = this.anchor ?? this.defaultAnchor(wa)
     const effect: Effect = { kind: 'cashin', amount, balance, from: { x: a.x - wa.x, y: a.y - (TOMATO / 2) * this.scale - wa.y }, out, sound }
@@ -333,7 +337,7 @@ export class Overlay {
         frames: framesOn(windows, r).map((w) => ({ ...w, x: w.x - r.x, y: w.y - r.y })),
       }
       const e: Effect = { kind: 'impact', impact, origin: { x: origin.x - r.x, y: origin.y - r.y }, reach, sweep, walls, home, ...(strike ? { strike: { ...strike, ...things } } : {}), at, words: words && d.id === own.id, sounds: sounds && d.id === own.id }
-      if (!mac && d.id === own.id) this.win.webContents.send(IPC.effect, e)
+      if (!petWindow && d.id === own.id) this.win.webContents.send(IPC.effect, e)
       else this.effectsOn(d).play(e)
     }
   }
@@ -346,10 +350,10 @@ export class Overlay {
    */
   voice(board: VoiceBoard | null) {
     if (this.win.isDestroyed()) return
-    const here = !mac && this.win.isVisible()
+    const here = !petWindow && this.win.isVisible()
     const there = board && !here ? this.effectsOn(this.display()) : null
     const e = (up: boolean): Effect => ({ kind: 'voice', board: up ? board : null })
-    if (!mac) this.win.webContents.send(IPC.effect, e(here))
+    if (!petWindow) this.win.webContents.send(IPC.effect, e(here))
     for (const w of this.effects.values()) w.play(e(w === there))
   }
 
@@ -363,7 +367,7 @@ export class Overlay {
     this.dropGoneDisplays()
     if (!on) return
     const own = this.display().id
-    for (const d of screen.getAllDisplays()) if (mac || d.id !== own) this.effectsOn(d).warm()
+    for (const d of screen.getAllDisplays()) if (petWindow || d.id !== own) this.effectsOn(d).warm()
   }
 
   private effectsOn(d: Display): EffectsWindow {
@@ -431,7 +435,7 @@ export class Overlay {
 
   /** Another window of ours has come up. Windows has the last one on top of the others: the pet goes back over it. */
   stayOver() {
-    if (!mac && this.mode === 'field' && !this.dark && !this.win.isDestroyed()) this.pin()
+    if (!petWindow && this.mode === 'field' && !this.dark && !this.win.isDestroyed()) this.pin()
   }
 
   /** Immersive is on. */
@@ -460,23 +464,23 @@ export class Overlay {
     this.syncChore()
     if (mode === 'field') {
       this.win.blur()
-      this.win.setFocusable(false)
-      if (mac) this.fit()
+      if (!linux) this.win.setFocusable(false)
+      if (petWindow) this.fit()
       this.fieldMouse()
       this.startHoverPoll()
     } else {
       // A panel opens in the middle of the pet's display, all of it on that display.
       this.ensureFit()
       // Windows, the quick drawer and the switch log: the pet and the panel still take the pointer through the click-through overlay.
-      if (mac || !besidePet(mode)) this.stopHoverPoll()
+      if (petWindow || !besidePet(mode)) this.stopHoverPoll()
       else this.startHoverPoll()
-      if (mac) this.fit()
+      if (petWindow) this.fit()
       if (!this.win.isVisible()) this.win.showInactive()
       // Windows, the quick drawer: like the Mac's small drawer window, only the drawer and the pet take
       // the pointer; a click anywhere else reaches the app beneath, and the blur that follows closes it.
-      if (!mac && besidePet(mode)) this.win.setIgnoreMouseEvents(!this.hit, { forward: true })
+      if (!petWindow && besidePet(mode)) this.win.setIgnoreMouseEvents(!this.hit, { forward: true })
       else this.win.setIgnoreMouseEvents(false)
-      this.win.setFocusable(true)
+      if (!linux) this.win.setFocusable(true)
       this.win.focus()
       this.win.webContents.focus()
     }
@@ -487,7 +491,7 @@ export class Overlay {
   setHit(hit: boolean) {
     debug('hit', hit)
     this.hit = hit
-    if (mac) return
+    if (petWindow) return
     if (this.mode === 'field') this.fieldMouse()
     else if (besidePet(this.mode) && !this.win.isDestroyed()) this.win.setIgnoreMouseEvents(!hit, { forward: true })
   }
@@ -497,7 +501,7 @@ export class Overlay {
     const next = Math.min(1.6, Math.max(0.7, Number(scale) || 1))
     if (next === this.scale) return
     this.scale = next
-    if (!mac) this.sendLayout()
+    if (!petWindow) this.sendLayout()
     else if (this.mode === 'field') this.fit()
   }
 
@@ -506,7 +510,7 @@ export class Overlay {
     const next = Math.min(1.6, Math.max(0.8, Number(factor) || 1))
     if (next === this.text) return
     this.text = next
-    if (!mac) this.sendLayout()
+    if (!petWindow) this.sendLayout()
     else if (this.mode === 'field') this.fit()
   }
 
@@ -515,7 +519,7 @@ export class Overlay {
     const next = { ...this.worn, ...worn }
     if (next.over === this.worn.over && next.under === this.worn.under) return
     this.worn = next
-    if (!mac) this.sendLayout()
+    if (!petWindow) this.sendLayout()
     else if (this.mode === 'field') this.fit()
   }
 
@@ -523,12 +527,12 @@ export class Overlay {
   setMoving(on: boolean) {
     if (this.win.isDestroyed() || this.mode !== 'field') return
     if (on) {
-      this.win.setFocusable(true)
+      if (!linux) this.win.setFocusable(true)
       this.win.focus()
       this.win.webContents.focus()
     } else {
       this.win.blur()
-      this.win.setFocusable(false)
+      if (!linux) this.win.setFocusable(false)
     }
   }
 
@@ -552,7 +556,7 @@ export class Overlay {
    */
   setHeld(held: boolean) {
     debug('held', held)
-    if (mac) return
+    if (petWindow) return
     if (this.heldTimer) clearInterval(this.heldTimer)
     this.heldTimer = held ? setInterval(() => this.followPointer(), HELD_POLL_MS) : null
   }
@@ -574,7 +578,7 @@ export class Overlay {
    * display: the tomato can hang a few pixels over a border the pointer has already crossed.
    */
   placeAt(x: number, y: number, screenX: number, screenY: number) {
-    if (mac) return
+    if (petWindow) return
     this.setHeld(false)
     if (Number.isFinite(screenX) && Number.isFinite(screenY)) {
       this.place({ x: screenX, y: screenY }, this.pointerDisplay())
@@ -587,7 +591,7 @@ export class Overlay {
 
   /** Windows, first run: no saved place yet, so the pet starts in the bottom corner of the side the settings name. */
   adoptSide(side: Side) {
-    if (mac || this.placed) return
+    if (petWindow || this.placed) return
     this.anchor = this.defaultAnchor(this.display().workArea, side)
     this.sendLayout()
   }
@@ -632,7 +636,7 @@ export class Overlay {
 
   /** macOS: the page carries the tomato, since a drag region tells nobody of a press that went nowhere, which opens the deck. */
   carryBy(dx: number, dy: number, done: boolean) {
-    if (!mac || this.win.isDestroyed() || this.mode !== 'field') {
+    if (!petWindow || this.win.isDestroyed() || this.mode !== 'field') {
       this.carriedFrom = null
       return
     }
@@ -703,7 +707,7 @@ export class Overlay {
 
   /** Windows: put the overlay back on its display's work area when anything left it elsewhere; says so in the log. */
   private ensureFit() {
-    if (mac || this.win.isDestroyed()) return
+    if (petWindow || this.win.isDestroyed()) return
     const b = this.win.getBounds()
     const wa = this.display().workArea
     if (b.x === wa.x && b.y === wa.y && b.width === wa.width && b.height === wa.height) return
@@ -715,7 +719,7 @@ export class Overlay {
     const target = this.display()
     this.displayId = target.id
     this.fitting = true
-    this.win.setBounds(mac && this.mode === 'field' ? this.fieldBounds(target) : target.workArea)
+    this.win.setBounds(petWindow && this.mode === 'field' ? this.fieldBounds(target) : target.workArea)
     this.fitting = false
     this.pin()
     this.syncChore()
@@ -733,7 +737,7 @@ export class Overlay {
 
   /** Windows: a work area that is the whole display means the taskbar hides itself and slides over the bottom when it shows. */
   private taskbarReserve(wa: Rectangle): number {
-    if (mac) return 0
+    if (petWindow) return 0
     const d = screen.getAllDisplays().find((x) => x.workArea.x === wa.x && x.workArea.y === wa.y && x.workArea.width === wa.width && x.workArea.height === wa.height)
     return d && d.workArea.height === d.bounds.height && d.workArea.width === d.bounds.width ? TASKBAR : 0
   }
@@ -755,7 +759,7 @@ export class Overlay {
     // Windows: the overlay is the work area, so the page gets the tomato in its own pixels, and the
     // chore's card. On a Mac the card's own window reads there which side of the pet it stands on.
     const card = this.chorePlace()
-    return { compact: mac, side: this.side(wa, a), dragging: this.dragging, pet: mac ? null : { x: a.x - wa.x, y: a.y - wa.y }, immersive: this.petHidden(), ...(card ? { chore: { ...card, x: card.x - wa.x, y: card.y - wa.y } } : {}) }
+    return { compact: petWindow, side: this.side(wa, a), dragging: this.dragging, pet: petWindow ? null : { x: a.x - wa.x, y: a.y - wa.y }, immersive: this.petHidden(), ...(card ? { chore: { ...card, x: card.x - wa.x, y: card.y - wa.y } } : {}) }
   }
 
   /**
@@ -774,7 +778,7 @@ export class Overlay {
   /** Where the chore's card stands now, on the screen; null when it does not show. */
   private chorePlace(): (Rectangle & { where: PanelWhere }) | null {
     if (this.choreAsks === null || this.mode !== 'field' || this.dragging || this.dark || this.win.isDestroyed()) return null
-    if (!(mac && this.choreMust) && (this.petHidden() || !this.win.isVisible())) return null
+    if (!(petWindow && this.choreMust) && (this.petHidden() || !this.win.isVisible())) return null
     if ([this.drawer, this.switchLog].some((w) => w && !w.isDestroyed() && w.isVisible())) return null
     const wa = this.display().workArea
     const a = this.anchor ?? this.defaultAnchor(wa)
@@ -786,7 +790,7 @@ export class Overlay {
    * from the layout. macOS: a window of its own, which never takes the focus: it comes while you type elsewhere.
    */
   private syncChore() {
-    if (!mac) return this.sendLayout()
+    if (!petWindow) return this.sendLayout()
     const place = this.chorePlace()
     if (this.choreLeaves) clearTimeout(this.choreLeaves)
     this.choreLeaves = null
@@ -814,7 +818,7 @@ export class Overlay {
         hiddenInMissionControl: true,
         focusable: false,
         alwaysOnTop: true,
-        type: 'panel',
+        ...(mac ? { type: 'panel' as const } : {}),
         title: 'Mayorly chore',
         webPreferences: {
           preload: join(import.meta.dirname, '../preload/index.cjs'),
@@ -827,7 +831,7 @@ export class Overlay {
       })
       this.chore = win
       this.pin()
-      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+      if (mac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
       const page = process.env.ELECTRON_RENDERER_URL ? `${process.env.ELECTRON_RENDERER_URL}?chore` : null
       if (page) void win.loadURL(page)
       else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'), { query: { chore: '1' } })
@@ -864,7 +868,7 @@ export class Overlay {
   /** The pet's window in field mode takes the pointer only where the pet is, and nowhere while it hides. */
   private fieldMouse() {
     if (this.win.isDestroyed() || this.mode !== 'field') return
-    if (mac) this.win.setIgnoreMouseEvents(this.petHidden() || this.through)
+    if (petWindow) this.win.setIgnoreMouseEvents(this.petHidden() || this.through)
     else this.win.setIgnoreMouseEvents(this.petHidden() || !this.hit, { forward: true })
   }
 
@@ -874,7 +878,7 @@ export class Overlay {
    * it; it closes when it loses focus, on Esc from its page, or on the hotkey again.
    */
   toggleDrawer() {
-    if (!mac || this.win.isDestroyed()) return
+    if (!petWindow || this.win.isDestroyed()) return
     if (this.drawer && !this.drawer.isDestroyed() && this.drawer.isVisible()) {
       this.closeDrawer()
       return
@@ -899,7 +903,7 @@ export class Overlay {
         hiddenInMissionControl: true,
         focusable: true,
         alwaysOnTop: true,
-        type: 'panel',
+        ...(mac ? { type: 'panel' as const } : {}),
         title: 'Mayorly drawer',
         webPreferences: {
           preload: join(import.meta.dirname, '../preload/index.cjs'),
@@ -911,7 +915,7 @@ export class Overlay {
         },
       })
       this.drawer.setAlwaysOnTop(true, 'screen-saver')
-      this.drawer.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+      if (mac) this.drawer.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
       const page = process.env.ELECTRON_RENDERER_URL ? `${process.env.ELECTRON_RENDERER_URL}?drawer` : null
       if (page) void this.drawer.loadURL(page)
       else void this.drawer.loadFile(join(import.meta.dirname, '../renderer/index.html'), { query: { drawer: '1' } })
@@ -940,7 +944,7 @@ export class Overlay {
    * room, `panelBox`), like the drawer's. It reads only, and closes on blur, Esc or the hotkey again.
    */
   toggleSwitchLog() {
-    if (!mac || this.win.isDestroyed()) return
+    if (!petWindow || this.win.isDestroyed()) return
     if (this.switchLog && !this.switchLog.isDestroyed() && this.switchLog.isVisible()) {
       this.closeSwitchLog()
       return
@@ -966,7 +970,7 @@ export class Overlay {
         hiddenInMissionControl: true,
         focusable: true,
         alwaysOnTop: true,
-        type: 'panel',
+        ...(mac ? { type: 'panel' as const } : {}),
         title: 'Mayorly switch log',
         webPreferences: {
           preload: join(import.meta.dirname, '../preload/index.cjs'),
@@ -978,7 +982,7 @@ export class Overlay {
         },
       })
       this.switchLog.setAlwaysOnTop(true, 'screen-saver')
-      this.switchLog.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+      if (mac) this.switchLog.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
       const page = process.env.ELECTRON_RENDERER_URL ? `${process.env.ELECTRON_RENDERER_URL}?switchlog` : null
       if (page) void this.switchLog.loadURL(page)
       else void this.switchLog.loadFile(join(import.meta.dirname, '../renderer/index.html'), { query: { switchlog: '1' } })
@@ -1166,7 +1170,7 @@ export class Overlay {
       this.hoverTimer = null
       const near = this.pollCursor()
       // Behind a locked screen, or one that is off, nobody points at anything (pace.ts).
-      this.scheduleHoverPoll(pace.away() ? HOVER_AWAY_MS : near ? HOVER_POLL_MS : mac ? HOVER_IDLE_MS : TAKE_IDLE_MS)
+      this.scheduleHoverPoll(pace.away() ? HOVER_AWAY_MS : near ? HOVER_POLL_MS : petWindow ? HOVER_IDLE_MS : TAKE_IDLE_MS)
     }, ms)
   }
 
@@ -1182,11 +1186,11 @@ export class Overlay {
 
   /** Feeds the page the pointer; true when the pointer is near enough to keep polling fast. */
   private pollCursor(): boolean {
-    if (!mac) return this.pollCursorWin()
+    if (!petWindow) return this.pollCursorWin()
     if (this.win.isDestroyed() || this.mode !== 'field' || !this.win.isVisible()) return false
     const p = screen.getCursorScreenPoint()
     const b = this.win.getBounds()
-    const near = this.pollChore(p) || (p.x >= b.x - HOVER_NEAR_PX && p.x < b.x + b.width + HOVER_NEAR_PX && p.y >= b.y - HOVER_NEAR_PX && p.y < b.y + b.height + HOVER_NEAR_PX)
+    const near = (mac && this.pollChore(p)) || (p.x >= b.x - HOVER_NEAR_PX && p.x < b.x + b.width + HOVER_NEAR_PX && p.y >= b.y - HOVER_NEAR_PX && p.y < b.y + b.height + HOVER_NEAR_PX)
     const rests = p.x === this.cursor.x && p.y === this.cursor.y
     this.lookFor(p)
     // Only once it rests there: on its way to the tomato, a press must not fall through to what is under it.
@@ -1201,6 +1205,7 @@ export class Overlay {
     const inside = x >= 0 && y >= 0 && x < b.width && y < b.height
     const wasInside = this.cursor.inside
     this.cursor = { x: p.x, y: p.y, inside }
+    if (linux) return near
     const wc = this.win.webContents
     if (inside) wc.sendInputEvent({ type: 'mouseMove', x, y })
     else if (wasInside) wc.sendInputEvent({ type: 'mouseLeave', x: 0, y: 0 })

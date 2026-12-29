@@ -9,6 +9,7 @@ import { ProviderError, type GenerateResult } from '../shared/ai/providers'
 import type { By } from '../shared/ask'
 import { acpWork, CODEX_HOLDS, GEMINI_SEES, claudeWork, claudeWorkArgs, codexWork, codexWorkArgs, workMay, type Work, type WorkBit } from '../shared/team'
 import { log } from './log'
+import { onLinuxPath } from './linux'
 
 // An AI on a plan the person pays for already (MAYOR-101, 130, shared/ai/plans.ts): the makers' own programs on this
 // computer, found and started here. Claude Code runs once for each question. Codex, which the ChatGPT app brings along,
@@ -16,6 +17,7 @@ import { log } from './log'
 // is given anything but the question, its tools are off or refused but for the web search, and nothing of the person's own
 // setup is loaded: no hooks, or each question would be an AI prompt to Mayorly itself. Their sign-ins are theirs: what is
 // asked here is only whether there is one, and the button on the AI tab starts the maker's own, in the browser.
+
 
 const WIN = process.platform === 'win32'
 /** Codex goes this long after the last question. */
@@ -89,6 +91,10 @@ const printed = (file: string, args: string[], timeout = 15_000): Promise<string
 
 /** By its name, where a shell of theirs would find it: an app opened from the Dock has no PATH to speak of. */
 async function onPath(name: string): Promise<string[]> {
+  if (process.platform === 'linux') {
+    const file = onLinuxPath(name)
+    return file ? [file] : []
+  }
   const out = WIN ? await run('where.exe', [name], 5_000) : await run(process.env.SHELL || '/bin/zsh', ['-lic', `command -v ${name}`], 5_000)
   return out.split(/\r?\n/).map((l) => l.trim()).filter((l) => (WIN ? /^[a-z]:\\/i.test(l) : l.startsWith('/')) && existsSync(l))
 }
@@ -100,6 +106,7 @@ const behindCmd = (path: string, inside: string[]): string | null =>
 const first = (xs: (string | null | undefined)[]) => xs.find((x): x is string => !!x && existsSync(x)) ?? null
 
 async function findClaude(): Promise<string | null> {
+  if (process.platform === 'linux') return onLinuxPath('claude')
   const home = homedir()
   const usual = WIN ? [join(home, '.local', 'bin', 'claude.exe')] : [join(home, '.local', 'bin', 'claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude', join(home, '.claude', 'local', 'claude')]
   return first(usual) ?? first((await onPath('claude')).map((p) => behindCmd(p, ['@anthropic-ai/claude-code/bin/claude.exe'])))
@@ -109,9 +116,9 @@ async function findClaude(): Promise<string | null> {
 async function findCodex(): Promise<string | null> {
   const home = homedir()
   const inApp = ['codex-cli/bin/codex', 'codex'].flatMap((x) => ['/Applications', join(home, 'Applications')].flatMap((a) => ['ChatGPT.app', 'Codex.app'].map((n) => join(a, n, 'Contents', 'Resources', x))))
-  const app = WIN ? await windowsApp() : first(inApp)
+  const app = WIN ? await windowsApp() : process.platform === 'darwin' ? first(inApp) : null
   if (app) return app
-  for (const p of [...(WIN ? [] : ['/opt/homebrew/bin/codex', '/usr/local/bin/codex']), ...(await onPath('codex'))]) {
+  for (const p of [...(process.platform !== 'darwin' ? [] : ['/opt/homebrew/bin/codex', '/usr/local/bin/codex']), ...(await onPath('codex'))]) {
     const file = behindCmd(p, ['@openai/codex/bin/codex.exe'])
     if (!file || !existsSync(file)) continue
     const [, major, minor] = (await run(file, ['--version'], 5_000)).match(/(\d+)\.(\d+)\./) ?? []
@@ -129,6 +136,7 @@ async function windowsApp(): Promise<string | null> {
 
 /** Google's, where its own installer puts it. */
 async function findAgy(): Promise<string | null> {
+  if (process.platform === 'linux') return onLinuxPath('agy')
   const home = homedir()
   const usual = WIN ? [join(process.env.LOCALAPPDATA ?? join(home, 'AppData', 'Local'), 'agy', 'bin', 'agy.exe')] : [join(home, '.local', 'bin', 'agy'), '/opt/homebrew/bin/agy', '/usr/local/bin/agy']
   // Google's Gemini app for the Mac brings it along, as the ChatGPT app does Codex; one of their own is newer.
@@ -746,7 +754,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
     const { page, mac, win } = GET_PLAN[id]
     const line = WIN ? win : process.platform === 'darwin' ? mac : null
     log.info('[ask]', `${PLAN_BY[id]}: ${line ? 'its installer runs in a terminal' : 'its page is open'}`)
-    if (!line) o.open?.(page)
+    if (!line) o.open?.(process.platform === 'linux' && id === 'chatgpt' ? 'https://developers.openai.com/codex/cli/' : page)
     else if (WIN) spawn('cmd.exe', ['/c', 'start', '', 'powershell.exe', '-NoExit', '-ExecutionPolicy', 'Bypass', '-Command', line], { cwd: homedir(), detached: true, stdio: 'ignore', windowsVerbatimArguments: false }).unref()
     else {
       // Terminal runs a file like this one as it is opened, and shows what it does.

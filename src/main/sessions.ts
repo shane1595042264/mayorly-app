@@ -9,7 +9,8 @@ import { claudeSession, codexSessions, sortSessions, type AiSession } from '../s
 // the ChatGPT app's Codex gives its list when asked. Neither is written to; either may change its shape, and then its
 // part of the list is empty.
 
-const CLAUDE_APP = process.platform === 'win32' ? join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'Claude') : join(homedir(), 'Library', 'Application Support', 'Claude')
+const CLAUDE_APP = process.platform === 'linux' ? join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'Claude')
+  : process.platform === 'win32' ? join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'Claude') : join(homedir(), 'Library', 'Application Support', 'Claude')
 /** So many of each, and none that nobody has touched for this long, but for pinned ones. */
 const MOST = 15
 const OLD_MS = 14 * 86_400_000

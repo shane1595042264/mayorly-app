@@ -2,8 +2,9 @@
 // settings.keymap and syncs with the account. The global hotkeys (settings.hotkeys) stay
 // Electron accelerators owned by the shell; the Keymap screen shows them under Anywhere.
 import { RULE_HOTKEY, type HotkeyAction, type RuleHotkey, type Settings } from '@core/index'
+import { linuxKey } from '../../../shared/linux'
 import { HOTKEY_LABELS } from '../../../shared/commands'
-import { IS_MAC, MODIFIER_KEYS, physicalKey } from './keys'
+import { IS_MAC, IS_LINUX, MODIFIER_KEYS, physicalKey } from './keys'
 
 export type Scope = 'global' | 'own' | 'plus' | 'capture' | 'find' | 'palette' | 'switcher' | 'deck' | 'list' | 'day' | 'shelf' | 'cal' | 'move' | 'immersive' | 'keymap'
 
@@ -39,7 +40,7 @@ export const SCOPES: { id: Scope; title: string; blurb: string }[] = [
   { id: 'keymap', title: 'This screen', blurb: '' },
 ]
 
-export const GLOBAL_ACTIONS = HOTKEY_LABELS
+export const GLOBAL_ACTIONS = IS_LINUX ? HOTKEY_LABELS.filter(([a]) => linuxKey(a)) : HOTKEY_LABELS
 
 /** The auto switch rules' hotkeys, which Settings shows beside each rule rather than with the others. */
 export const RULE_HOTKEYS = new Set<HotkeyAction>(Object.values(RULE_HOTKEY) as RuleHotkey[])

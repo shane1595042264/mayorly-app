@@ -7,7 +7,7 @@ import { standsWords, type RoundRow } from '../../../shared/ai/round'
 import { modelName, somebody, type AskWho } from '../../../shared/ask'
 import { bridge } from '../bridge'
 import { requestSettings } from '../lib/deckTab'
-import { IS_MAC } from '../lib/keys'
+import { IS_MAC, IS_LINUX } from '../lib/keys'
 import { sfx } from '../lib/sound'
 import { tip } from '../lib/tips'
 import { dispatch, useNow } from '../store'
@@ -99,7 +99,7 @@ function Row({ a, n, row, plan, next, now, selected, on, drop, up, down }: { a: 
   )
 }
 
-const GET: Record<PlanId, string> = { claude: 'Install Claude Code', chatgpt: 'Get the ChatGPT app', gemini: "Install Google's CLI" }
+const GET: Record<PlanId, string> = { claude: 'Install Claude Code', chatgpt: IS_LINUX ? 'Get Codex' : 'Get the ChatGPT app', gemini: "Install Google's CLI" }
 
 /** What is next for a plan that cannot be asked yet: to get its program, or to sign in, and what is going on with that. `app`: it can be asked in its app already. */
 export function SetUp({ p, app = false }: { p: PlanStatus; app?: boolean }) {
@@ -111,7 +111,7 @@ export function SetUp({ p, app = false }: { p: PlanStatus; app?: boolean }) {
   if (p.doing) return (
     <span className="ai-set-up" role="status">
       <ArrowsClockwise size={14} className="ai-turns" aria-hidden />
-      {p.doing === 'verify' ? 'Finish it in your browser' : p.doing === 'signIn' ? 'Sign in in your browser' : p.id === 'chatgpt' ? 'Waiting for the app' : `${IS_MAC ? 'Terminal' : 'A terminal'} installs it`}
+      {p.doing === 'verify' ? 'Finish it in your browser' : p.doing === 'signIn' ? 'Sign in in your browser' : IS_LINUX ? 'Waiting for the command on PATH' : p.id === 'chatgpt' ? 'Waiting for the app' : `${IS_MAC ? 'Terminal' : 'A terminal'} installs it`}
       <button type="button" className="btn small" onClick={go}>Again</button>
     </span>
   )

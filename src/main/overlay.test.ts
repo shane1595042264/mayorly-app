@@ -62,7 +62,7 @@ afterEach(() => {
 })
 
 /** `up`: the window has shown and its page has loaded. */
-async function overlay(platform: 'win32' | 'darwin', up = true) {
+async function overlay(platform: 'win32' | 'darwin' | 'linux', up = true) {
   Object.defineProperty(process, 'platform', { value: platform, configurable: true })
   vi.resetModules()
   h.wins.length = 0
@@ -79,7 +79,7 @@ async function overlay(platform: 'win32' | 'darwin', up = true) {
   return { o, win, card }
 }
 
-describe.each(['win32', 'darwin'] as const)("the chore's card on %s", (platform) => {
+describe.each(['win32', 'darwin', 'linux'] as const)("the chore's card on %s", (platform) => {
   it('comes with the rest, and once whatever was open as the rest began has closed', async () => {
     const plain = await overlay(platform)
     plain.o.setChore(0)
@@ -120,7 +120,7 @@ describe.each(['win32', 'darwin'] as const)("the chore's card on %s", (platform)
     const { o, card } = await overlay(platform)
     o.toggleVisible()
     o.setChore(0, true)
-    expect(!!card()).toBe(platform === 'darwin')
+    expect(!!card()).toBe(platform !== 'win32')
     o.setDark(true)
     expect(card()).toBeNull()
     o.setDark(false)
@@ -329,7 +329,7 @@ describe('lightning', () => {
 describe('the ways the tomato looks and runs', () => {
   const told = (win: any) => win.webContents.sent.filter((x: any) => x[0] === 'mayorly:pet-way').map((x: any) => x[1])
 
-  it.each(['win32', 'darwin'] as const)('looks at a pointer that comes near, and away from one that lies still or has gone, on %s', async (platform) => {
+  it.each(['win32', 'darwin', 'linux'] as const)('looks at a pointer that comes near, and away from one that lies still or has gone, on %s', async (platform) => {
     const { win } = await overlay(platform)
     // Its home corner: the pet's window on a Mac says where; on Windows the layout does.
     const pet = platform === 'win32' ? win.webContents.sent.filter((x: any) => x[0] === 'mayorly:layout').at(-1)[1].pet : null
@@ -369,4 +369,24 @@ describe('the ways the tomato looks and runs', () => {
     drag(-2, 0)
     expect(told(win).filter((w: any) => w.run !== undefined)).toHaveLength(n)
   })
+})
+
+it('uses a small clickable Linux pet, separate panels and click-through effects', async () => {
+  const { o, win } = await overlay('linux')
+  expect(o.layout().compact).toBe(true)
+  expect(win.b.width).toBeLessThan(h.display.workArea.width)
+  expect(win.ignores).toBe(false)
+  expect(win.opts.type).toBeUndefined()
+  expect(win.opts.focusable).toBe(true)
+  win.setFocusable = undefined
+  o.setMode('capture')
+  expect(win.b).toEqual(h.display.workArea)
+  o.setMode('field')
+  o.toggleDrawer()
+  o.toggleSwitchLog()
+  o.cashIn(1, 1, false)
+  for (const title of ['Mayorly drawer', 'Mayorly switch log']) {
+    expect(h.wins.find((w) => w.opts.title === title)?.opts.focusable).toBe(true)
+  }
+  expect(h.wins.find((w) => w.opts.title === 'Mayorly effects')?.ignores).toBe(true)
 })
