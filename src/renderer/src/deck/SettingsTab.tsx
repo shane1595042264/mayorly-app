@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { AppleLogo, ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckMark, Gauge, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
+import { AppleLogo, ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, CaretDown, Check as CheckMark, Gauge, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
 import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, clockHere, dayTime, DEFAULT_HOTKEYS, FEEDS_CAP, FILL_KINDS, FILL_NAMES, hourCycle, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type ReminderSettings, type EyeSettings, type MayorlyState, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
@@ -48,6 +48,7 @@ import { OwnCalendars, readOn, useOwnDates } from './OwnCalendars'
 import { RecipesRow } from './RecipeForm'
 import { ConnectorRow } from './ConnectorRow'
 import { VoiceArea } from './VoiceArea'
+import { PremiumRow } from './PremiumRow'
 
 const EXAMPLE = IS_MAC ? 'Option+T' : 'Alt+T'
 
@@ -349,6 +350,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
 
           <Area id="account" title={kind === 'electron' ? 'Account and data' : 'Your data'} open={area}>
             {kind === 'electron' && <AccountRow />}
+            {(kind === 'electron' || !!ai.premium) && <PremiumRow />}
             <AnywhereRow />
             <AddAddress />
             <ApiRow />
@@ -775,15 +777,15 @@ function AiRows({ clerk, setClerk }: { clerk: ClerkSettings; setClerk: (p: Parti
   return (
     <>
       <ClerkFills clerk={clerk} set={setClerk} ai={ai} />
-      <Row title="Who reads your lines" desc="Your clerk: it files what you capture, sorts the tray and does what you ask of it in Capture." setting="AI clerk, plan, subscription, Claude, ChatGPT, model, who files">
+      <Row premium="clerk" title="Who reads your lines" desc="Your clerk: it files what you capture, sorts the tray and does what you ask of it in Capture." setting="AI clerk, plan, subscription, Claude, ChatGPT, model, who files">
         <p className="field-help">
           {ai.reads ? <><b>{readerWords(ai.reads)}</b>. </> : 'Nobody yet: lines are filed by their prefix and tag only. '}
-          {plan ? 'A plan you pay for already comes before any key. ' : 'Sign in to Claude or ChatGPT on the AI tab, and the plan you pay for reads them. No key needed. '}
+          {plan ? 'A plan you pay for already comes before anything else. ' : ai.reads?.kind === 'house' ? 'That is part of Premium, with nothing to set up. Sign in to Claude or ChatGPT on the AI tab, and the plan you pay for reads them first. ' : 'Sign in to Claude or ChatGPT on the AI tab, and the plan you pay for reads them. '}
           They go in the order of your AIs. Gemini's plan is left out here: Google does not let its program work behind another app like this. A Gemini key does.
         </p>
         <div className="btn-row"><button type="button" className="btn" onClick={() => requestDeckTab('AI')}>Your AIs</button></div>
       </Row>
-      {free?.available && (
+      {free?.available && !ai.premium?.sells && (
         <Row
           title="Free AI"
           desc="Ten filings on Mayorly, for a signed-in account with no plan or key of its own."
@@ -798,15 +800,17 @@ function AiRows({ clerk, setClerk }: { clerk: ClerkSettings; setClerk: (p: Parti
                 ? 'Sign in under Account to use them. No key needed.'
                 : left > 0
                   ? `${left} of ${free.limit} left. The clerk spends one on each line you capture, never in the background.`
-                  : 'All used. Add your own key below to keep the clerk filing.'}
+                  : 'All used. Sign in to your Claude or ChatGPT on the AI tab, and the clerk files on that.'}
           </p>
         </Row>
       )}
       <Row
+        premium="clerk"
         title="AI keys"
-        desc="Only where no plan of yours answers, and for voice, which wants its answers sooner."
+        desc="Nobody needs one: your plans answer, and Mayorly's own AI with Premium. For who has a key all the same."
         setting="AI clerk, API key, keys, Gemini, OpenAI, Anthropic, Claude, xAI, Grok, model, filing"
       >
+       <Fold label={ai.keys.length ? `Your ${ai.keys.length === 1 ? 'key' : `${ai.keys.length} keys`}` : 'Use a key of my own'} open={ai.keys.length > 0}>
         <p className="field-help">
           Paste it and the provider is read from the key itself; the cheapest text model that answers is chosen.
           The clerk then files whatever you capture: it picks the ledger by what each says belongs in it, trims the title and reads the estimate.
@@ -872,10 +876,22 @@ function AiRows({ clerk, setClerk }: { clerk: ClerkSettings; setClerk: (p: Parti
         {ai.usage.calls + ai.usage.heard + ai.usage.asked > 0 && (
           <span className="field-help">Last {ai.usage.days} days: {[ai.usage.calls > 0 && `${ai.usage.calls} filed by the clerk`, ai.usage.heard > 0 && `${ai.usage.heard} said and read for voice`, ai.usage.asked > 0 && `${ai.usage.asked} ${ai.usage.asked === 1 ? 'question' : 'questions'} answered`].filter(Boolean).join(', ')}, about {dollars(ai.usage.costMicroUsd)}.</span>
         )}
+       </Fold>
       </Row>
-      <KeySyncRow sync={ai.sync} />
+      {ai.keys.length > 0 && <KeySyncRow sync={ai.sync} />}
       <ClerkShelf clerk={clerk} set={setClerk} ai={ai} />
       <ClerkAllowance clerk={clerk} set={setClerk} />
+    </>
+  )
+}
+
+/** What few people need, a click away. */
+function Fold({ label, open: first, children }: { label: string; open: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(first)
+  return (
+    <>
+      <button type="button" className="btn fold-btn" aria-expanded={open} onClick={() => setOpen(!open)}><CaretDown size={13} weight="bold" aria-hidden className={open ? 'is-open' : ''} />{label}</button>
+      {open && children}
     </>
   )
 }
@@ -908,6 +924,7 @@ function ClerkShelf({ clerk, set, ai }: { clerk: ClerkSettings; set: (p: Partial
   const whose = clerk.minConfidence !== null ? 'your level' : tuned ? 'tuned' : 'until tuned'
   return (
     <Row
+      premium="clerk"
       title="Your shelf"
       desc={`What the clerk may do to your ledgers on its own. It starts a ledger only while the shelf has room for ${LEDGER_CAP}, folds a ledger it started only after a day, and never renames, folds or removes one you wrote or edited.`}
       setting="new ledger, create ledgers, consolidate, fold, merge ledgers, confidence, threshold, tune"
@@ -948,6 +965,7 @@ function ClerkShelf({ clerk, set, ai }: { clerk: ClerkSettings; set: (p: Partial
 function ClerkFills({ clerk, set, ai }: { clerk: ClerkSettings; set: (p: Partial<ClerkSettings>) => void; ai: AiPublic }) {
   return (
     <Row
+      premium="fill"
       title="New tasks"
       desc="What your line leaves out, the AI fills in as it files it: on any device, and with whichever of your AIs files. What you write yourself always stands. Change what it filled in, and it knows for the next one like it; the task's own sheet takes all of it off again."
       setting="automatic, automation, configure a task, fill in, priority, tags, estimate, duration, section, steps, checklist, break down"
@@ -1308,6 +1326,7 @@ function ClerkAllowance({ clerk, set }: { clerk: ClerkSettings; set: (p: Partial
   )
   return (
     <Row
+      premium="orders"
       scope="clerk.allow"
       title="Instructions"
       desc={<>Type an instruction into Capture, like "set work to weekdays 7am to 4pm" or "every workday add Water the ferns {'{date}'}". Start a line with ! to make sure it is read as one.</>}

@@ -3,6 +3,7 @@ import { ArrowCounterClockwise, ArrowRight, ChatText, Command as CommandIcon, Co
 import { blockView, findTasks, foldSearch, type FoundTask, type Ledger, type MayorlyState } from '@core/index'
 import { commandOf, commandsOf, keyOfCommand, nowOf, saidOf, searchCommands, stepped, valueFrom, type Command, type Value } from '../../../shared/commands'
 import type { UiMode } from '../../../shared/bridge'
+import { partOf } from '../../../shared/premium'
 import type { Told } from '../../../shared/tell'
 import { bridge } from '../bridge'
 import { HERE, useCommandKey } from '../lib/keyCapture'
@@ -10,6 +11,7 @@ import { openLedger } from '../lib/deckTab'
 import { actionFor, keyLabel, keysFor, recordUse, usesOf } from '../lib/keymap'
 import { hotkeyLabel } from '../lib/keys'
 import { meaningBy, nearest, type Meaning } from '../lib/nearby'
+import { PremiumTag, toPremium } from '../lib/premium'
 import { run, takeWanted, valueNow } from '../lib/run'
 import { sfx } from '../lib/sound'
 import { useDraft } from '../lib/useDraft'
@@ -182,15 +184,19 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
     if (c.sure && sure !== c.id) return setSure(c.id)
     // A choice or a number with nothing said of what it should be: what it can be.
     if (c.is && c.is.kind !== 'on' && value === undefined) return enter(c.id)
+    if (waits(c)) return toPremium(), close()
     recordUse(c.id)
     const at = c.id === SECTION ? ledgerOn ?? undefined : value
     if (c.id === SECTION && !at && s.ledgers.length > 1) return enter(c.id)
     if (run(c.id, at, open) && !(stay && c.is)) close()
   }
+  /** A setting of something that waits for Premium here. */
+  const waits = (c: Command) => !!ai.locked && c.id.startsWith('set:') && !!partOf(c.id.slice(4))
   /** A setting changed where it stands, with the arrows. */
   const nudge = (r: Row | undefined, by: 1 | -1): boolean => {
     const c = r?.kind === 'do' ? r.c : null
     if (!c?.is) return false
+    if (waits(c)) return true
     const now = valueNow(c)!
     const next = c.is.kind === 'on' ? by > 0 : stepped(c.is, now, by)
     if (next !== now) {
@@ -267,7 +273,8 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
         <I size={16} className="find-code" aria-hidden />
         <span className="find-title">{asks ? <span className="tone-order">{c.sure}</span> : r.kind === 'task' ? titleShown(titleOf(r.f)) : c.title}{/* What it comes to at this moment, where that is worth saying: "5 min" beside Rest now. */}{!asks && <span className="palette-group">{nowOf(s, c.id, Date.now()) || c.group}</span>}</span>
         <span className="find-meta">
-          {c.is && <span className={`palette-value ${c.is.kind === 'on' && now ? 'is-true' : ''}`}>{saidOf(c.is, now!)}{to !== undefined && to !== now && <> <ArrowRight size={11} aria-label="to" /> <b>{saidOf(c.is, to)}</b></>}</span>}
+          {waits(c) && <PremiumTag />}
+          {c.is && !waits(c) && <span className={`palette-value ${c.is.kind === 'on' && now ? 'is-true' : ''}`}>{saidOf(c.is, now!)}{to !== undefined && to !== now && <> <ArrowRight size={11} aria-label="to" /> <b>{saidOf(c.is, to)}</b></>}</span>}
           {key && <i className="key">{hotkeyLabel(key)}</i>}
         </span>
       </li>

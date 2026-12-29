@@ -157,7 +157,8 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
   const [picked, setPicked] = useState(0)
   const at = Math.min(picked, Math.max(0, slashes.length - 1))
   const [flash, setFlash] = useState(0)
-  const { reads } = useAi()
+  const ai = useAi()
+  const { reads } = ai
   const [order, setOrder] = useState<Order | null>(null)
   const [list, setList] = useState<Pasted | null>(null)
 
@@ -240,7 +241,7 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
       <div className="capture-head">
         <label className="capture-label caps" htmlFor="capture-input">Capture</label>
         {/* Which AI reads the line, or that none does. */}
-        <span className="capture-reader">{reads ? `Read by ${readerWords(reads)}` : 'No AI here yet: filed by its prefix'}</span>
+        <span className="capture-reader">{reads ? `Read by ${readerWords(reads)}` : ai.locked ? 'Filed by its prefix. With Premium an AI reads it' : 'No AI here yet: filed by its prefix'}</span>
       </div>
       <div className="capture-line" key={flash}>
         <ArtIcon id="icon.letter" size={18} className="capture-caret" fallback={<CaretRight size={18} weight="bold" className="capture-caret" aria-hidden />} />

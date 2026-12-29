@@ -9,6 +9,7 @@ import { buildFeed } from './feed.js'
 import { mountSite } from './site.js'
 import { mountFeedback } from './feedback.js'
 import { mountAi } from './ai.js'
+import { endFor, mountPremium } from './premium.js'
 import { mountAis } from './ais.js'
 import { mountAdmin } from './admin.js'
 import { endGrant, mountOAuth, PUBLIC_URL } from './connector/oauth.js'
@@ -53,6 +54,7 @@ const feedReads: Counts = new Map()
 mountSite(app, PUBLIC_URL)
 mountFeedback(app)
 mountAi(app)
+mountPremium(app)
 mountAis(app)
 mountAdmin(app)
 mountOAuth(app)
@@ -125,6 +127,12 @@ app.post('/auth/signout-all', requireAuth, async (c) => {
 
 /** The account and everything under it (the state document cascades). The token stops working at once. */
 app.delete('/account', requireAuth, async (c) => {
+  try {
+    await endFor(c.get('userId'))
+  } catch (err) {
+    console.error('[premium] a subscription could not be ended:', err instanceof Error ? err.message : err)
+    return c.json({ error: 'Your Premium could not be ended just now, so the account was kept. Try again in a few minutes.' }, 503)
+  }
   await pool.query('DELETE FROM users WHERE id = $1', [c.get('userId')])
   return c.json({ ok: true })
 })

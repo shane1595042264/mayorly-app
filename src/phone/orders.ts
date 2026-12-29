@@ -2,7 +2,7 @@ import { android } from './android'
 import { useSyncExternalStore } from 'react'
 import type { Action, MayorlyState, ParseResult } from '@core/index'
 import { INSTRUCT_SYSTEM, instructContext, looksLikeInstruction, parseInstruction, permit, resolveInstruction, stripInstruction, type InstructionPlan, type InstructionStep } from '../shared/instruct'
-import { captureUp, clerkEnabled, instruct } from './ai'
+import { captureUp, clerkEnabled, instruct, waitsFor } from './ai'
 import { web } from './platform'
 import { act, current } from './store'
 import { setFromLine } from './supersets'
@@ -51,7 +51,7 @@ export async function readOrder(line: string, state: () => MayorlyState, now: nu
     console.warn('[clerk] instruction:', err instanceof Error ? err.message : String(err))
     return none('The clerk could not be reached. Try again in a moment.')
   }
-  if (!answer) return none(web ? 'The clerk has no AI in a browser. Say it on a computer.' : 'The clerk needs an AI for that. Add one in Settings, under AI clerk.')
+  if (!answer) return none(waitsFor('orders') ?? (web ? 'The clerk has no AI in a browser. Say it on a computer.' : 'The clerk needs an AI for that: a computer of yours with one, or a key in Settings, under AI clerk.'))
   const raw = parseInstruction(answer.text)
   if (!raw) return none('The clerk could not read that. Say it another way?')
   // Against what is here by now: it may have taken a few seconds.

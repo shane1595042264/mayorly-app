@@ -141,6 +141,7 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
       </Row>
 
       <Row
+        premium="voice"
         title="In your own words"
         desc="No commands to learn. Say it as you would to somebody who sees your desk and your list: an AI of yours works out what you mean, in about a second."
         setting="any wording, ai, claude, gemini, chatgpt, semantic, natural, understand, meaning, privacy, sent"
@@ -168,7 +169,7 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
       </Row>
 
       {any && (
-        <Row title="And everything else" desc="Change, add or ask, in whatever words come to you, several things at once too. Your AI reads these twice, so they take two to four seconds. The screen shows each change, and undo takes back what can be taken back." setting="longer requests, tasks, ledgers, calendar, settings by voice, feedback by voice, ask, questions">
+        <Row premium="voice" title="And everything else" desc="Change, add or ask, in whatever words come to you, several things at once too. Your AI reads these twice, so they take two to four seconds. The screen shows each change, and undo takes back what can be taken back." setting="longer requests, tasks, ledgers, calendar, settings by voice, feedback by voice, ask, questions">
           <dl className="sayings">
             {REQUESTS.map(([say, does]) => (
               <div key={say}>

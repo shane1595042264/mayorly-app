@@ -4,7 +4,7 @@ const here = vi.hoisted(() => ({ ai: true, up: true, toasts: [] as { text: strin
 vi.mock('@capacitor/app', () => ({ App: { addListener: async () => ({ remove() {} }) } }))
 vi.mock('./platform', () => ({ deviceName: 'Phone', API_URL: '', native: false, web: false, readJson: async () => null, writeJson: async () => {} }))
 vi.mock('./feel', () => ({ afterAct: () => {}, afterEvents: () => {}, beginAct: () => {} }))
-vi.mock('./ai', () => ({ clerkEnabled: () => here.ai, captureUp: () => here.up, instruct: async () => null }))
+vi.mock('./ai', () => ({ clerkEnabled: () => here.ai, captureUp: () => here.up, instruct: async () => null, waitsFor: () => null }))
 vi.mock('./toast', () => ({ showToast: (text: string, o: { undo?: () => void; action?: string } = {}) => void here.toasts.push({ text, ...o }) }))
 vi.mock('./typed', () => ({ reading: (t: string) => { here.left.add(t); return () => void here.left.delete(t) } }))
 vi.mock('react', async (real) => ({ ...(await real<object>()), useSyncExternalStore: (_: unknown, get: () => unknown) => get() }))

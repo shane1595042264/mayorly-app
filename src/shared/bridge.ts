@@ -26,6 +26,7 @@ import type { StreamStatus } from './streamdeath'
 import type { SwitchRecord } from './switchlog'
 import type { Conductors, Impact, Walls, Strike } from './impact'
 import type { PanelWhere, Rect } from './pet'
+import type { Premium } from './premium'
 
 // The contract between a Mayorly client (the HUD) and whatever owns the state.
 // In Electron that is the main process over IPC; in a plain browser it is an
@@ -334,8 +335,12 @@ export interface AiPublic {
   sync: AiKeySync
   /** The free uses on Mayorly's own key, counted on the signed-in account. */
   free?: { used: number; limit: number; available: boolean; signedIn: boolean; unlimited?: boolean; admin?: boolean }
-  /** Which AI reads the next line that is captured here, and by what: a plan of theirs, a key, or one of the free uses (no model said). Null when none does. */
-  reads?: { model: string; by: string; kind: 'plan' | 'key' | 'free' } | null
+  /** Which AI reads the next line that is captured here, and by what: a plan of theirs, a key, Mayorly's own with Premium, or one of the free uses (no model said for either). Null when none does. */
+  reads?: { model: string; by: string; kind: 'plan' | 'key' | 'house' | 'free' } | null
+  /** How Premium stands for this account (shared/premium.ts); null where nobody has said. */
+  premium?: Premium | null
+  /** What has an AI in it waits for Premium here. */
+  locked?: boolean
   /** The level for starting a ledger, found by trial for the model this machine files with; null before it has been tried. */
   tuning?: { model: string; threshold: number; correct: number; total: number; at: number } | null
   /** The trial is running. */
@@ -510,6 +515,8 @@ export interface Bridge {
     sweepTray(): Promise<void>
     /** Run the trial again: the clerk files the test lines and keeps the level that does best. */
     calibrate(): Promise<AiPublic>
+    /** Premium (shared/premium.ts): buy and manage open Stripe's page in the browser, look asks the server how it stands. What went wrong, in words, or null. */
+    premium(act: 'buy' | 'manage' | 'look'): Promise<string | null>
     /** An instruction from Alt+N, read into steps; the ones allowed are already done. */
     instruct(text: string): Promise<InstructionPlan>
     /** The clerk picks a glyph name for a ledger from the catalogue, skipping names other ledgers wear. Null without a key or an answer. */
@@ -803,6 +810,7 @@ export const IPC = {
   aiSyncReset: 'mayorly:ai-sync-reset',
   aiSweep: 'mayorly:ai-sweep',
   aiCalibrate: 'mayorly:ai-calibrate',
+  aiPremium: 'mayorly:ai-premium',
   instruct: 'mayorly:instruct',
   aiPickGlyph: 'mayorly:ai-pick-glyph',
   aiArrange: 'mayorly:ai-arrange',

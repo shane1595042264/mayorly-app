@@ -10,7 +10,7 @@ import { isEnter } from '../../../shared/ime'
 import { wordsRefused } from '../../../shared/triggers'
 import { isCommand, sayable } from '../../../shared/voice'
 import { AskPick } from '../lib/AskPick'
-import { requestSettings } from '../lib/deckTab'
+import { usePremium } from '../lib/premium'
 import { IS_MAC, IS_LINUX } from '../lib/keys'
 import { useLeave } from '../lib/useLeave'
 import { useWho } from '../lib/useWho'
@@ -167,10 +167,12 @@ function AskingWith({ v, set, b, mine }: { v: VoiceSettings; set: SetVoice; b: N
   const who = useWho(b, v.askers)
   const say = (words: string) => `"${v.phrase ? `${v.phrase}, ` : ''}${words}"`
   const turns = who ? who.round.filter((r) => r.on && r.is === 'ready') : []
+  const { p } = usePremium()
   const by = who && (pickOf(v.askModel)?.by ?? (turns.length ? 'turns' : routesOf('', v.askWith, who.plans)[0].by))
   const elsewhere = by === 'turns' && turns.some((r) => !r.here)
   return (
     <Row
+      premium="ask"
       title="Ask AI"
       desc={`Claude and ChatGPT answer in a window over what you are doing, which takes the keyboard from nothing. Skydive, Gemini and others are opened, and your question is typed there. Ask on, or say ${say('read it out loud')}, ${say('copy it')} or ${say('quit')}.`}
       setting="ask ai, question, answer, skydive, router, routing, auto route, take turns, session manager, which ai, model, subscription, plan, claude code, codex, side panel, sidebar, side browser, screenshot, picture of the screen, web search, look up, internet, claude, chatgpt, gemini, privacy, sent, no key"
@@ -196,12 +198,11 @@ function AskingWith({ v, set, b, mine }: { v: VoiceSettings; set: SetVoice; b: N
         <Check knob="voice.askWeb" label="Let it look things up on the web" value={v.askWeb} onChange={(askWeb) => set({ askWeb })} />
       </div>
       <p className="field-help">
-        {by === 'keys' ? (who!.keys.length ? 'Your AI key answers, which is paid by use. ' : 'Nobody can answer yet: sign in to one of the two above, or add an AI key. ') : by === 'turns' ? 'Your plans answer, with no key. ' : by ? 'Your plan answers, with no key. ' : ''}
+        {by === 'keys' ? (who!.keys.length ? 'Your AI key answers, which is paid by use. ' : p?.on ? 'Mayorly\'s own AI answers. Sign in to one of the two above, and it is asked first. ' : 'Nobody can answer yet: sign in to one of the two above. ') : by === 'turns' ? 'Your plans answer, with no key. ' : by ? 'Your plan answers, with no key. ' : ''}
         Sent with it: your question, what you asked before in that window and what was answered, the day, the time and your time zone{v.askScreen === 'off' ? '' : ', and a picture of your screen as you ask, which is kept nowhere here'}. {elsewhere && 'What is typed into another app is the question alone. '}Nothing of your tasks.
       </p>
       <div className="form-actions">
         <button type="button" className="btn" disabled={!who || !somebody(who)} onClick={() => b.ask(SAMPLE[0].toUpperCase() + SAMPLE.slice(1))}>Try it</button>
-        {who && !who.keys.length && <button type="button" className="btn" onClick={() => requestSettings('clerk')}>Add an AI key</button>}
       </div>
     </Row>
   )

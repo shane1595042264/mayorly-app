@@ -125,6 +125,116 @@ describe('when the person\'s own key fails', () => {
   })
 })
 
+describe('Premium', () => {
+  const ledgers = [{ id: 'l1', code: 'CAR', name: 'Applications', criterion: 'Job applications and interview prep' }] as never
+  const HAS = { sells: true, on: true, via: 'paid', until: '2027-01-28T00:00:00.000Z', ends: false, late: false, price: '$5 a month', ai: { ready: true, used: 10, limit: 100 } }
+  /** A clerk, its server and one plan of the person's own; what each was asked. */
+  const world = async (premium: unknown, token: string | null = 'session') => {
+    const dir = mkdtempSync(join(tmpdir(), 'mayorly-ai-test-'))
+    dirs.push(dir)
+    const at = { premium, token, down: false, asked: [] as string[], refuses: false, lines: ['{"kind":"by","model":"gemini-3.8-flash"}', '{"kind":"text","text":"About 150 "}', '{"kind":"text","text":"million km."}', '{"kind":"end","end":"whole","inputTokens":9,"outputTokens":3,"searches":0}'] }
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const path = url.replace('https://api.test', '')
+      if (at.down) throw new Error('offline')
+      if (path === '/premium') return at.premium === 404 ? new Response('Not found', { status: 404 }) : Response.json(!(init?.headers as Record<string, string>)?.authorization && at.premium ? { ...(at.premium as object), on: false } : at.premium)
+      if (path === '/ai/allowance') return Response.json({ used: 0, limit: 0, available: true })
+      at.asked.push(path)
+      if (path === '/ai/generate') return at.refuses ? Response.json({ error: 'This month is used up' }, { status: 402 }) : Response.json({ text: '{"ledgerCode":"CAR","confidence":0.9,"title":"prep for the onsite","estimateMin":null}', model: 'gemini-3.8-flash', inputTokens: 5, outputTokens: 5 })
+      // In pieces that end in the middle of a line.
+      const text = at.lines.join('\n') + '\n'
+      return new Response(new ReadableStream({ start(c) { for (let i = 0; i < text.length; i += 17) c.enqueue(new TextEncoder().encode(text.slice(i, i + 17))); c.close() } }))
+    }))
+    const store = sealedClerkStore(dir, new Seal(dir, true))
+    const make = async () => {
+      const clerk = new AiClerk(store, () => {})
+      clerk.setFreeLink({ apiUrl: 'https://api.test', token: () => at.token })
+      await clerk.refreshPremium()
+      return clerk
+    }
+    return { at, make, clerk: await make() }
+  }
+  const plan = (asked: string[]) => () => [{ id: 'claude', provider: 'anthropic' as const, name: 'your Claude plan', model: 'claude-haiku', ask: async () => (asked.push('plan'), { text: '{"ledgerCode":"CAR","confidence":0.9,"title":"prep","estimateMin":null}', inputTokens: 1, outputTokens: 1 }) }]
+  const question = { system: () => 'Answer.', before: [], question: 'How far is the sun?', web: false }
+
+  it('leaves everybody what they have where nothing is sold, or the server is an older one', async () => {
+    for (const says of [{ ...HAS, sells: false, on: false, via: null }, 404]) {
+      const { clerk, at } = await world(says)
+      clerk.setPlans(plan(at.asked))
+      expect(clerk.locked).toBe(false)
+      expect((await clerk.fileEntry('prep for the onsite', ledgers))?.ledgerId).toBe('l1')
+      expect(at.asked).toEqual(['plan'])
+    }
+  })
+
+  it('leaves nobody to ask without it, whatever they have of their own, and says why', async () => {
+    const { clerk, at } = await world({ ...HAS, on: false, via: null })
+    clerk.setPlans(plan(at.asked))
+    expect(clerk.locked).toBe(true)
+    expect(clerk.canFile()).toBe(false)
+    expect(await clerk.fileEntry('prep for the onsite', ledgers)).toBeNull()
+    expect(clerk.readers().names).toEqual([])
+    expect(clerk.models()).toEqual([])
+    expect(clerk.public()).toMatchObject({ locked: true, reads: null })
+    await expect(clerk.answer(question, 'quick', () => {}, new AbortController().signal)).rejects.toThrow(/part of Premium/)
+    expect(clerk.waitsFor('orders')).toMatch(/^Ask in your own words: part of Premium\. /)
+    expect(at.asked).toEqual([])
+    // Bought: the same clerk goes on at once.
+    at.premium = HAS
+    await clerk.refreshPremium()
+    expect(clerk.waitsFor('orders')).toBeNull()
+    expect((await clerk.fileEntry('prep for the onsite', ledgers))?.ledgerId).toBe('l1')
+    expect(at.asked).toEqual(['plan'])
+  })
+
+  it('has Mayorly\'s own AI for who has nothing else, until the month\'s share is used up', async () => {
+    const { clerk, at } = await world(HAS)
+    expect(clerk.public().reads).toEqual({ model: '', by: 'Mayorly\'s AI', kind: 'house' })
+    expect((await clerk.fileEntry('prep for the onsite', ledgers))?.ledgerId).toBe('l1')
+    expect(clerk.readers().names).toEqual(['Mayorly\'s AI'])
+    const heard: string[] = []
+    const r = await clerk.answer(question, 'better', (b) => { if (b.kind === 'text') heard.push(b.text) }, new AbortController().signal)
+    expect([heard.join(''), r.end, r.model]).toEqual(['About 150 million km.', 'whole', 'Mayorly\'s AI'])
+    expect(at.asked).toEqual(['/ai/generate', '/ai/ask'])
+    // Nothing of it is a cost of theirs.
+    expect(clerk.public().usage.costMicroUsd).toBe(0)
+    // The server says no: it is asked how it stands, and then nobody is left.
+    at.refuses = true
+    at.premium = { ...HAS, ai: { ready: true, used: 100, limit: 100 } }
+    await expect(clerk.fileEntry('prep for the onsite', ledgers)).rejects.toThrow(/used up/)
+    await vi.waitFor(() => expect(clerk.canFile()).toBe(false))
+    expect(clerk.locked).toBe(false)
+  })
+
+  it('asks what they pay for elsewhere first', async () => {
+    const { clerk, at } = await world(HAS)
+    clerk.setPlans(plan(at.asked))
+    await clerk.fileEntry('prep for the onsite', ledgers)
+    expect(at.asked).toEqual(['plan'])
+  })
+
+  it('goes by what was said last while the server is out of reach, for a month', async () => {
+    const { clerk, at, make } = await world(HAS)
+    expect(clerk.premium()?.on).toBe(true)
+    at.down = true
+    const again = await make()
+    expect([again.premium()?.on, again.locked]).toEqual([true, false])
+    vi.useFakeTimers({ now: Date.now() + 31 * 86_400_000, toFake: ['Date'] })
+    expect(again.locked).toBe(true)
+    vi.useRealTimers()
+    // Signed out there, it is no longer theirs, server or none.
+    at.token = null
+    await again.refreshPremium()
+    expect([again.premium()?.on, again.locked]).toEqual([false, true])
+  })
+
+  it('notices that it was bought, and stops asking then', async () => {
+    const { clerk, at } = await world({ ...HAS, on: false, via: null })
+    const seen = clerk.watchPremium(5_000, 10)
+    setTimeout(() => { at.premium = HAS }, 40)
+    expect((await seen)?.on).toBe(true)
+  })
+})
+
 /** A clerk with one key, whose model says this to every line. */
 const answering = async (text: string) => {
   const dir = mkdtempSync(join(tmpdir(), 'mayorly-ai-test-'))
@@ -626,7 +736,7 @@ describe('a question of the person\'s own', () => {
 
   it('says what is missing where there is nobody to ask', async () => {
     const x = await asking([], () => says('gemini', ''))
-    await expect(x.ask()).rejects.toThrow('There is no AI key yet. Add one in Settings, Clerk')
+    await expect(x.ask()).rejects.toThrow('Nobody can answer yet: sign in to an AI of yours on the AI tab')
     const y = await asking(['gemini'], () => says('gemini', ''))
     await expect(y.ask()).rejects.toThrow('gave no answer')
     expect(y.asked()).toHaveLength(4)

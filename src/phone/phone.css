@@ -419,6 +419,15 @@ button.row:active, .menu button:active, .seg button:active { transform: scale(0.
 .clock .rolling-slot { height: 0.92em; vertical-align: top; }
 .rolling-char { display: block; line-height: inherit; }
 .row-sub.wrap { white-space: normal; text-overflow: clip; }
+/* What is part of Premium says so, and is greyed where this account has none (ui/Premium.tsx). */
+.premium-tag { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: calc(12 * var(--px)); font-weight: 600; line-height: 1.4; white-space: nowrap; vertical-align: 2px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.premium-tag.is-locked { color: var(--meta); background: var(--surface); }
+.row > .premium-tag { flex: none; margin-left: 0; }
+.premium-shut { opacity: 0.45; }
+.premium-note svg { vertical-align: -2px; }
+.premium-crown { flex: none; color: var(--meta); }
+.premium-crown.is-on { color: var(--accent); }
+.premium-go { width: 100%; justify-content: flex-start; color: var(--accent); font-weight: 600; text-align: left; }
 /* Whose a setting is (ui/ScopedRow.tsx): a word under its name, and under a tapped row the two to choose from. */
 .scoped-row { flex-wrap: wrap; }
 .scoped-row > .row-main { text-align: left; }

@@ -112,6 +112,7 @@ const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
     syncReset: () => ipcRenderer.invoke(IPC.aiSyncReset),
     sweepTray: () => ipcRenderer.invoke(IPC.aiSweep),
     calibrate: () => ipcRenderer.invoke(IPC.aiCalibrate),
+    premium: (act) => ipcRenderer.invoke(IPC.aiPremium, act),
     instruct: (text) => ipcRenderer.invoke(IPC.instruct, text),
     pickGlyph: (name, criterion, options, taken) => ipcRenderer.invoke(IPC.aiPickGlyph, name, criterion, options, taken),
     arrange: (request) => ipcRenderer.invoke(IPC.aiArrange, request),

@@ -9,7 +9,7 @@ import { ImportCard, ImportFiles } from './ImportCard'
 
 vi.mock('react-dom', () => ({ createPortal: (x: ReactNode) => x }))
 vi.mock('../bridge', () => ({ bridge: {} }))
-vi.mock('../store', () => ({ dispatch: () => {} }))
+vi.mock('../store', () => ({ dispatch: () => {}, useAi: () => ({}) }))
 vi.stubGlobal('document', { body: null })
 
 const HERE = { today: '2026-12-28', tz: 'America/Chicago' }

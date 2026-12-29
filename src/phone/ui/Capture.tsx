@@ -304,7 +304,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
       </AnimatePresence>
       <AnimatePresence mode="wait" initial={false}>
         <motion.p key={notice?.text ?? (way || set || order || talk ? 'none' : 'hint')} className={`help capture-note ${notice ? 'said' : ''} ${added.length ? 'is-short' : ''}`} aria-live="polite" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
-          {notice ? notice.text : way || set || order || talk ? '' : reads ? `Read by ${readerWords(reads)}: into a ledger, onto the couch, or on the calendar when it has a time.` : 'It goes to the tray, and a computer of yours with an AI plan files it while Mayorly is open there. Or name the ledger yourself, like legal: call the notary.'}
+          {notice ? notice.text : way || set || order || talk ? '' : reads ? `Read by ${readerWords(reads)}: into a ledger, onto the couch, or on the calendar when it has a time.` : `${ai?.locked ? 'It goes to the tray. With Premium an AI files it. ' : 'It goes to the tray, and a computer of yours with an AI plan files it while Mayorly is open there. '}Or name the ledger yourself, like legal: call the notary.`}
         </motion.p>
       </AnimatePresence>
       <JustAdded lines={added} />

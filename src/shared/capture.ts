@@ -220,7 +220,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     if (sweeping) return
     const quiet = after?.quiet === true
     if (!clerk.enabled()) {
-      if (!quiet) say({ phase: 'done', text: 'Nobody to sort the tray yet: sign in to an AI on the AI tab' })
+      if (!quiet) say({ phase: 'done', text: clerk.waitsFor('clerk') ?? 'Nobody to sort the tray yet: sign in to an AI on the AI tab' })
       return
     }
     const all = engine.state.entries.filter((e) => e.ledgerId === null && e.doneAt === null && e.id !== after?.skip)
@@ -482,7 +482,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       // The free uses ran out on another device meanwhile: the line lands by its prefix, and the
       // person is told how to keep the clerk.
       if (err instanceof ProviderError && err.status === 402) {
-        say({ phase: 'done', text: FREE_USED_UP })
+        say({ phase: 'done', text: err.message || FREE_USED_UP })
         return lands(action)
       }
       // The provider is down or busy: the line still lands, in the tray, and the clerk tries it again later.

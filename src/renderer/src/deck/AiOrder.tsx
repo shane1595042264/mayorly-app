@@ -9,6 +9,7 @@ import { bridge } from '../bridge'
 import { requestSettings } from '../lib/deckTab'
 import { IS_MAC, IS_LINUX } from '../lib/keys'
 import { sfx } from '../lib/sound'
+import { PremiumNote, PremiumTag, usePremium } from '../lib/premium'
 import { tip } from '../lib/tips'
 import { dispatch, useNow } from '../store'
 import { AskerMark } from './Askers'
@@ -51,18 +52,20 @@ export function AiOrder({ s, who, sel }: { s: MayorlyState; who: AskWho; sel: st
   const next = who.round.find((r) => r.id === who.next)
   const none = !somebody(who) && !who.round.some((r) => r.is === 'ready')
   const turns = v.askBy === 'turns'
+  const { locked } = usePremium()
   return (
     <section className="ai-order" aria-label="Your AIs">
       <header>
-        <h3>{none ? 'Sign in to an AI you pay for' : 'Your AIs'}</h3>
+        <h3>{none ? 'Sign in to an AI you pay for' : 'Your AIs'} <PremiumTag /></h3>
         <p>{none ? 'One is enough. It answers "ask AI" on that plan, and what is left of it shows on this page. No key needed.' : turns ? 'They take turns, and the one with the most left before its reset gets the most of them.' : 'The first that can answers "ask AI". One at its limit or signed out is passed over.'}</p>
         <div className="seg" role="group" aria-label="Who is asked">
-          <button type="button" className={turns ? '' : 'on'} aria-pressed={!turns} onClick={() => set({ askBy: 'order' })}>In this order</button>
-          <button type="button" className={turns ? 'on' : ''} aria-pressed={turns} onClick={() => set({ askBy: 'turns' })}>Take turns</button>
+          <button type="button" disabled={locked} className={turns ? '' : 'on'} aria-pressed={!turns} onClick={() => set({ askBy: 'order' })}>In this order</button>
+          <button type="button" disabled={locked} className={turns ? 'on' : ''} aria-pressed={turns} onClick={() => set({ askBy: 'turns' })}>Take turns</button>
         </div>
       </header>
+      {locked && <PremiumNote part="ask" />}
       {v.askModel && <p className="ai-picked">Every question goes to <b>{modelName(v.askModel.replace(/^\w+:/, ''))}</b>. <button type="button" className="btn small" onClick={() => set({ askModel: '' })}>Go by the list</button></p>}
-      <Reorder.Group axis="y" values={ids} onReorder={setIds} as="ol" className={v.askModel ? 'is-off' : ''}>
+      <Reorder.Group axis="y" values={ids} onReorder={setIds} as="ol" className={v.askModel || locked ? 'is-off' : ''}>
         {ids.map((id, i) => {
           const a = v.askers.find((x) => x.id === id)
           return a && <Row key={id} a={a} n={turns ? null : i + 1} row={who.round.find((r) => r.id === id)} plan={who.plans.find((p) => p.id === id)} next={!v.askModel && next?.id === id} now={now}

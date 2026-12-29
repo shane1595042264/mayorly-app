@@ -305,6 +305,30 @@ export const STEPS: readonly Step[] = [
     -- A client an assistant registered and nobody used for ninety days is taken away (connector/oauth.ts).
     ALTER TABLE oauth_clients ADD COLUMN IF NOT EXISTS seen_at timestamptz;`,
   },
+  {
+    id: 5,
+    what: 'who pays for Premium, and what the AI of a month cost',
+    sql: `
+    -- Which subscription of Stripe's an account has, and how it stood when it was last asked about (premium.ts).
+    CREATE TABLE IF NOT EXISTS premium (
+      user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      customer text NOT NULL,
+      subscription text NOT NULL,
+      status text NOT NULL,
+      until timestamptz,
+      ends boolean NOT NULL DEFAULT false,
+      seen_at timestamptz NOT NULL DEFAULT now()
+    );
+    -- How often Mayorly's own AI answered for an account in a month, and what that cost in millionths of a dollar.
+    -- Never what was asked.
+    CREATE TABLE IF NOT EXISTS ai_months (
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      month text NOT NULL,
+      uses integer NOT NULL DEFAULT 0,
+      micro bigint NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, month)
+    );`,
+  },
 ]
 
 /** One number for all servers of this database: whoever has the lock runs the steps, and any other waits for it. */

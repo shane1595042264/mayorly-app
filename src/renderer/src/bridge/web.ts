@@ -5,7 +5,7 @@ import {
   type Action, type HotkeyAction, type HudEvent, type MayorlyState,
 } from '@core/index'
 import type { GoogleAccount } from '../../../shared/gcal'
-import type { Bridge, ClerkNotice, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
+import type { AiPublic, Bridge, ClerkNotice, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
 import { eyeClock, eyeDesk, eyeForced, eyeFrom, eyeNow, eyeRing, eyeSays, eyeSkipped, eyeStep, sameRing, type EyeClock, type EyeLook, type EyeRing } from '../../../shared/eyes'
 import { deskSeen, impactFor, nextStrike, previewImpact, voiceImpact, type Impact, type Strike } from '../../../shared/impact'
 import { LOOK, choreBox, clampAnchor, cornerAnchor, homeAnchor, lookAt, petBox, sideOf, type Point } from '../../../shared/pet'
@@ -53,6 +53,13 @@ function readSeen(): string | null {
   } catch {
     return null
   }
+}
+/** ?demo&premium=off, on, ends, late or given: how it looks where it is sold. */
+const premiumDemo = (how: string | null): Partial<AiPublic> => {
+  if (!how) return {}
+  const on = how !== 'off'
+  const premium = { sells: true, on, via: !on ? null : how === 'given' ? 'given' as const : 'paid' as const, until: on && how !== 'given' ? new Date(Date.now() + 24 * 86_400_000).toISOString() : null, ends: how === 'ends', late: how === 'late', price: '$5 a month', ai: { ready: true, used: on ? 460_000 : 0, limit: how === 'given' ? 0 : 2_000_000 } }
+  return { premium, locked: !on, reads: on ? { model: '', by: 'Mayorly\'s AI', kind: 'house' } : null }
 }
 const NO_AI = { keys: [], preferredProvider: null, providers: { gemini: 'Google Gemini', openai: 'OpenAI', anthropic: 'Anthropic Claude', xai: 'xAI Grok' }, usage: { days: 30, calls: 0, heard: 0, asked: 0, costMicroUsd: 0 }, sync: { phase: 'off' as const, at: null, message: null } }
 
@@ -597,9 +604,11 @@ export function createWebBridge(): Bridge {
     ai: {
       get: async () => {
         const base = demoClerk ? { ...NO_AI, keys: [DEMO_KEY], reads: { model: 'claude-haiku', by: 'your Claude plan', kind: 'plan' as const } } : NO_AI
+        if (demo && params.has('premium')) return { ...base, ...premiumDemo(params.get('premium')) }
         return demo && params.has('admin') ? { ...base, free: { used: 214, limit: 10, available: true, signedIn: true, unlimited: true, admin: true } } : base
       },
       calibrate: async () => NO_AI,
+      premium: async (act) => (act === 'look' ? null : 'Premium is bought in the app'),
       instruct: async (text: string): Promise<InstructionPlan> => {
         if (!demoClerk) return { kind: 'none', say: 'Instructions need the desktop app and an AI key.', steps: [], calendarAsk: null, refused: [] }
         // ?demo&clerk: two instructions read the way the clerk would, so the box can be seen at work.

@@ -8,6 +8,7 @@ import { isEnter } from '../../../shared/ime'
 import { howLong, spentUntil, whenOf, type UsageView } from '../../../shared/usage'
 import { bridge } from '../bridge'
 import { PLAN_LOOK } from '../lib/planLook'
+import { PremiumNote, PremiumTag, usePremium } from '../lib/premium'
 import { sfx } from '../lib/sound'
 import { tip } from '../lib/tips'
 import { useLeave } from '../lib/useLeave'
@@ -42,7 +43,9 @@ export function useTeam(): TeamView | null {
 }
 
 export function Team({ s, who, usage, v, now }: { s: MayorlyState; who: AskWho; usage: UsageView; v: TeamView; now: number }) {
-  const t = s.settings.team
+  const { locked } = usePremium()
+  // What was turned on stays so in the settings, for the day it is there again.
+  const t = locked ? { ...s.settings.team, on: false } : s.settings.team
   const set = (patch: Partial<TeamSettings>) => {
     sfx.tick()
     dispatch({ type: 'settings/update', patch: { team: { ...t, ...patch } } })
@@ -54,10 +57,11 @@ export function Team({ s, who, usage, v, now }: { s: MayorlyState; who: AskWho; 
   return (
     <section className="ai-order ai-team" aria-label="Orchestrator mode">
       <header>
-        <h3>Orchestrator mode</h3>
+        <h3>Orchestrator mode <PremiumTag /></h3>
         <p>{t.on ? `Tell ${PLAN_NAME[t.lead]} what you want, in its own app. It plans, hands the work to the others on their plans, and checks what comes back.` : 'You talk to one AI. It plans, and the others do the work on the plans you pay for, so its own usage lasts.'}</p>
-        <Box scope="team" label={t.on ? 'On' : 'Off'} value={t.on} onChange={(on) => set({ on })} />
+        {!locked && <Box scope="team" label={t.on ? 'On' : 'Off'} value={t.on} onChange={(on) => set({ on })} />}
       </header>
+      {locked && <PremiumNote part="team" />}
       {t.on && (
         <>
           <div className="ai-lead">

@@ -15,7 +15,7 @@ import { conflictsOf, KEYS, keysFor } from './keymap'
 const did = vi.hoisted(() => [] as unknown[])
 vi.mock('../lib/art', async (real) => ({ ...(await real<typeof import('./art')>()), art: () => undefined }))
 vi.mock('../bridge', () => ({ bridge: {} }))
-vi.mock('../store', () => ({ current: () => null, dispatch: (a: unknown) => void did.push(a), useNow: () => 0 }))
+vi.mock('../store', () => ({ current: () => null, dispatch: (a: unknown) => void did.push(a), useNow: () => 0, useAi: () => ({}) }))
 
 const T0 = Date.UTC(2026, 11, 28, 15)
 let n = 0

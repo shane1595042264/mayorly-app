@@ -509,10 +509,15 @@ function boot() {
   })
   /** What shows whether there is a key: the window with an answer. */
   let keysChanged = () => {}
+  /** What waits for Premium and runs outside of the clerk: one AI leading the others. */
+  let lockChanged = (_locked: boolean) => {}
+  let wasLocked = false
   const clerk: AiClerk = new AiClerk(sealedClerkStore(dataDir, seal), (pub) => {
     send(IPC.ai, pub)
     keysChanged()
+    if (!!pub.locked !== wasLocked) lockChanged((wasLocked = !!pub.locked))
   })
+  wasLocked = clerk.locked
   // Its keys ride the account's sign-in to the other computers, sealed with the sync passphrase (ai/keysync.ts).
   const keySync = new KeySync(config.apiUrl, clerk)
   const say = (n: ClerkNotice) => send(IPC.clerk, n)
@@ -669,7 +674,7 @@ function boot() {
   // One of the AIs leads the others (team.ts), and the sessions they all have on this computer.
   const team = makeTeam({
     dataDir,
-    team: () => engine.state.settings.team,
+    team: () => (clerk.locked ? { ...engine.state.settings.team, on: false } : engine.state.settings.team),
     askers: () => engine.state.settings.voice.askers,
     plans,
     usage: () => usage.view(),
@@ -683,6 +688,7 @@ function boot() {
     },
     say: (text) => sayOut({ phase: 'done', text, stay: 6000 }),
   })
+  lockChanged = () => app.isPackaged && void team.settle()
   // Nobody looks at them here while somebody may on a phone: they are read with the plans, now and then.
   let sessionsAt = 0
   const sessionsForPhone = () => {
@@ -796,7 +802,7 @@ function boot() {
     readers: () => clerk.readers(),
     understand: (room) => clerk.understand(room),
     more: (q, read) => clerk.more(q, read),
-    answers: { ...theirs.answers, ask: ais.ask },
+    answers: { ...theirs.answers, ask: (words, or, to) => (clerk.locked ? say({ phase: 'done', oops: true, text: clerk.waitsFor('ask')! }) : ais.ask(words, or, to)) },
     words: (own) => withNames(linux && !LINUX.press ? own.filter((t) => t.does === 'ask') : own, asking().askers, (id) => ais.rows().some((r) => r.id === id && r.is !== 'missing' && r.is !== 'keys')),
     press: theirs.press,
     presses: () => pressing.may(),
@@ -909,6 +915,19 @@ function boot() {
   })
   ipcMain.handle(IPC.aiSweep, () => sweepTray())
   ipcMain.handle(IPC.aiCalibrate, () => aiCall(() => clerk.calibrate()))
+  // Premium: Stripe's own page in the person's own browser. What came of it is asked of the server until it is known.
+  ipcMain.handle(IPC.aiPremium, async (_e, act: 'buy' | 'manage' | 'look'): Promise<string | null> => {
+    if (act === 'look') return clerk.refreshPremium().then(() => null)
+    const had = !!clerk.premium()?.on
+    try {
+      await shell.openExternal(await clerk.premiumPage(act === 'manage' ? 'portal' : 'checkout'))
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err)
+    }
+    void clerk.watchPremium().then((p) => p?.on && !had && sayOut({ phase: 'done', text: 'Premium is on. Thank you.', stay: 8000 }))
+    return null
+  })
+  setInterval(() => void clerk.refreshPremium(), 6 * 3_600_000)
   // The clerk arranging the calendar: a request becomes a held proposal, previewed through pure
   // reduce; applying dispatches the real schedule/apply, which checks everything again.
   const proposals = new Map<string, { drafts: Draft[]; log: string; model: string; at: number }>()
@@ -916,7 +935,7 @@ function boot() {
     const text = String(request ?? '').trim()
     if (!text) return null
     if (!clerk.enabled()) {
-      say({ phase: 'done', oops: true, text: 'Nobody to read that yet: sign in to an AI on the AI tab' })
+      say({ phase: 'done', oops: true, text: clerk.waitsFor('orders') ?? 'Nobody to read that yet: sign in to an AI on the AI tab' })
       return null
     }
     const st = engine.state
@@ -1699,7 +1718,11 @@ function boot() {
     grab: opens(() => (overlay.mode === 'capture' ? command('capture') : grab())),
     find: opens(() => command('find')),
     palette: opens(() => command('palette')),
-    ask: opens(() => answers.open()),
+    ask: opens(() => {
+      if (!clerk.locked) return answers.open()
+      say({ phase: 'done', oops: true, stay: 9000, text: clerk.waitsFor('ask')! })
+      runCommand('spot:premium')
+    }),
     deck: opens(() => command('deck')),
     pause: togglePause,
     skipRest: () => engine.act({ type: 'desk/skipRest' }),
@@ -2217,7 +2240,7 @@ function boot() {
       log.warn('[clerk] instruction:', err instanceof Error ? err.message : String(err))
       return none('The clerk could not be reached. Try again in a moment.')
     }
-    if (!answer) return none('The clerk needs an AI for that: sign in to one on the AI tab.')
+    if (!answer) return none(clerk.waitsFor('orders') ?? 'The clerk needs an AI for that: sign in to one on the AI tab.')
     const raw = parseInstruction(answer.text)
     if (!raw) return none('The clerk could not read that. Say it another way?')
     const plan = permit(resolveInstruction(raw, engine.state, now, () => randomUUID()), engine.state.settings.clerk.allow)

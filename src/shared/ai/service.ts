@@ -2,7 +2,7 @@ import { ARRANGE_SYSTEM } from './arrange'
 import { chooseThreshold, describeTrials, TRIAL_LEDGERS, TRIALS, type Trial } from './tuning'
 import { addDays, brief, cleanDay, cleanLevel, cleanTags, epochOf, FILL_KINDS, FILL_STEPS, FILL_TAGS, levelText, prefixClerk, sectionNamed, whenOf, type Fill, type FillKind, type Filing, type Ledger } from '@core/index'
 import type { AiKeyPublic, AiKeySync, AiPublic } from '../bridge'
-import { ask, type AnswerBit, type Answered, type Question } from './answer'
+import { ask, type AnswerBit, type Answered, type Asking, type Question } from './answer'
 import { betterModel, costMicroUsd, pickable, quickModel, rankModels } from './catalog'
 import { AI_PROVIDERS, PROVIDER_LABEL, detectProvider, keyHint, type AiProvider } from './detect'
 import { ProviderError, generate, listModels, type GenerateResult } from './providers'
@@ -13,6 +13,7 @@ import { askAround, notThatModel, readRoom, type Reading, type ReadOptions } fro
 import type { LocalKey, LocalRemoval } from './vault'
 import { dayKey, wallClock, zonedEpoch } from '../windows'
 import { oftenText } from '../chores'
+import { locked, lockedWords, premiumOf, PREMIUM, spent, type Premium, type PremiumId } from '../premium'
 
 // The AI clerk, the same on every platform. Keys are the user's own, any number per provider,
 // kept where the platform's ClerkStore puts them: on a computer sealed in ai.bin beside the state
@@ -26,8 +27,15 @@ interface KeyRecord extends AiKeyPublic {
   key: string
   /** Not a key at all but a plan of theirs (`planKeys`): made anew each time, and never kept with the keys. */
   plan?: ClerkPlan
-  ask?: (input: { system: string; prompt: string }, signal: AbortSignal) => Promise<GenerateResult>
+  /** Nor a key: Mayorly's own AI, for an account with Premium (`house`). */
+  house?: true
+  ask?: (input: { system: string; prompt: string; maxTokens: number }, signal: AbortSignal) => Promise<GenerateResult>
 }
+
+/** Mayorly's own AI, as the log and Settings call it. Which model it is, the server says. */
+export const HOUSE = 'Mayorly\'s AI'
+/** Nothing heard from the server for so long, and there is no answer coming. */
+const HOUSE_IDLE_MS = 45_000
 
 /** An AI plan the person pays for by the month, asked through its maker's own program on this computer (src/main/plans.ts). */
 export interface ClerkPlan {
@@ -62,6 +70,8 @@ interface Saved {
   removed: LocalRemoval[]
   /** The level for starting a ledger, found by trial for each provider and model (tuning.ts). */
   tuning: Record<string, { model: string; threshold: number; correct: number; total: number; at: number; v?: number }>
+  /** What the server said of Premium last, and when: a device that cannot reach it goes by this. */
+  premium?: { at: number; view: Premium } | null
 }
 
 /** Bumped when the trial changes enough that an older result should be tried again. 2: paced, one line at a time. */
@@ -328,7 +338,7 @@ const USAGE_KEEP = 500
 const HEARD_SAVE_MS = 5 * 60_000
 const FILE_TIMEOUT_MS = 9_000
 /** What a person sees when the free uses are gone. */
-export const FREE_USED_UP = 'The 10 free AI uses are used up. Add your own AI key in Settings to keep the clerk filing.'
+export const FREE_USED_UP = 'The 10 free AI uses are used up. Sign in to your Claude or ChatGPT on a computer, on the AI tab, and the clerk files on that.'
 /** How long a capture waits on the clerk across every model and key it tries. */
 const FILE_BUDGET_MS = 15_000
 /** How many tray entries go into one question. */
@@ -391,15 +401,99 @@ export class AiClerk {
   }
   /** Each plan that answers now, in the shape of a key, so that whoever asks need not know which it is. */
   private planKeys(): KeyRecord[] {
-    return this.plans().map((plan) => ({
+    return this.locked ? [] : this.plans().map((plan) => ({
       id: `plan:${plan.id}`, provider: plan.provider, keyHint: '', createdAt: 0, models: [plan.model], defaultModel: plan.model, preferredModel: null,
       status: 'ok' as const, lastError: null, lastCheckedAt: 0, key: '', plan, ask: (input, signal) => plan.ask(input, signal),
     }))
   }
-  /** Everything of the person's own that answers, in the order it is asked. */
-  private own(): KeyRecord[] {
-    return [...this.planKeys(), ...this.data.keys.filter((k) => k.status === 'ok')]
+  /** The person's keys that work. */
+  private okKeys(): KeyRecord[] {
+    return this.locked ? [] : this.data.keys.filter((k) => k.status === 'ok')
   }
+  /** Mayorly's own AI, for an account with Premium that has something left of the month. Asked last: what they pay for elsewhere comes first. */
+  private house(): KeyRecord[] {
+    const p = this.premium()
+    if (this.locked || !p?.on || !p.ai.ready || spent(p) || !this.freeLink?.token()) return []
+    return [{
+      id: 'house', provider: 'gemini', keyHint: '', createdAt: 0, models: [HOUSE], defaultModel: HOUSE, preferredModel: null,
+      status: 'ok', lastError: null, lastCheckedAt: 0, key: '', house: true, ask: async (input, signal) => (await this.viaServer(input, signal)).r,
+    }]
+  }
+  /** Everything that answers for this person, in the order it is asked. */
+  private own(): KeyRecord[] {
+    return [...this.planKeys(), ...this.okKeys(), ...this.house()]
+  }
+
+  // ---- Premium (shared/premium.ts) ----
+
+  /** What the server said of it last; null where nobody said anything yet, and then nothing waits for it. */
+  premium(): Premium | null {
+    return this.data.premium?.view ?? null
+  }
+  /** What has an AI in it waits for Premium here. This is the one place it is held to: nobody is there to be asked. */
+  get locked(): boolean {
+    const p = this.data.premium
+    return !!p && locked(p.view, p.at, Date.now())
+  }
+  /** Why nobody can be asked, where that is Premium; null where it is something else. */
+  waitsFor(part: PremiumId): string | null {
+    return this.locked ? lockedWords(PREMIUM.find((x) => x.id === part)!) : null
+  }
+  /** Asks the server how it stands for whoever is signed in. Quiet when it cannot reach it. */
+  async refreshPremium(): Promise<Premium | null> {
+    const link = this.freeLink
+    if (!link) return null
+    const token = link.token()
+    const had = this.premium()
+    // Whoever signed out no longer has what their account has, whether or not the server can be asked.
+    if (!token && had?.on) this.hearPremium({ ...had, on: false, via: null, until: null, ends: false, late: false })
+    try {
+      const res = await fetch(`${link.apiUrl}/premium`, { headers: token ? { authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(10_000) })
+      const view = res.ok ? premiumOf(await res.json()) : null
+      // Signed in or out meanwhile: that was said of somebody else.
+      if (view && link.token() === token) this.hearPremium(view)
+    } catch {
+      // Out of reach: what was said last stands.
+    }
+    return this.premium()
+  }
+  private hearPremium(view: Premium) {
+    const had = this.data.premium
+    const same = !!had && JSON.stringify(had.view) === JSON.stringify(view)
+    // Written down as it changes, and once a day, since what was said long ago no longer counts.
+    if (same && Date.now() - had.at < DAY_REST_MS) return
+    this.data.premium = { at: Date.now(), view }
+    this.save()
+    if (!same) this.onChange(this.public())
+  }
+  /** The page to pay on, or to look after it on: Stripe's own, made for this account. Throws with why there is none. */
+  async premiumPage(which: 'checkout' | 'portal'): Promise<string> {
+    const token = this.freeLink?.token()
+    if (!this.freeLink || !token) throw new Error('Sign in first: Premium belongs to your account')
+    let res: Response
+    try {
+      res = await fetch(`${this.freeLink.apiUrl}/premium/${which}`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) })
+    } catch {
+      throw new Error('Mayorly\'s server could not be reached. Try again in a moment.')
+    }
+    const b = (await res.json().catch(() => null)) as { url?: string; error?: string } | null
+    // Bought on another device a moment ago: then it is on here, too.
+    if (res.status === 409) await this.refreshPremium()
+    if (!res.ok || !/^https:\/\//.test(b?.url ?? '')) throw new Error(b?.error ?? 'The page could not be opened. Try again in a moment.')
+    return b!.url!
+  }
+  /** Somebody went to pay, or to end it: asked every few seconds until something changed, a quarter of an hour at most. */
+  async watchPremium(forMs = 15 * 60_000, everyMs = 4_000): Promise<Premium | null> {
+    const stands = (p: Premium | null) => JSON.stringify([p?.on, p?.via, p?.ends, p?.late])
+    const was = stands(this.premium())
+    const mine = (this.watching = Symbol('premium'))
+    for (const until = Date.now() + forMs; Date.now() < until && this.watching === mine; ) {
+      await sleep(everyMs)
+      if (stands(await this.refreshPremium()) !== was) break
+    }
+    return this.premium()
+  }
+  private watching: symbol | null = null
 
   enabled(): boolean {
     return this.own().length > 0
@@ -427,6 +521,7 @@ export class AiClerk {
 
   /** Asks the server how many free uses this account has spent. Quiet when it cannot reach it. */
   async refreshFree(): Promise<void> {
+    void this.refreshPremium()
     const token = this.freeLink?.token()
     if (!this.freeLink || !token) {
       this.free = null
@@ -446,15 +541,22 @@ export class AiClerk {
 
   /** One answer on a free use: the same system and prompt a provider would get, through the server. */
   private async askFree(input: { system: string; prompt: string; maxTokens: number }, timeoutMs: number, readable: (text: string) => boolean = () => true): Promise<{ r: GenerateResult; model: string }> {
+    const { r, model } = await this.viaServer(input, AbortSignal.timeout(timeoutMs))
+    if (!readable(r.text)) throw new ProviderError('other', 200, `${model} answered something that is not a filing: ${r.text.slice(0, 80)}`)
+    return { r, model }
+  }
+
+  /** One prompt to Mayorly's own AI, by way of the server: with Premium out of the month's share, else a free use. */
+  private async viaServer(input: { system: string; prompt: string; maxTokens: number }, signal: AbortSignal): Promise<{ r: GenerateResult; model: string }> {
     const token = this.freeLink?.token()
-    if (!this.freeLink || !token) throw new ProviderError('auth', 401, 'Sign in to use the free AI uses')
+    if (!this.freeLink || !token) throw new ProviderError('auth', 401, 'Sign in to use Mayorly\'s own AI')
     let res: Response
     try {
       res = await fetch(`${this.freeLink.apiUrl}/ai/generate`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify(input),
-        signal: AbortSignal.timeout(timeoutMs),
+        body: JSON.stringify({ system: input.system, prompt: input.prompt, maxTokens: input.maxTokens }),
+        signal,
       })
     } catch (err) {
       throw new ProviderError('other', 0, `Could not reach Mayorly: ${(err as Error).message}`)
@@ -464,11 +566,60 @@ export class AiClerk {
       this.free = { ...this.free, used: b.used, limit: b.limit }
       this.onChange(this.public())
     }
-    if (res.status === 402) throw new ProviderError('quota', 402, b?.error ?? FREE_USED_UP)
-    if (!res.ok || typeof b?.text !== 'string') throw new ProviderError(res.status === 401 ? 'auth' : 'other', res.status, b?.error ?? 'The free AI did not answer')
-    const model = b.model ?? 'mayorly'
-    if (!readable(b.text)) throw new ProviderError('other', 200, `${model} answered something that is not a filing: ${b.text.slice(0, 80)}`)
-    return { r: { text: b.text, inputTokens: b.inputTokens ?? 0, outputTokens: b.outputTokens ?? 0 }, model }
+    if (res.status === 402) {
+      // It ended, or the month's share is used up: heard of here first.
+      void this.refreshPremium()
+      throw new ProviderError('quota', 402, b?.error ?? FREE_USED_UP)
+    }
+    if (!res.ok || typeof b?.text !== 'string') throw new ProviderError(res.status === 401 ? 'auth' : res.status === 429 ? 'rate' : 'other', res.status, b?.error ?? 'Mayorly\'s AI did not answer')
+    return { r: { text: b.text, inputTokens: b.inputTokens ?? 0, outputTokens: b.outputTokens ?? 0 }, model: b.model ?? 'mayorly' }
+  }
+
+  /** A question of their own to Mayorly's own AI, told as it is written: a line of JSON for each bit of the answer (server/src/ai.ts). */
+  private async houseAnswers(q: Asking, how: 'quick' | 'better', tell: (b: AnswerBit) => void, signal: AbortSignal): Promise<Answered> {
+    const token = this.freeLink?.token()
+    if (!this.freeLink || !token) throw new ProviderError('auth', 401, 'Sign in to use Mayorly\'s own AI')
+    const idle = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const wait = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => idle.abort(), HOUSE_IDLE_MS)
+    }
+    wait()
+    try {
+      const res = await fetch(`${this.freeLink.apiUrl}/ai/ask`, {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ ...q, how }), signal: AbortSignal.any([signal, idle.signal]),
+      })
+      if (!res.ok || !res.body) {
+        const why = ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Mayorly\'s AI did not answer'
+        if (res.status === 402) void this.refreshPremium()
+        throw new ProviderError(res.status === 402 ? 'quota' : res.status === 429 ? 'rate' : 'other', res.status, why)
+      }
+      const reader = res.body.getReader()
+      const text = new TextDecoder()
+      let had = ''
+      let end: Answered = { inputTokens: 0, outputTokens: 0, searches: 0, end: 'lost' }
+      for (;;) {
+        const { done, value } = await reader.read()
+        wait()
+        had += done ? text.decode() : text.decode(value, { stream: true })
+        const lines = had.split('\n')
+        had = done ? '' : lines.pop()!
+        for (const line of lines) {
+          if (!line.trim()) continue
+          const b = JSON.parse(line) as AnswerBit | { kind: 'by' } | { kind: 'failed'; error: string } | ({ kind: 'end' } & Answered)
+          if (b.kind === 'end') end = { inputTokens: b.inputTokens, outputTokens: b.outputTokens, searches: b.searches, end: b.end }
+          else if (b.kind === 'failed') throw new ProviderError('other', 502, b.error)
+          else if (b.kind !== 'by') tell(b)
+        }
+        if (done) return end
+      }
+    } catch (err) {
+      if (idle.signal.aborted && !signal.aborted) throw new ProviderError('other', 0, 'Mayorly\'s AI took too long')
+      throw err
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   public(): AiPublic {
@@ -481,6 +632,8 @@ export class AiClerk {
       sync: this.sync,
       free: this.free ? { ...this.free, signedIn: !!this.freeLink?.token() } : { used: 0, limit: 0, available: false, signedIn: !!this.freeLink?.token(), unlimited: false, admin: false },
       reads: this.reads(),
+      premium: this.premium(),
+      locked: this.locked,
       tuning: this.tuned(),
       tuningNow: this.tuningNow !== null,
       tuningDone: this.tuningNow !== null ? this.tuningDone : undefined,
@@ -629,6 +782,7 @@ export class AiClerk {
   /** Which AI the next line goes to, and by what: the capture box says so. */
   private reads(): AiPublic['reads'] {
     const k = this.pick()
+    if (k?.house) return { model: '', by: HOUSE, kind: 'house' }
     if (k) return { model: k.preferredModel ?? k.defaultModel, by: k.plan ? k.plan.name : `your ${PROVIDER_LABEL[k.provider]} key`, kind: k.plan ? 'plan' : 'key' }
     return this.freeReady() ? { model: '', by: this.free!.unlimited ? 'Mayorly' : 'one of your free uses', kind: 'free' } : null
   }
@@ -645,7 +799,7 @@ export class AiClerk {
         k.ask ? k.ask(input, stop.signal) : generate(k.provider, k.key, model, input),
         new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new ProviderError('other', 0, why)), k.plan ? Math.max(timeoutMs, PLAN_MS) : timeoutMs) }),
       ])
-      this.record({ at: Date.now(), provider: k.provider, model, feature: 'file', inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: k.plan ? 0 : costMicroUsd(k.provider, model, r.inputTokens, r.outputTokens) })
+      this.record({ at: Date.now(), provider: k.provider, model, feature: 'file', inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: k.plan || k.house ? 0 : costMicroUsd(k.provider, model, r.inputTokens, r.outputTokens) })
       return r
     } finally {
       clearTimeout(timer)
@@ -1058,16 +1212,19 @@ export class AiClerk {
   /** What may read the person's own words (`understand`), by keys or a plan of theirs: each model and whose it is, the first to be asked in front. `limited`: every key that works is at its limit for now. */
   readers(): { names: string[]; limited: boolean } {
     const keys = this.ears()
-    const names = keys.flatMap((k) => ((m) => (m ? [`${m} (${k.plan ? k.plan.name : PROVIDER_LABEL[k.provider]})`] : []))(this.quick(k)))
-    return { names: [...new Set(names)], limited: !keys.length && this.data.keys.some((k) => k.status === 'ok') }
+    const names = keys.flatMap((k) => ((m) => (m ? [k.house ? HOUSE : `${m} (${k.plan ? k.plan.name : PROVIDER_LABEL[k.provider]})`] : []))(this.quick(k)))
+    return { names: [...new Set(names)], limited: !keys.length && this.okKeys().length > 0 }
   }
   /**
    * Who reads what is said: a key where there is one that works, since a room says hundreds of things a day and each is
-   * wanted within a second or two; a plan where there is none.
+   * wanted within a second or two; a plan where there is none; Mayorly's own AI where there is neither.
    */
   private ears(): KeyRecord[] {
     const keys = this.earKeys()
-    return keys.length ? keys : this.planKeys().filter((k) => Date.now() >= (this.limits.get(k.id)?.till ?? 0))
+    if (keys.length) return keys
+    const free = (k: KeyRecord) => Date.now() >= (this.limits.get(k.id)?.till ?? 0)
+    const plans = this.planKeys().filter(free)
+    return plans.length ? plans : this.house().filter(free)
   }
   /** The keys that may be asked, in this order: the provider picked in Settings, then the quickest lately; what failed a moment ago comes last. */
   private earKeys(): KeyRecord[] {
@@ -1075,7 +1232,7 @@ export class AiClerk {
     const late = (k: KeyRecord) => Number(now - (this.stumbled.get(k.id) ?? -Infinity) < BRIEF_REST_MS)
     const picked = (k: KeyRecord) => Number(k.provider === this.data.preferredProvider)
     const took = (k: KeyRecord) => this.took(k) ?? UNDERSTAND_USUAL_MS
-    return this.data.keys.filter((k) => k.status === 'ok' && now >= (this.limits.get(k.id)?.till ?? 0)).sort((a, b) => late(a) - late(b) || picked(b) - picked(a) || took(a) - took(b))
+    return this.okKeys().filter((k) => now >= (this.limits.get(k.id)?.till ?? 0)).sort((a, b) => late(a) - late(b) || picked(b) - picked(a) || took(a) - took(b))
   }
   /** Forgotten after ten minutes, or one slow quarter of an hour would keep the quicker key last until the next launch. */
   private took(k: KeyRecord): number | null {
@@ -1117,13 +1274,14 @@ export class AiClerk {
    */
   async answer(q: Question, how: 'quick' | 'better', tell: (b: AnswerBit | { kind: 'by'; model: string }) => void, signal: AbortSignal, only: string | null = null): Promise<Answered & { model: string; ms: number }> {
     const started = Date.now()
-    const keys = this.toAnswer(how).filter((k) => !only || k.models.includes(only))
+    const keys = [...this.toAnswer(how).filter((k) => !only || k.models.includes(only)), ...(only ? [] : this.house())]
     for (const k of keys) void this.listAnew(k)
     const all = keys.flatMap((k) => (only ? [only] : this.answering(k, how)).flatMap((model) => (q.web ? [true, false] : [false]).map((web) => ({ k, model, web }))))
     // All of it at its limit: somebody is waiting for an answer, so those whose rest is over first are asked all the same.
     const free = all.filter((t) => this.restsTill(t) <= started)
     const tries = free.length ? free : all.sort((a, b) => this.restsTill(a) - this.restsTill(b)).slice(0, 2)
-    let why: unknown = new ProviderError('other', 0, !this.data.keys.length ? 'There is no AI key yet. Add one in Settings, Clerk' : only && !keys.length ? `None of your AI keys that works has ${only}` : 'None of your AI keys works right now: Settings, Clerk says why')
+    const none = !this.data.keys.length ? 'Nobody can answer yet: sign in to an AI of yours on the AI tab' : only && !keys.length ? `None of your AI keys that works has ${only}` : 'None of your AI keys works right now: Settings, Clerk says why'
+    let why: unknown = new ProviderError('other', 0, this.waitsFor('ask') ?? none)
     let asked = 0
     const over = new Set<string>()
     for (const t of tries) {
@@ -1134,11 +1292,13 @@ export class AiClerk {
       let wrote = false
       tell({ kind: 'by', model })
       try {
-        const r = await ask(k.provider, k.key, model, { ...q, system: q.system(web), web }, (b) => {
+        const bits = (b: AnswerBit) => {
           wrote = b.kind === 'anew' ? false : wrote || (b.kind === 'text' && !!b.text.trim())
           tell(b)
-        }, signal)
-        this.record({ at: Date.now(), provider: k.provider, model, feature: 'ask', inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: costMicroUsd(k.provider, model, r.inputTokens, r.outputTokens) + r.searches * SEARCH_COST })
+        }
+        const asking = { ...q, system: q.system(web), web }
+        const r = k.house ? await this.houseAnswers(asking, how, bits, signal) : await ask(k.provider, k.key, model, asking, bits, signal)
+        this.record({ at: Date.now(), provider: k.provider, model, feature: 'ask', inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: k.house ? 0 : costMicroUsd(k.provider, model, r.inputTokens, r.outputTokens) + r.searches * SEARCH_COST })
         if (!wrote) {
           if (r.end === 'refused') throw new ProviderError('other', REFUSED, 'It would not answer that')
           throw new ProviderError('other', 200, `${model} gave no answer`)
@@ -1192,13 +1352,14 @@ export class AiClerk {
   private toAnswer(how: 'quick' | 'better'): KeyRecord[] {
     if (how === 'quick') {
       const first = this.earKeys()
-      return [...first, ...this.data.keys.filter((k) => k.status === 'ok' && !first.includes(k))]
+      return [...first, ...this.okKeys().filter((k) => !first.includes(k))]
     }
     const first = (k: KeyRecord) => (k.provider === this.data.preferredProvider ? -1 : ASKED_FIRST.indexOf(k.provider))
-    return this.data.keys.filter((k) => k.status === 'ok').sort((a, b) => first(a) - first(b))
+    return this.okKeys().sort((a, b) => first(a) - first(b))
   }
   /** And which of a key's models, one after the other. */
   private answering(k: KeyRecord, how: 'quick' | 'better'): string[] {
+    if (k.house) return [HOUSE]
     return [...new Set([...(how === 'better' ? [betterModel(k.provider, k.models.length ? k.models : [k.defaultModel])] : []), this.quick(k)])].filter((m): m is string => !!m)
   }
 
@@ -1251,7 +1412,7 @@ export class AiClerk {
 
   /** What a key reads with: not what it files with, which may cost twenty times as much and take twice as long. Null when all of its models were `tried`; when all have refused before, it may have been the question, and they are asked again. */
   private quick(k: KeyRecord, tried?: Set<string>): string | null {
-    if (k.plan) return tried?.has(`${k.id} ${k.plan.model}`) ? null : k.plan.model
+    if (k.plan || k.house) return tried?.has(`${k.id} ${k.defaultModel}`) ? null : k.defaultModel
     const own = (k.models.length ? k.models : [k.defaultModel]).filter((m) => !tried?.has(`${k.id} ${m}`))
     return quickModel(k.provider, own.filter((m) => !this.refused.has(`${k.id} ${m}`))) ?? quickModel(k.provider, own)
   }
@@ -1259,7 +1420,7 @@ export class AiClerk {
   private readonly refused = new Set<string>()
   /** A key's models are listed once, as it is added; a small one that came out since is worth knowing of. Once a day, and free. */
   private async listAnew(k: KeyRecord) {
-    if (k.plan || Date.now() - (this.listed.get(k.id) ?? 0) < DAY_REST_MS) return
+    if (k.plan || k.house || Date.now() - (this.listed.get(k.id) ?? 0) < DAY_REST_MS) return
     this.listed.set(k.id, Date.now())
     for (const m of k.models) this.refused.delete(`${k.id} ${m}`)
     const models = rankModels(k.provider, await listModels(k.provider, k.key).catch(() => []))
@@ -1279,7 +1440,7 @@ export class AiClerk {
 
   /**
    * One prompt for the filing calls, through every way this machine has of answering it: the
-   * person's plans, then the key's own model, then its next cheapest, then each other working key. A model that is busy
+   * person's plans, then the key's own model, then its next cheapest, then each other working key, then Mayorly's own AI. A model that is busy
    * or slow (Gemini's "high demand", a 5xx, a rate limit) hands over to the next; a key the
    * provider refuses is marked failing and skipped. Throws the last error when nothing answered
    * within the budget, so the caller knows the clerk was unreachable rather than undecided.
@@ -1302,12 +1463,12 @@ export class AiClerk {
     let started = Date.now()
     let last: unknown = new ProviderError('other', 0, 'No working AI key')
     const refused = new Set<KeyRecord>()
-    const some = tries.slice(0, MAX_FILE_TRIES + keys.filter((k) => k.plan).length)
+    const some = [...tries.filter((t) => !t.k.house).slice(0, MAX_FILE_TRIES + keys.filter((k) => k.plan).length), ...tries.filter((t) => t.k.house)]
     let byKey = false
     for (const [i, { k, model }] of some.entries()) {
       if (refused.has(k)) continue
       // The keys have a time of their own: a program that never came up is no reason to leave the line in the tray.
-      if (!k.plan && !byKey) [byKey, started] = [true, Date.now()]
+      if (k.house || (!k.plan && !byKey)) [byKey, started] = [true, Date.now()]
       if (k.plan ? i > 0 && Date.now() - started > PLAN_MS / 2 : Date.now() - started > budgetMs) continue
       try {
         const r = await this.put(k, model, input, timeoutMs)
@@ -1318,7 +1479,7 @@ export class AiClerk {
         last = err
         console.error('[clerk]', `${k.plan?.name ?? k.provider} ${model}:`, err instanceof Error ? err.message : err)
         // Its shell knows by now that it is out, or at its limit, and leaves it off the list.
-        if (k.plan) continue
+        if (k.plan || k.house) continue
         // A limit may be the model's own, as Gemini's are: another of the key's still files the line.
         if (err instanceof ProviderError && err.status === 429 && some[i + 1]?.k === k) continue
         if (err instanceof ProviderError && (err.kind === 'auth' || err.kind === 'quota')) {
@@ -1343,12 +1504,12 @@ export class AiClerk {
   }
 
   private pick(): KeyRecord | null {
-    return this.planKeys()[0] ?? this.pickKey()
+    return this.planKeys()[0] ?? this.pickKey() ?? this.house()[0] ?? null
   }
   private pickKey(): KeyRecord | null {
     // With several keys for one provider, the first that still works; one that fails is marked
     // failing, so the next call moves on to the next.
-    const ok = this.data.keys.filter((k) => k.status === 'ok')
+    const ok = this.okKeys()
     return ok.find((k) => k.provider === this.data.preferredProvider) ?? ok[0] ?? null
   }
 
@@ -1380,9 +1541,9 @@ export class AiClerk {
   }
 
   /** One sum a day for each model, and saved every few minutes: each save seals the keys anew. */
-  private recordHeard({ provider, plan }: KeyRecord, model: string, r: { inputTokens: number; outputTokens: number }) {
+  private recordHeard({ provider, plan, house }: KeyRecord, model: string, r: { inputTokens: number; outputTokens: number }) {
     const now = Date.now()
-    const cost = plan ? 0 : costMicroUsd(provider, model, r.inputTokens, r.outputTokens)
+    const cost = plan || house ? 0 : costMicroUsd(provider, model, r.inputTokens, r.outputTokens)
     const day = this.data.usage.find((u) => u.feature === 'voice' && u.provider === provider && u.model === model && now - u.at < DAY_REST_MS)
     if (day) Object.assign(day, { n: (day.n ?? 1) + 1, inputTokens: day.inputTokens + r.inputTokens, outputTokens: day.outputTokens + r.outputTokens, costMicroUsd: day.costMicroUsd + cost })
     else this.data.usage = [...this.data.usage.slice(-(USAGE_KEEP - 1)), { at: now, provider, model, feature: 'voice', inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: cost, n: 1 }]
@@ -1408,6 +1569,7 @@ export class AiClerk {
         vault: d.vault && typeof d.vault === 'object' ? d.vault : null,
         removed: Array.isArray(d.removed) ? d.removed : [],
         tuning: d.tuning && typeof d.tuning === 'object' ? d.tuning : {},
+        premium: ((view) => (view ? { at: Number(d.premium?.at) || 0, view } : null))(premiumOf(d.premium?.view)),
       }
       // Sealed by the keychain before: move it to the local seal so it never asks again.
       if (opened.reseal) this.store.save(JSON.stringify(this.data))

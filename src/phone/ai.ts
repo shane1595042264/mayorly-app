@@ -4,6 +4,7 @@ import type { AiPublic, ClerkNotice } from '../shared/bridge'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { KeySync } from '../shared/ai/keysync'
 import type { Room } from '../shared/meaning'
+import type { PremiumId } from '../shared/premium'
 import { filedSince, makeCapture, whenLabel, type TimeAsk } from '../shared/capture'
 import { onSessionToken, sessionToken } from './account'
 import type { PhoneEngine } from './engine'
@@ -68,7 +69,7 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
   }, (ai) => set({ ai }))
   // Never to a browser, which may be anybody's: a line left in the tray there is read by a computer with a key or a plan.
   if (!web) keySync = new KeySync(API_URL, clerk)
-  // Ten free filings on Mayorly's own key for a signed-in account with no key of its own.
+  // Mayorly's own AI for an account with Premium, and until that is sold ten free filings for one with no key of its own.
   if (API_URL) clerk.setFreeLink({ apiUrl: API_URL, token: sessionToken })
   // What capture does in the person's name goes through the same answer as a tap (feel.ts):
   // Add and start takes them to the timer with its sound.
@@ -214,6 +215,26 @@ export function keepAsTask() {
   if (e) tell({ phase: 'done', text: `“${e.title.slice(0, 34)}” is a task in ${placeInShelf(engineRef.state, e, 'the tray')}` })
 }
 export const clerkEnabled = () => clerk?.canFile() ?? false
+/** Why nobody can be asked for it, where that is Premium (shared/premium.ts). */
+export const waitsFor = (part: PremiumId) => clerk?.waitsFor(part) ?? null
+/** Asks how this account's Premium stands. */
+export const lookAtPremium = () => clerk?.refreshPremium()
+/** Stripe's page, in a browser alone. What went wrong, in words, or null. */
+export async function openPremium(which: 'buy' | 'manage'): Promise<string | null> {
+  if (!clerk || !web) return 'Premium is bought on a computer or in a browser'
+  // Opened on the tap itself, or the browser takes it for a page nobody asked for.
+  const page = window.open('', '_blank')
+  try {
+    const url = await clerk.premiumPage(which === 'manage' ? 'portal' : 'checkout')
+    if (page) page.location.href = url
+    else location.href = url
+  } catch (err) {
+    page?.close()
+    return plain(err)
+  }
+  void clerk.watchPremium()
+  return null
+}
 
 const plain = (err: unknown) => {
   const m = err instanceof KeyCheckError ? err.message : err instanceof Error ? err.message : String(err)

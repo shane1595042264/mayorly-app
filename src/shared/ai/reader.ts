@@ -17,7 +17,7 @@ export interface ReadingKey {
   provider: AiProvider
   key: string
   /** Not a key but a plan, asked in its own way (ClerkPlan in service.ts). */
-  ask?: (input: { system: string; prompt: string }, signal: AbortSignal) => Promise<GenerateResult>
+  ask?: (input: { system: string; prompt: string; maxTokens: number }, signal: AbortSignal) => Promise<GenerateResult>
 }
 
 export interface ReadOptions<K> {
