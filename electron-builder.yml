@@ -136,7 +136,7 @@ linux:
       to: voice-engine/node_modules/sherpa-onnx-linux-${arch}
       filter: ['*.node', '*.so*', package.json]
 deb:
-  maintainer: Shane Li <shane1595042264@users.noreply.github.com>
+  maintainer: Mayorly <shane1595042264@users.noreply.github.com>
   depends:
     - libgtk-3-0
     - libnotify4
