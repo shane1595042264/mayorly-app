@@ -32,6 +32,7 @@ on:
       - 'scripts/make-icon.mjs'
       - 'scripts/phone-chimes.mjs'
       - 'scripts/version.mjs'
+      - 'scripts/aloud.mjs'
       - 'vite.phone.config.ts'
       - 'NOTES.md'
       - '.github/workflows/android.yml'
@@ -73,7 +74,7 @@ jobs:
       - run: npx cap sync android
       - name: Test and lint
         working-directory: mobile/android
-        run: ./gradlew :app:testReleaseUnitTest :app:lintRelease
+        run: node ../../scripts/aloud.mjs ./gradlew :app:testReleaseUnitTest :app:lintRelease
       - name: Build APK and Play bundle
         id: build
         working-directory: mobile/android
@@ -93,7 +94,7 @@ jobs:
             unset ANDROID_KEYSTORE_BASE64
             artifact=release-android
           fi
-          ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
+          node ../../scripts/aloud.mjs ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
           echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
       - name: Package
         run: |
