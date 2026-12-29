@@ -3,7 +3,7 @@
    answer, big enough to read from the stove where it was asked out loud (--k). Its frame is as tall
    as what is in it (main/answer.ts), so nothing here has a height. */
 body.answer-page { background: #101315; }
-body.answer-page .answer { position: fixed; inset: 0; width: auto; max-height: none; border: 1px solid var(--line-2); box-shadow: none; clip-path: none; }
+body.answer-page .answer { position: fixed; inset: 0; width: auto; max-width: none; max-height: none; border: 1px solid var(--line-2); box-shadow: none; clip-path: none; }
 .answer {
   --k: 1;
   position: absolute; z-index: var(--z-modal); top: 18vh; left: 50%; translate: -50% 0; width: 600px; max-width: 94vw; max-height: 66vh;

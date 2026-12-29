@@ -28,7 +28,7 @@ jobs:
       # is even used. Of the few that have one (package-lock.json, hasInstallScript) esbuild's saves it a step, and the
       # others are for an installer Mayorly does not make and for a Mac.
       - run: npm ci --ignore-scripts
-      - run: npm test
+      - run: node scripts/aloud.mjs --twice npm test
       - run: npm run typecheck
       - run: npm run build
   # The tomato dragged with real mouse input on a Windows desktop: scripts/e2e-drag.ps1.
@@ -154,12 +154,19 @@ jobs:
         shell: bash
         env:
           E2E_PRESS: ${{ runner.temp }}
-        run: npx vitest run src/main/press.test.ts -t 'for real' --disable-console-intercept
+        run: node scripts/aloud.mjs --twice node node_modules/vitest/vitest.mjs run src/main/press.test.ts -t 'for real' --disable-console-intercept
       - name: Read what is selected
         shell: bash
         env:
           E2E_GRAB: ${{ runner.temp }}
         run: npx vitest run src/main/grab.test.ts -t 'for real' --disable-console-intercept
+      # The window of Ask AI as it really is, one line that grows with the answer, and another app's database in Electron.
+      - run: npm run build
+      - shell: bash
+        env:
+          E2E_ASK: ${{ runner.temp }}
+          E2E_MOVEIN: '1'
+        run: npx vitest run src/main/answerwindow.test.ts src/main/movein.test.ts --disable-console-intercept
   # Somebody says it and the desk does it: scripts/e2e-voice.ps1, on the packaged app with its voice engine and models.
   # First what says whether there is a call, which is asked before anything goes to an AI: Windows' own reader.
   voice:
@@ -320,7 +327,7 @@ jobs:
         working-directory: .
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
-      - run: npm test
+      - run: node ../scripts/aloud.mjs --twice npm test
   # Known holes in the packages, as npm knows them today. It only warns: one that is found overnight in something that
   # was fine yesterday is no reason to hold a release back, and may well be the reason for one. dist.yml neither waits
   # for this nor counts it (MAY_FAIL). Of the server what runs there; of the app everything, since what goes into it is
@@ -373,8 +380,8 @@ jobs:
         if: always()
         env:
           E2E_WATCH: '1'
-      # The rest of that word: a popup that has to be clicked into.
-      - run: npx vitest run src/main/press.test.ts -t 'for real' --disable-console-intercept
+      # The rest of that word: a popup that has to be clicked into. Once in some ten runs Chromium says nothing of what is in it.
+      - run: node scripts/aloud.mjs --twice npx vitest run src/main/press.test.ts -t 'for real' --disable-console-intercept
         env:
           E2E_PRESS: ${{ runner.temp }}
       # A film in a window waits for an eye break and goes on, and a song does not notice (src/main/media.ts).
@@ -382,6 +389,14 @@ jobs:
         if: always()
         env:
           E2E_MEDIA: ${{ runner.temp }}
+      # The window of Ask AI as it really is, one line that grows with the answer, and another app's database in Electron.
+      - run: npm run build
+        if: always()
+      - run: npx vitest run src/main/answerwindow.test.ts src/main/movein.test.ts --disable-console-intercept
+        if: always()
+        env:
+          E2E_ASK: shots
+          E2E_MOVEIN: '1'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
