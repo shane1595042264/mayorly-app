@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Hono } from 'hono'
 
-// Mayorly's public pages, on the API's own domain: the home page and the privacy policy that
-// Google's consent screen and App Store Connect link to. The policy is site/privacy.md, the one
+// Mayorly's public pages, on the API's own domain: the home page, the terms, which Stripe's pages link to, and the privacy
+// policy that Google's consent screen and App Store Connect link to. They are site/terms.md and site/privacy.md, the one
 // copy in the repository, rendered here from its few kinds of markdown (headings, paragraphs,
 // lists, bold, italics). Read once at start; the Dockerfile copies site/ next to dist/.
 
@@ -57,15 +57,15 @@ footer { margin-top: 56px; color: var(--muted); font-size: 14px; }
 </style></head>
 <body><main>${body}</main></body></html>`
 
-function readPolicy(): string {
+function readSite(file: string, title: string): string {
   for (const dir of [join(process.cwd(), 'site'), join(process.cwd(), 'server', 'site')]) {
     try {
-      return readFileSync(join(dir, 'privacy.md'), 'utf8')
+      return readFileSync(join(dir, file), 'utf8')
     } catch {
       // the next place
     }
   }
-  return '# Mayorly privacy policy\n\nThe policy could not be read. Open an issue in the Mayorly repository on GitHub.'
+  return `# ${title}\n\nThis page could not be read. Open an issue in the Mayorly repository on GitHub.`
 }
 
 /** Where somebody who found a hole can say so (RFC 9116), in the words of SECURITY.md. It is good for most of a year from the last deploy on, so one that nobody looks after says so by itself. */
@@ -78,7 +78,8 @@ export const securityTxt = (at: string, from: number): string => [
 ].join('\n') + '\n'
 
 export function mountSite(app: Hono<any>, at: string) {
-  const policy = page('Mayorly privacy policy', markdownToHtml(readPolicy()) + `<footer><a href="/">Mayorly</a></footer>`)
+  const written = (file: string, title: string) => page(title, markdownToHtml(readSite(file, title)) + `<footer><a href="/">Mayorly</a></footer>`)
+  const policy = written('privacy.md', 'Mayorly privacy policy'), terms = written('terms.md', 'Mayorly terms')
   const home = page(
     'Mayorly',
     `<h1>Mayorly</h1>
@@ -90,12 +91,14 @@ export function mountSite(app: Hono<any>, at: string) {
   <a href="${TESTFLIGHT}">Get it on iPhone (TestFlight)</a>
   <a href="${REPO}/releases/latest">Download for Mac and Windows</a>
   <a href="/privacy">Privacy policy</a>
+  <a href="/terms">Terms</a>
   <a href="${REPO}/issues">Support</a>
 </nav>
 <footer>Questions or problems: open an issue on GitHub.</footer>`,
   )
   app.get('/', (c) => c.html(home))
   app.get('/privacy', (c) => c.html(policy))
+  app.get('/terms', (c) => c.html(terms))
   const security = securityTxt(at, Date.now())
   app.get('/.well-known/security.txt', (c) => c.text(security))
 }

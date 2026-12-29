@@ -5,6 +5,9 @@
 // Nothing waits for Premium until the server sells it. Then it is up to `locked`, and the clerk (ai/service.ts) is where
 // it counts: without Premium it has nobody to ask, so whoever asks it hears what somebody without an AI always heard.
 
+/** What Mayorly's own AI is called wherever it says who answers, and in the log. Which model it is, the server says. */
+export const HOUSE = 'Mayorly\'s AI'
+
 export type PremiumId = 'clerk' | 'fill' | 'orders' | 'voice' | 'ask' | 'team'
 
 export interface PremiumPart {
@@ -35,7 +38,7 @@ export const PREMIUM: readonly PremiumPart[] = [
     knobs: ['clerk.allow.settings', 'clerk.allow.recipes'],
   },
   {
-    id: 'voice', name: 'Voice and Siri in any words', what: 'Says what you mean however you put it.',
+    id: 'voice', name: 'Voice and Siri in any words', what: 'Understands you however you put it, with no commands to learn.',
     without: 'The commands, such as switch, pause, done and add, work as ever.',
     knobs: ['voice.any', 'voice.anyInCalls'],
   },
@@ -134,5 +137,18 @@ export function premiumWords(p: Premium | null, signedIn: boolean): PremiumWords
   return { title: `Premium, ${p.price}`, sub: 'Everything with an AI in it, on every device of yours, with nothing to set up. End it any time. All the rest is free and stays free.', act: 'buy' }
 }
 
+/** What there is without it, as a sentence of its own. */
+export const withoutIt = (part: PremiumPart): string => `Without it, ${part.without[0].toLowerCase()}${part.without.slice(1)}`
+
 /** What a thing that waits for Premium says when it is asked for. */
-export const lockedWords = (part: PremiumPart): string => `${part.name}: part of Premium. ${part.without}`
+export const lockedWords = (part: PremiumPart): string => `${part.name}: part of Premium. ${withoutIt(part)}`
+
+/** ?demo&premium=off, on, ends, late or given: how it looks where it is sold, on every platform's page. Null for no such word. */
+export function samplePremium(how: string | null, now: number): Premium | null {
+  if (!how) return null
+  const on = how !== 'off', given = how === 'given'
+  return {
+    sells: true, on, via: !on ? null : given ? 'given' : 'paid', until: on && !given ? new Date(now + 24 * 86_400_000).toISOString() : null,
+    ends: how === 'ends', late: how === 'late', price: '$5 a month', ai: { ready: true, used: on ? 460_000 : 0, limit: given ? 0 : 2_000_000 },
+  }
+}

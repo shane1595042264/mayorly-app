@@ -22,6 +22,7 @@ import { demoTrouble } from './troubledemo'
 import { regionOf } from '../../../shared/region'
 import { demoDates } from './datesdemo'
 import { demoAsks } from './askdemo'
+import { HOUSE, samplePremium } from '../../../shared/premium'
 import { planBars, type UsageView } from '../../../shared/usage'
 import { demoTeam } from './teamdemo'
 import { demoUsage } from './usagedemo'
@@ -56,12 +57,10 @@ function readSeen(): string | null {
     return null
   }
 }
-/** ?demo&premium=off, on, ends, late or given: how it looks where it is sold. */
+/** ?demo&premium=off, on, ends, late or given (samplePremium). */
 const premiumDemo = (how: string | null): Partial<AiPublic> => {
-  if (!how) return {}
-  const on = how !== 'off'
-  const premium = { sells: true, on, via: !on ? null : how === 'given' ? 'given' as const : 'paid' as const, until: on && how !== 'given' ? new Date(Date.now() + 24 * 86_400_000).toISOString() : null, ends: how === 'ends', late: how === 'late', price: '$5 a month', ai: { ready: true, used: on ? 460_000 : 0, limit: how === 'given' ? 0 : 2_000_000 } }
-  return { premium, locked: !on, reads: on ? { model: '', by: 'Mayorly\'s AI', kind: 'house' } : null }
+  const premium = samplePremium(how, Date.now())
+  return premium ? { premium, locked: !premium.on, reads: premium.on ? { model: '', by: HOUSE, kind: 'house' } : null } : {}
 }
 const NO_AI = { keys: [], preferredProvider: null, providers: { gemini: 'Google Gemini', openai: 'OpenAI', anthropic: 'Anthropic Claude', xai: 'xAI Grok' }, usage: { days: 30, calls: 0, heard: 0, asked: 0, costMicroUsd: 0 }, sync: { phase: 'off' as const, at: null, message: null } }
 

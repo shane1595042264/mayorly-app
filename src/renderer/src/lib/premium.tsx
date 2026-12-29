@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { Crown, Lock } from '@phosphor-icons/react'
-import { partOf, PREMIUM, type Premium, type PremiumId } from '../../../shared/premium'
+import { partOf, PREMIUM, withoutIt, type Premium, type PremiumId } from '../../../shared/premium'
 import { useAi } from '../store'
 import { requestSettings } from './deckTab'
 
@@ -40,7 +40,7 @@ export function PremiumNote({ part }: { part: PremiumId }) {
   return (
     <p className="premium-note" role="note">
       <Lock size={16} aria-hidden />
-      <span>Part of Premium. {PREMIUM.find((x) => x.id === part)!.without}</span>
+      <span>Part of Premium. {withoutIt(PREMIUM.find((x) => x.id === part)!)}</span>
       <button type="button" className="btn small" onClick={toPremium}>See Premium</button>
     </p>
   )

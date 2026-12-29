@@ -13,7 +13,7 @@ import { askAround, notThatModel, readRoom, type Reading, type ReadOptions } fro
 import type { LocalKey, LocalRemoval } from './vault'
 import { dayKey, wallClock, zonedEpoch } from '../windows'
 import { oftenText } from '../chores'
-import { locked, lockedWords, premiumOf, PREMIUM, spent, type Premium, type PremiumId } from '../premium'
+import { HOUSE, locked, lockedWords, premiumOf, PREMIUM, spent, type Premium, type PremiumId } from '../premium'
 
 // The AI clerk, the same on every platform. Keys are the user's own, any number per provider,
 // kept where the platform's ClerkStore puts them: on a computer sealed in ai.bin beside the state
@@ -32,8 +32,6 @@ interface KeyRecord extends AiKeyPublic {
   ask?: (input: { system: string; prompt: string; maxTokens: number }, signal: AbortSignal) => Promise<GenerateResult>
 }
 
-/** Mayorly's own AI, as the log and Settings call it. Which model it is, the server says. */
-export const HOUSE = 'Mayorly\'s AI'
 /** Nothing heard from the server for so long, and there is no answer coming. */
 const HOUSE_IDLE_MS = 45_000
 

@@ -330,8 +330,8 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
         )}
         {!keyFor && (
           <footer className="hint-row">
-            <Hint k={label('palette.run')}>{row?.kind === 'do' && row.c.is ? (row.c.is.kind === 'on' ? 'Turn' : row.value === undefined ? 'Choose' : 'Set') : row?.kind === 'new' ? 'Add' : row?.kind === 'one' ? 'Set' : row?.kind === 'tell' ? (told?.is?.asks ? 'Answer' : 'Ask') : row?.kind === 'pick' || row?.kind === 'into' ? 'That one' : row?.kind === 'undo' ? 'Undo' : told ? 'Close' : 'Do'}</Hint>
-            {row?.kind === 'do' && row.c.is && <Hint k={`${label('palette.less')} ${label('palette.more')}`}>Change it here</Hint>}
+            <Hint k={label('palette.run')}>{row?.kind === 'do' && waits(row.c) ? 'See Premium' : row?.kind === 'do' && row.c.is ? (row.c.is.kind === 'on' ? 'Turn' : row.value === undefined ? 'Choose' : 'Set') : row?.kind === 'new' ? 'Add' : row?.kind === 'one' ? 'Set' : row?.kind === 'tell' ? (told?.is?.asks ? 'Answer' : 'Ask') : row?.kind === 'pick' || row?.kind === 'into' ? 'That one' : row?.kind === 'undo' ? 'Undo' : told ? 'Close' : 'Do'}</Hint>
+            {row?.kind === 'do' && row.c.is && !waits(row.c) && <Hint k={`${label('palette.less')} ${label('palette.more')}`}>Change it here</Hint>}
             {commandFor(row) && <Hint k={label('palette.key')}>{keyOfCommand(s.settings, commandFor(row)!) ? 'Other shortcut' : 'Give it a shortcut'}</Hint>}
             <Hint k="Esc">{inside ? 'Back' : 'Close'}</Hint>
           </footer>

@@ -4,7 +4,7 @@ import type { AiPublic, ClerkNotice } from '../shared/bridge'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { KeySync } from '../shared/ai/keysync'
 import type { Room } from '../shared/meaning'
-import type { PremiumId } from '../shared/premium'
+import { HOUSE, samplePremium, type PremiumId } from '../shared/premium'
 import { filedSince, makeCapture, whenLabel, type TimeAsk } from '../shared/capture'
 import { onSessionToken, sessionToken } from './account'
 import type { PhoneEngine } from './engine'
@@ -62,11 +62,14 @@ let capture: ReturnType<typeof makeCapture> | null = null
 export async function startClerk(engine: PhoneEngine): Promise<void> {
   engineRef = engine
   const saved = engine.scratch ? null : await readSecret<{ text: string }>('ai')
+  // ?demo&premium=off and the rest: how it looks where it is sold.
+  const sample = engine.scratch ? samplePremium(new URLSearchParams(location.search).get('premium'), Date.now()) : null
+  const shown = (ai: AiPublic): AiPublic => (sample ? { ...ai, premium: sample, locked: !sample.on, reads: sample.on ? { model: '', by: HOUSE, kind: 'house' } : null } : ai)
   clerk = new AiClerk({
     load: () => (saved?.text ? { text: saved.text } : null),
     available: () => !engine.scratch,
     save: (text) => void writeSecret('ai', { text }).catch((err) => console.error('[clerk] could not save the keys:', err)),
-  }, (ai) => set({ ai }))
+  }, (ai) => set({ ai: shown(ai) }))
   // Never to a browser, which may be anybody's: a line left in the tray there is read by a computer with a key or a plan.
   if (!web) keySync = new KeySync(API_URL, clerk)
   // Mayorly's own AI for an account with Premium, and until that is sold ten free filings for one with no key of its own.
@@ -91,7 +94,7 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
       set({ ask: a })
     },
   })
-  set({ ai: clerk.public() })
+  set({ ai: shown(clerk.public()) })
   // Lines the clerk was still reading as iOS ended the page: in by their prefix now, and the clerk goes over the tray after.
   const left = leftOver()
   for (const { text, asIs } of left) engine.dispatch({ type: 'entry/capture', text, ...(asIs?.length ? { asIs } : {}) })

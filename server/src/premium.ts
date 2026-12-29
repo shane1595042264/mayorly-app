@@ -109,6 +109,8 @@ export async function endFor(userId: string): Promise<void> {
 
 let hooked: Promise<void> | null = null
 const hook = () => (hooked ??= hookAt(`${PUBLIC_URL}/premium/stripe`).catch((err: unknown) => {
+  // A key that may not do this is as it should be: the address was then given to Stripe by hand (docs/premium.md).
+  if ((err as { status?: number }).status === 403) return
   hooked = null
   console.error('[premium] Stripe could not be told where to say that something changed:', err instanceof Error ? err.message : err)
 }))

@@ -21,7 +21,7 @@ describe('what is part of Premium', () => {
   it('says of each part what there is without it', () => {
     for (const p of PREMIUM) {
       expect(p.without).toMatch(/^[A-Z].*\.$/)
-      expect(lockedWords(p)).toBe(`${p.name}: part of Premium. ${p.without}`)
+      expect(lockedWords(p)).toMatch(/: part of Premium\. Without it, [a-z]/)
     }
   })
 })

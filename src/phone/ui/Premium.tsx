@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Crown, Lock } from '@phosphor-icons/react'
-import { partOf, PREMIUM, premiumWords, type PremiumId } from '../../shared/premium'
+import { partOf, PREMIUM, premiumWords, withoutIt, type PremiumId } from '../../shared/premium'
 import { useAccount } from '../account'
 import { lookAtPremium, openPremium, useClerk } from '../ai'
 import { tap } from '../feel'
@@ -27,7 +27,7 @@ export function PremiumOnly({ part, children }: { part: PremiumId; children: Rea
   if (!locked) return <>{children}</>
   return (
     <>
-      <p className="help premium-note"><Lock size={14} aria-hidden /> Part of Premium. {PREMIUM.find((x) => x.id === part)!.without}</p>
+      <p className="help premium-note"><Lock size={14} aria-hidden /> Part of Premium. {withoutIt(PREMIUM.find((x) => x.id === part)!)}</p>
       <div className="premium-shut" inert>{children}</div>
     </>
   )
@@ -66,7 +66,7 @@ export function Premium() {
         <button type="button" className="row premium-go" aria-expanded={open} onClick={() => (tap(), setOpen(!open))}>{open ? 'Hide what is part of it' : 'What is part of it'}</button>
         {open && PREMIUM.map((x) => (
           <div className="row" key={x.id}>
-            <span className="row-main"><span className="row-title">{x.name}</span><span className="row-sub wrap">{x.what} Without it: {x.without}</span></span>
+            <span className="row-main"><span className="row-title">{x.name}</span><span className="row-sub wrap">{x.what} {withoutIt(x)}</span></span>
           </div>
         ))}
       </div>

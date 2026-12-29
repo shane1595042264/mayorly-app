@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Crown } from '@phosphor-icons/react'
-import { PREMIUM, premiumWords } from '../../../shared/premium'
+import { PREMIUM, premiumWords, withoutIt } from '../../../shared/premium'
 import { bridge } from '../bridge'
 import { usePremium } from '../lib/premium'
 import { useAccount } from '../store'
@@ -46,7 +46,7 @@ export function PremiumRow() {
       {away && <p className="field-help" role="status">It is open in your browser, on Stripe's page. This changes by itself a few seconds after you are done there.</p>}
       {error && <span className="field-error" role="alert">{error}</span>}
       <dl className="premium-parts">
-        {PREMIUM.map((x) => <div key={x.id}><dt>{x.name}</dt><dd>{x.what} <span>Without it: {x.without}</span></dd></div>)}
+        {PREMIUM.map((x) => <div key={x.id}><dt>{x.name}</dt><dd>{x.what} <span>{withoutIt(x)}</span></dd></div>)}
       </dl>
       <p className="field-help">With Premium, your own Claude and ChatGPT plans answer first where you have them, and Mayorly's own AI where you have none. Claude, ChatGPT and other assistants connect to Mayorly for free, with or without it.</p>
     </Row>

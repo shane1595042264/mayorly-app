@@ -836,7 +836,7 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .alarm-row .field-label { flex: 0 0 96px; }
 .alarm-note { flex: 1 0 100%; padding-left: 106px; }
 /* What is part of Premium says so, and is greyed where this account has none (lib/premium.tsx). */
-.premium-tag { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; font-family: var(--font-body); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; white-space: nowrap; color: var(--accent); background: rgb(240 174 60 / 0.12); }
+.premium-tag { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; font-family: var(--font-ui); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; white-space: nowrap; color: var(--accent); background: rgb(240 174 60 / 0.12); }
 .premium-tag.is-locked { color: var(--ink-2); background: rgb(237 240 241 / 0.09); }
 .marks .premium-tag { margin-right: 4px; }
 .premium-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; font-size: 14px; line-height: 1.4; color: var(--ink); }

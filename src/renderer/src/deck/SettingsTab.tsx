@@ -307,7 +307,8 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
           </Area>
 
           <Area id="clerk" title="Clerk" open={area}>
-            {kind === 'electron' && <AiRows clerk={st.clerk} setClerk={(p) => set({ clerk: { ...st.clerk, ...p } })} />}
+            {/* In a browser only where ?demo&premium= shows how they look. */}
+            {(kind === 'electron' || !!ai.premium) && <AiRows clerk={st.clerk} setClerk={(p) => set({ clerk: { ...st.clerk, ...p } })} />}
             <HouseRulesRow s={s} />
             <RecipesRow s={s} />
             <ConnectorRow />
@@ -358,7 +359,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
           </Area>
 
           {admin && (
-            <Area id="admin" title="Admin" lede="Who files without the free limit. Members are added by email; admins are set on the server and are always members." open={area}>
+            <Area id="admin" title="Admin" lede="Who has Premium without paying for it, and without a limit. Members are added by email; admins are set on the server and are always members." open={area}>
               <AdminPanel open={area === 'admin'} limit={ai.free?.limit || 10} />
             </Area>
           )}
@@ -937,7 +938,7 @@ function ClerkFills({ clerk, set, ai }: { clerk: ClerkSettings; set: (p: Partial
           </div>
         </>
       )}
-      {clerk.fill && !aiReads(ai) && <p className="field-help">Needs one of your AIs: get one ready on the AI tab.</p>}
+      {clerk.fill && !ai.locked && !aiReads(ai) && <p className="field-help">Needs one of your AIs: get one ready on the AI tab.</p>}
     </Row>
   )
 }
