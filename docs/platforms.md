@@ -99,7 +99,7 @@ A runner with too much to do makes a test fail now and then that is fine. So the
 2. GitHub, this repository, **Settings**, **Secrets and variables**, **Actions**, **New repository secret**. Name `RAILWAY_API_TOKEN`, paste, **Add secret**.
 3. Copy anything else, so that it does not stay in the clipboard.
 
-It then runs `npm run deploy` with everything that command checks, only from `main`, only what passed, and never something older than what is live. Without the secret the workflow checks the same and says that it did not put it up; `npm run deploy` in `server/` does that by hand, as before.
+It then runs `npm run deploy` with everything that command checks, only from `main`, only what passed, and never something older than what is live. A change to the home page alone goes up that way and makes no release. Without the secret the workflow checks the same and says that it did not put it up; `npm run deploy` in `server/` does that by hand, as before.
 
 ## Another platform
 

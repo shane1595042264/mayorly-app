@@ -8,8 +8,9 @@ name: Release
 on:
   push:
     branches: [main]
-    # What never ships in the app: the server, the docs, the CI-only end-to-end checks, and what only builds to look.
-    paths-ignore: ['server/**', 'docs/**', 'CLAUDE.md', 'README.md', 'scripts/e2e-*', 'mobile/apple/**', 'mobile/vision/**', '.github/workflows/ci.yml', '.github/workflows/voice-models.yml', '.github/workflows/uptime.yml', '.github/workflows/web.yml', '.github/workflows/watch.yml', '.github/workflows/vision.yml']
+    # What never ships in the app: the server and its home page, the docs, the CI-only end-to-end checks, and what only builds
+    # to look.
+    paths-ignore: ['server/**', 'src/site/**', 'vite.site.config.ts', 'scripts/site-pictures.cjs', 'scripts/web-*', 'docs/**', 'CLAUDE.md', 'README.md', 'scripts/e2e-*', 'mobile/apple/**', 'mobile/vision/**', '.github/workflows/ci.yml', '.github/workflows/voice-models.yml', '.github/workflows/uptime.yml', '.github/workflows/web.yml', '.github/workflows/watch.yml', '.github/workflows/vision.yml']
   # By hand, for main as it is, or to take a bad release back: the app as it was at an earlier commit, under a new and
   # higher version, since no installed app goes to a lower one (docs/release.md, Taking a release back).
   workflow_dispatch:

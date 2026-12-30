@@ -105,6 +105,13 @@ describe('the workflows', () => {
     expect(text.split('\n  live:\n')[0]).not.toContain('secrets.RAILWAY_API_TOKEN')
   })
 
+  it('put the home page up without a release of every platform', () => {
+    const ignored = /paths-ignore: \[(.*)\]/.exec(of('dist.yml'))![1], heard = /paths: \[(.*)\]/.exec(of('web.yml'))![1]
+    for (const path of ["'src/site/**'", "'vite.site.config.ts'"]) for (const list of [ignored, heard]) expect(list).toContain(path)
+    // The phone's page is in the app and on the server, so it is news to both.
+    expect(ignored).not.toContain('src/phone')
+  })
+
   it('ask from outside whether the server is up, with no secret, and make no release by that', () => {
     const text = of('uptime.yml')
     expect(text).toContain('/health')

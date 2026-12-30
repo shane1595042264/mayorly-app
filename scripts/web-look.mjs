@@ -46,7 +46,8 @@ const LOOKS = offline
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const target = async () => {
-  for (let i = 0; i < 100; i++) {
+  // A runner that has much to do takes its time to start a browser: a minute.
+  for (let i = 0; i < 300; i++) {
     const list = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json(), () => [])
     const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl)
     if (page) return page.webSocketDebuggerUrl
