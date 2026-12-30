@@ -1,4 +1,4 @@
-import { choresOf, onDeskId, type Block, type DeskStatus, type HudEvent, type Id, type ImpactMoment, type ImpactStyle, type MayorlyState } from '../core/index'
+import { choresOf, onDeskId, type Block, type DeskStatus, type HudEvent, type Id, type ImpactMoment, type ImpactStyle, type MayorlyState, type Segment } from '../core/index'
 import { titleShown } from './links'
 import { THEME_COLORS } from './themes'
 import { COUCH_COLOR, pulseColor, switchedIn, taskColor } from './pulse'
@@ -53,6 +53,8 @@ export interface Impact {
   color: string
   kicker: string
   title: string | null
+  /** A block that ended, where it went to more than one ledger or its task is not named: each with its colour and its time, the most first. */
+  parts?: { code: string; color: string; ms: number }[]
 }
 
 /** How lightning comes down (hud/strike.ts grows it): a bolt that strikes again and again, two from both sides, one that jumps from thing to thing, one that crawls along the sky and drops others, one that runs round a frame. */
@@ -116,9 +118,51 @@ export interface DeskSeen {
   id: Id | null
   /** That task's colour: focus that ends is the task's it was for, whatever is on the desk by then. */
   color: string
+  /** How far the block had got, and since when it runs on from there: what it went to is read off the log for so long. */
+  bankMs: number
+  runStartedAt: number | null
 }
 
-export const deskSeen = (s: MayorlyState): DeskSeen => ({ status: s.desk.status, kind: s.desk.block?.kind ?? null, id: onDeskId(s), color: pulseColor(s) })
+export const deskSeen = (s: MayorlyState): DeskSeen => ({ status: s.desk.status, kind: s.desk.block?.kind ?? null, id: onDeskId(s), color: pulseColor(s), bankMs: s.desk.bankMs, runStartedAt: s.desk.runStartedAt })
+
+/** A ledger's part of a block that has ended, and the task that had the most of it. */
+interface Went { key: string; code: string; color: string; ms: number; title: string | null; most: number }
+
+/**
+ * What the `ran` milliseconds up to `until` went to, by ledger, the most first. A desk that goes to and fro between two
+ * tasks ends its block on whichever has it just then, and that alone looks like the wrong one's colour.
+ */
+export function wentTo(s: MayorlyState, ran: number, until: number): Went[] {
+  const tasks = new Map<string, { of: Segment; ms: number }>()
+  let left = ran
+  for (let i = s.segments.length - 1; i >= 0 && left > 0; i--) {
+    const g = s.segments[i]
+    // The rest that has begun by now, and nothing from before the rest before it.
+    if (g.end === null || g.start >= until) continue
+    if (g.kind === 'rest') break
+    const ms = Math.min(g.end - g.start, left)
+    if (ms <= 0) continue
+    left -= ms
+    const key = g.leisureId ?? g.entryId ?? g.ledgerId ?? ''
+    const had = tasks.get(key)
+    tasks.set(key, { of: g, ms: (had?.ms ?? 0) + ms })
+  }
+  const by = new Map<string, Went>()
+  for (const { of: g, ms } of tasks.values()) {
+    const entry = g.entryId ? s.entries.find((e) => e.id === g.entryId) : undefined
+    const couch = g.leisureId ? s.leisure.find((l) => l.id === g.leisureId) : undefined
+    // Filed elsewhere since, it is that ledger's.
+    const ledgerId = g.kind === 'leisure' ? null : entry ? entry.ledgerId : g.ledgerId
+    const ledger = s.ledgers.find((l) => l.id === ledgerId)
+    const key = g.kind === 'leisure' ? 'couch' : ledger?.id ?? ''
+    const title = entry ? titleShown(entry.title, 36) : couch ? titleShown(couch.title, 36) : ledger?.name ?? null
+    const part = by.get(key) ?? { key, code: g.kind === 'leisure' ? 'COUCH' : ledger?.code ?? (g.entryId ? 'TRAY' : 'FREE'), color: g.kind === 'leisure' ? COUCH_COLOR : ledgerColor(s, ledgerId), ms: 0, title: null, most: 0 }
+    part.ms += ms
+    if (ms > part.most) Object.assign(part, { most: ms, title })
+    by.set(key, part)
+  }
+  return [...by.values()].sort((a, b) => b.ms - a.ms)
+}
 
 /** The task on the desk in words: the entry's title, the couch item's, else the block's (a ledger's time). */
 export function deskTitle(s: MayorlyState): string | null {
@@ -162,12 +206,17 @@ export function momentOf(events: HudEvent[], before: DeskSeen, s: MayorlyState, 
     }
     if (b.kind === 'rest') {
       const len = minutes(b.durationMs)
-      // In the colour of what was worked on, not of rests: with a blue ledger or a red one, any colour of its own reads as another task's.
-      const color = before.kind === null ? pulseColor(s) : before.color
-      // A rest that asks for a chore says that big, and the rest small.
+      // In the colour of what was worked on, not of rests: with a blue ledger or a red one, any colour of its own reads as
+      // another task's. And of what most of the block went to, by name, since a prompt to an AI may have moved the desk a minute ago.
+      const went = before.kind === null || before.kind === 'rest' ? [] : wentTo(s, before.bankMs + (before.runStartedAt === null ? 0 : Math.max(0, block.at - before.runStartedAt)), block.at)
+      const color = went[0]?.color ?? (before.kind === null ? pulseColor(s) : before.color)
+      const kicker = `${went[0]?.key === 'couch' ? 'Couch time over' : 'Focus done'}, rest${len ? ` ${len}` : ''}`
+      // A rest that asks for a chore says that big.
       const asks = b.chore && (choresOf(s).find((c) => c.id === b.chore!.id)?.title ?? (b.chore.id === null ? 'Pick a chore' : null))
-      if (asks) return { moment: 'rest', color, kicker: len ? `Focus done, rest ${len}` : 'Focus done, rest', title: asks }
-      return { moment: 'rest', color, kicker: 'Focus done', title: len ? `Rest, ${len}` : 'Rest' }
+      // Under a minute is on the way from one to the other. Under a chore's name one alone is said too: nothing else says whose colour it is.
+      const shown = went.filter((x) => x.ms >= 60_000)
+      const parts = shown.length > (asks ? 0 : 1) ? { parts: shown.slice(0, 4).map(({ code, color, ms }) => ({ code, color, ms })) } : {}
+      return { moment: 'rest', color, kicker, title: asks || went[0]?.title || 'Rest', ...parts }
     }
     const color = b.kind === 'leisure' ? COUCH_COLOR : pulseColor(s)
     if (before.kind === null) return { moment: 'start', color, kicker: 'Starting', title: deskTitle(s) }
@@ -214,7 +263,7 @@ export function previewImpact(moment: ImpactMoment, style: ImpactStyle, s: Mayor
     switch: ['Switched to', task, pulseColor(s)],
     done: ['Done', task, pulseColor(s)],
     start: ['Starting', task, pulseColor(s)],
-    rest: ['Focus done', `Rest, ${s.settings.shortRestMin} min`, pulseColor(s)],
+    rest: [`Focus done, rest ${s.settings.shortRestMin} min`, task, pulseColor(s)],
     work: ['Back to work', task, pulseColor(s)],
     pause: ['Paused', task, QUIET_COLOR],
     resume: ['Resumed', task, pulseColor(s)],

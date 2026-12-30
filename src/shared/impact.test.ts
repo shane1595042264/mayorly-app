@@ -82,12 +82,57 @@ describe('what hits the screen', () => {
     expect(d.wait(11 * 60_000)).toMatchObject({ moment: 'tomato', title: 'beta', color: mine })
   })
 
+  it('focus that went to and fro between two tasks ends in the colour and the name of the one that had most of it, and says what each had', () => {
+    const d = desk()
+    const [first, second] = d.s.ledgers
+    d.act({ type: 'ledger/update', id: first.id, patch: { theme: 'sky' } })
+    d.act({ type: 'ledger/update', id: second.id, patch: { theme: 'coral' } })
+    d.act({ type: 'entry/capture', text: `${second.code}: beta` })
+    const beta = d.s.entries.find((e) => e.title === 'beta')!
+    // What came before the last rest is no part of it.
+    d.act({ type: 'desk/select', entryId: beta.id, ledgerId: beta.ledgerId } as Action)
+    d.wait(d.s.settings.focusMin * 60_000 + 1000)
+    d.act({ type: 'desk/skip' })
+    d.act({ type: 'entry/capture', text: `${first.code}: alpha`, start: true })
+    const alpha = d.s.entries.find((e) => e.title === 'alpha')!
+    const on = (e: typeof alpha) => d.act({ type: 'desk/select', entryId: e.id, ledgerId: e.ledgerId } as Action)
+    const min = d.s.settings.focusMin
+    d.wait(9 * 60_000)
+    on(beta)
+    d.wait(4 * 60_000)
+    on(alpha)
+    d.wait((min - 15) * 60_000)
+    // A pause is no part of it either.
+    d.act({ type: 'desk/pause' })
+    d.wait(7 * 60_000)
+    d.act({ type: 'desk/resume' })
+    // The prompt that moved the desk just before the end.
+    on(beta)
+    const end = d.wait(2 * 60_000)
+    expect(d.s.desk.block?.kind).toBe('rest')
+    expect(end).toMatchObject({ moment: 'rest', color: THEME_COLORS.sky, title: 'alpha', parts: [{ code: first.code, color: THEME_COLORS.sky, ms: (min - 6) * 60_000 }, { code: second.code, color: THEME_COLORS.coral, ms: 6 * 60_000 }] })
+    // And the rest over says what comes next, which is what stands on the desk.
+    expect(d.wait(d.s.settings.shortRestMin * 60_000)).toMatchObject({ moment: 'work', color: THEME_COLORS.coral, title: 'beta' })
+  })
+
+  it('focus skipped to its end counts only what it ran, and a couch block says that it was the couch', () => {
+    const d = desk()
+    d.act({ type: 'entry/capture', text: 'legal: alpha', start: true })
+    d.wait(3 * 60_000)
+    expect(d.act({ type: 'desk/skip' })).toMatchObject({ moment: 'rest', title: 'alpha' })
+    d.act({ type: 'desk/skip' })
+    d.act({ type: 'leisure/add', title: 'Arcane' })
+    d.act({ type: 'desk/select', leisureId: d.s.leisure[0].id } as Action)
+    d.wait(5 * 60_000)
+    expect(d.act({ type: 'desk/skip' })).toMatchObject({ moment: 'rest', kicker: `Couch time over, rest ${d.s.settings.shortRestMin} min`, title: 'Arcane' })
+  })
+
   it('focus ending is a rest, and the rest ending is back to work', () => {
     const d = desk()
     d.act({ type: 'entry/capture', text: 'legal: alpha', start: true })
     const rest = d.wait(d.s.settings.focusMin * 60_000 + 1000)
-    expect(rest).toMatchObject({ moment: 'rest', style: 'water', kicker: 'Focus done' })
-    expect(rest?.title).toMatch(/^Rest/)
+    expect(rest).toMatchObject({ moment: 'rest', style: 'water', kicker: `Focus done, rest ${d.s.settings.shortRestMin} min`, title: 'alpha' })
+    expect(rest?.parts).toBeUndefined()
     if (d.s.desk.status === 'ready') d.act({ type: 'desk/resume' })
     const work = d.wait(d.s.settings.shortRestMin * 60_000 + 1000)
     expect(work?.moment).toBe('work')
@@ -100,7 +145,8 @@ describe('what hits the screen', () => {
     d.act({ type: 'chore/add', title: 'Dishes' })
     d.act({ type: 'chore/add', title: 'Mop' })
     d.act({ type: 'entry/capture', text: 'legal: alpha', start: true })
-    expect(d.wait(d.s.desk.block!.durationMs!)).toMatchObject({ moment: 'rest', title: 'Dishes' })
+    const len = d.s.desk.block!.durationMs!
+    expect(d.wait(len)).toMatchObject({ moment: 'rest', title: 'Dishes', parts: [{ code: 'LGL', ms: len }] })
     expect(d.act({ type: 'desk/skip' })).toMatchObject({ moment: 'work' })
     expect(d.act({ type: 'desk/skip' })).toMatchObject({ moment: 'rest', kicker: `Focus done, rest ${d.s.settings.shortRestMin} min`, title: 'Mop' })
     const id = d.s.chores[1].id
@@ -194,7 +240,7 @@ describe('what hits the screen', () => {
     const d = desk()
     d.act({ type: 'entry/capture', text: 'legal: alpha', start: true })
     expect(previewImpact('switch', 'sweep', d.s)).toMatchObject({ moment: 'switch', style: 'sweep', kicker: 'Switched to', title: 'alpha' })
-    expect(previewImpact('rest', 'tide', d.s).title).toBe(`Rest, ${d.s.settings.shortRestMin} min`)
+    expect(previewImpact('rest', 'tide', d.s)).toMatchObject({ kicker: `Focus done, rest ${d.s.settings.shortRestMin} min`, title: 'alpha' })
   })
 })
 

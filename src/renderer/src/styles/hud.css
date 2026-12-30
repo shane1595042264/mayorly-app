@@ -63,8 +63,8 @@ body.compact .pet-sign { -webkit-app-region: no-drag; }
 }
 /* The founder's drawing for the pet's state (PetSprite, pet.tomato.*): its canvas at 3x, placed by
    PetSprite on whole pixels so the tomato in its middle sits exactly on the plain one. The plain
-   sprite stays, unseen, as the drag handle's size and the hit test's; the drawing takes no pointer,
-   so whatever is drawn round the tomato is not part of the pet's 48x48. */
+   sprite stays, unseen, as the size everything beside it goes by; the drawing takes no pointer itself,
+   the pet's body has a rim for what is drawn round the tomato (.pet-body::before). */
 .pet-sprite.is-drawn { visibility: hidden; }
 .pet-art {
   position: absolute;
@@ -593,6 +593,10 @@ body.caption .pet-sign.is-caption { margin: 0; }
 /* The keyboard is moving the tomato: a dashed selection box, like an object picked up in an editor. */
 .pet-body { position: relative; }
 .pet-body.is-moving::after { content: ''; position: absolute; inset: -5px; border: 2px dashed var(--accent); pointer-events: none; }
+/* All of the drawing is the handle, a laptop beside the tomato or a headset over it too: 12 px round the 48 (PetSprite),
+   10 toward the sign, which begins there. Not under it, where the hop would lift the rim off the pointer again and again. */
+.pet-body::before { content: ''; position: absolute; inset: -12px -12px 0 -10px; }
+.pet-left .pet-body::before { inset: -12px -10px 0 -12px; }
 /* On the corner toward the sign, where a Mac's window has room for it. */
 .pet-resize {
   position: absolute;
@@ -726,6 +730,13 @@ body.effects { background: transparent; }
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
   text-shadow: 0 2px 2px rgb(0 0 0 / 0.8), 0 0 14px rgb(0 0 0 / 0.6), 3px 4px 0 color-mix(in srgb, var(--impact) 45%, black);
 }
+/* What a block that ended went to, each ledger beside its colour. */
+.impact-parts {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 26px; margin-top: 8px; font-size: 22px; font-weight: 600; letter-spacing: 0.06em; color: var(--ink);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.8), 0 0 10px rgb(0 0 0 / 0.6);
+}
+.impact-parts > span { display: inline-flex; align-items: baseline; gap: 7px; }
+.impact-parts i { align-self: center; width: 13px; height: 13px; background: var(--part); box-shadow: 0 0 0 2px rgb(0 0 0 / 0.45); }
 /* Slammed in with an overshoot and a twist that settles, held, then lifted away. Transform and
    opacity only: a blur or a filter would be repainted every frame. */
 @keyframes impact-words {

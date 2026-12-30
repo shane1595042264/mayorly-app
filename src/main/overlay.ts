@@ -44,10 +44,14 @@ const TAKE_IDLE_MS = 100
 const DEAF_MS = 800
 /** How often a held tomato checks which display the pointer is on. */
 const HELD_POLL_MS = 16
+/** macOS: a press on the pet that nothing was heard of for so long is over, wherever its end went. */
+const HOLD_MAX_MS = 20_000
 /** The poll rate while the pointer is far from the pet: enough to notice it coming. */
 const HOVER_IDLE_MS = 250
 const HOVER_AWAY_MS = 1000
 const HOVER_NEAR_PX = 160
+/** How long an effects window is kept after its last effect: one made for an effect takes a third of a second, which was the beginning of it. */
+const EFFECTS_KEPT_MS = 15 * 60_000
 /** A window move with no further movement for this long has settled. */
 const MOVE_SETTLE_MS = 180
 
@@ -401,10 +405,15 @@ export class Overlay {
     }
   }
 
-  /** An effects page says it has finished: its window hides. */
-  effectDone(from: WebContents) {
+  /** An effects page says it has finished, having heard of so many: its window hides. */
+  effectDone(from: WebContents, heard?: number) {
     debug('effect done')
-    for (const w of this.effects.values()) if (w.owns(from)) w.done()
+    for (const w of this.effects.values()) if (w.owns(from)) w.done(heard)
+  }
+
+  /** Something will play in a moment, a block's end: where effects have a window of their own, it is ready for that. */
+  warmEffects() {
+    if (petWindow && !this.win.isDestroyed()) this.effectsOn(this.display()).warm()
   }
 
   private pushCaption() {
@@ -567,7 +576,10 @@ export class Overlay {
    */
   setHeld(held: boolean) {
     debug('held', held)
-    if (petWindow) return
+    if (petWindow) {
+      this.holding = held ? Date.now() : 0
+      return
+    }
     if (this.heldTimer) clearInterval(this.heldTimer)
     this.heldTimer = held ? setInterval(() => this.followPointer(), HELD_POLL_MS) : null
   }
@@ -644,6 +656,8 @@ export class Overlay {
 
   /** macOS: where the window stood as the hand took the tomato; null while nobody holds it. */
   private carriedFrom: Rectangle | null = null
+  /** The pet's own window: since when a press on the tomato, or on its handle, was last heard of; 0 with none. */
+  private holding = 0
 
   /** macOS: the page carries the tomato, since a drag region tells nobody of a press that went nowhere, which opens the deck. */
   carryBy(dx: number, dy: number, done: boolean) {
@@ -655,6 +669,7 @@ export class Overlay {
     this.win.setPosition(Math.round(from.x + dx), Math.round(from.y + dy))
     this.onMoving()
     if (done) this.carriedFrom = null
+    this.holding = done ? 0 : Date.now()
   }
 
   /** The move settled: read the tomato's new place off the window, re-hang the window around it, remember it. */
@@ -1199,6 +1214,9 @@ export class Overlay {
   private pollCursor(): boolean {
     if (!petWindow) return this.pollCursorWin()
     if (this.win.isDestroyed() || this.mode !== 'field' || !this.win.isVisible()) return false
+    // Under a finger the pointer is left alone: a made-up move says that no button is down, and one between the press and
+    // the first few pixels of a drag let go of the tomato before it had moved.
+    if (Date.now() - this.holding < HOLD_MAX_MS) return true
     const p = screen.getCursorScreenPoint()
     const b = this.win.getBounds()
     const near = (mac && this.pollChore(p)) || (p.x >= b.x - HOVER_NEAR_PX && p.x < b.x + b.width + HOVER_NEAR_PX && p.y >= b.y - HOVER_NEAR_PX && p.y < b.y + b.height + HOVER_NEAR_PX)
@@ -1304,13 +1322,16 @@ export class Overlay {
 /**
  * A display-only window over one display's work area that plays effects: a Mac's coins and impacts,
  * and on any platform an impact on a screen the overlay is not on. It ignores the mouse, never takes
- * focus, and shows only while something plays. Made on first use; closed a minute after its last
- * effect, unless `keep` says every screen is on, when it stays warm.
+ * focus, and shows only while something plays. Made on first use; closed a while after its last
+ * effect (EFFECTS_KEPT_MS), unless `keep` says every screen is on, when it stays warm.
  */
 class EffectsWindow {
   private win: BrowserWindow | null = null
   private ready = false
-  private queue: Effect[] = []
+  /** What came while its page was loading, and when. */
+  private queue: { e: Effect; from: number }[] = []
+  /** How many effects this window was sent: a page that is done with fewer has another on its way. */
+  private sent = 0
   private hideTimer: NodeJS.Timeout | null = null
   private closeTimer: NodeJS.Timeout | null = null
   /** Until when what it shows may take. */
@@ -1331,17 +1352,18 @@ class EffectsWindow {
 
   warm() {
     this.make()
+    if (!this.win?.isVisible()) this.closeLater()
   }
 
   play(e: Effect) {
     // Nothing is up that this could end, and one that waits for the page to load need not come up any more.
     if (e.kind === 'voice' && !e.board && !(this.ready && this.win?.isVisible())) {
-      this.queue = this.queue.filter((x) => x.kind !== 'voice')
+      this.queue = this.queue.filter((x) => x.e.kind !== 'voice')
       return
     }
     this.make()
     if (this.ready) this.send(e)
-    else this.queue.push(e)
+    else this.queue.push({ e, from: Date.now() })
   }
 
   private make() {
@@ -1376,6 +1398,7 @@ class EffectsWindow {
       },
     })
     this.win = win
+    this.sent = 0
     win.setAlwaysOnTop(true, 'screen-saver')
     if (mac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
     win.setIgnoreMouseEvents(true)
@@ -1384,7 +1407,8 @@ class EffectsWindow {
     else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'), { query: { effects: '1' } })
     win.webContents.on('did-finish-load', () => {
       this.ready = true
-      for (const e of this.queue.splice(0)) this.send(e)
+      // It begins now and not in its middle, but where other screens play the same wave and are at it.
+      for (const { e, from } of this.queue.splice(0)) this.send(e.kind === 'impact' && !this.keep() ? { ...e, at: e.at + Date.now() - from } : e)
     })
     win.on('closed', () => {
       if (this.win !== win) return
@@ -1402,6 +1426,7 @@ class EffectsWindow {
     win.setBounds(area)
     debug('effect', e.kind, e.kind === 'cashin' ? `${e.amount} from ${e.from.x},${e.from.y}` : e.kind === 'impact' ? `${e.impact.style} on display ${this.displayId}` : '')
     win.webContents.send(IPC.effect, e)
+    this.sent++
     if (!win.isVisible()) win.showInactive()
     // Whatever happens in the page, the window does not stay, but a question of voice's does until its time is up.
     const now = Date.now()
@@ -1410,17 +1435,22 @@ class EffectsWindow {
     this.hideTimer = setTimeout(() => this.done(), this.stays - now)
   }
 
-  /** Its page has finished: hide, and close a minute later unless it is kept warm. */
-  done() {
+  /** Its page has finished with all it was sent: hide, and close after a while unless it is kept warm. */
+  done(heard?: number) {
+    if (heard !== undefined && heard < this.sent) return
     if (this.hideTimer) clearTimeout(this.hideTimer)
     this.hideTimer = null
     this.win?.hide()
+    this.closeLater()
+  }
+
+  private closeLater() {
     if (this.closeTimer) clearTimeout(this.closeTimer)
     this.closeTimer = setTimeout(() => {
       this.closeTimer = null
       if (this.keep()) return
       if (this.win && !this.win.isDestroyed() && !this.win.isVisible()) this.win.close()
-    }, 60_000)
+    }, EFFECTS_KEPT_MS)
   }
 
   close() {

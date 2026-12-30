@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, net, Notification, powerMonitor, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, DEFAULT_HOTKEYS, FILES_MOST, filesNamed, isDeviceOnly, isFileId, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type FileRef, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings, ringsAgain, clockHere } from '@core/index'
+import { accountCopy, askedChore, awaySince, blockEndsAt, CHORE_DONE_MS, clearing, DEFAULT_HOTKEYS, FILES_MOST, filesNamed, isDeviceOnly, isFileId, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type FileRef, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings, ringsAgain, clockHere } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode, type SignedIn, type SyncStatus } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
 import { eyeTold } from '../shared/eyes'
@@ -1442,12 +1442,25 @@ function boot() {
     const hit = engine.away || late || events.length < all.length ? null : impactFor(events, seen, state, device.id)
     seen = deskSeen(state)
     strike(hit, state.settings.sound)
+    warmFor(state)
     showChore(state)
   })
+  // A block's end is known ahead, and a window made only then would lose the beginning of what it plays.
+  let warming: NodeJS.Timeout | null = null
+  let warmAt: number | null = null
+  function warmFor(s: MayorlyState) {
+    const end = s.desk.status === 'running' && s.desk.device?.id === device.id && !s.settings.gaming ? blockEndsAt(s) : null
+    if (end === warmAt) return
+    warmAt = end
+    if (warming) clearTimeout(warming)
+    warming = end === null ? null : setTimeout(() => overlay.warmEffects(), Math.max(0, end - Date.now() - 6000))
+  }
   // Nothing rolls over a game: not in gaming mode, not while a League match of yours runs. Nor over the black of an eye break.
   function strike(hit: Impact | null, sounds = false): boolean {
     const { gaming, impact } = engine.state.settings
     if (!hit || quitting || gaming || ownLeagueMatchNow() === true || eyes.up()) return false
+    // What was on the screen, for when somebody asks why it had that colour: the moment, never what the task is called.
+    console.info('[impact]', hit.moment, hit.style, hit.color, ...(hit.parts ?? []).map((p) => `${p.code} ${Math.round(p.ms / 60_000)}`))
     overlay.impact(hit, impact.words, sounds)
     return impact.words
   }
@@ -1540,7 +1553,7 @@ function boot() {
     if (asked?.done) choreGoes = setTimeout(() => showChore(engine.state), CHORE_DONE_MS + 20 - Math.max(0, now - asked.chore!.doneAt!))
   }
   showChore(engine.state)
-  ipcMain.on(IPC.effectDone, (e) => overlay.effectDone(e.sender))
+  ipcMain.on(IPC.effectDone, (e, heard: unknown) => overlay.effectDone(e.sender, typeof heard === 'number' ? heard : undefined))
   ipcMain.on(IPC.impactPreview, (_e, moment: ImpactMoment, style: ImpactStyle) => {
     if (!IMPACT_STYLES.some((x) => x.id === style) || !IMPACT_MOMENTS.some((x) => x.id === moment) || style === 'off') return
     // The page that asks plays the moment's own sound, voice's too; what the style brings comes with it.

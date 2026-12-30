@@ -21,9 +21,12 @@ export function EffectsApp() {
   /** One is up now: when the board it took the place of has left, that is not the end. */
   const up = useRef(false)
   const had = useRef(false)
+  /** How many it was sent, so the shell knows of one that is still on its way as this page says that it is done. */
+  const heard = useRef(0)
   useEffect(() => {
     let seq = 0
     return bridge.onEffect((e) => {
+      heard.current++
       if (e.kind === 'cashin') setSoundEnabled(e.sound)
       if (e.kind !== 'voice') return setPlaying((list) => withEffect(list, { ...e, seq: ++seq }))
       up.current = !!e.board
@@ -34,9 +37,21 @@ export function EffectsApp() {
   const busy = playing.length > 0 || boarded
   useEffect(() => {
     if (busy) had.current = true
-    else if (had.current) {
-      had.current = false
-      bridge.effectDone()
+    if (busy || !had.current) return
+    // The window hides on this word as it was painted last, and shows that again for a moment when it comes back, in the
+    // colour of whatever played then: so not before nothing is on the glass.
+    let wait = 0
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        wait = window.setTimeout(() => {
+          had.current = false
+          bridge.effectDone(heard.current)
+        }, 60)
+      })
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(wait)
     }
   }, [busy])
   const finish = (seq: number) => setPlaying((list) => list.filter((x) => x.seq !== seq))

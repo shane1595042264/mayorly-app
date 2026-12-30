@@ -161,7 +161,7 @@ const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
   ...(process.platform !== 'win32' ? { carryPet: (dx: number, dy: number, done: boolean) => ipcRenderer.send(IPC.carryPet, dx, dy, done) } : {}),
   setPetHeld: (held) => ipcRenderer.send(IPC.petHeld, held),
   onEffect: (fn) => sub(IPC.effect, fn),
-  effectDone: () => ipcRenderer.send(IPC.effectDone),
+  effectDone: (heard) => ipcRenderer.send(IPC.effectDone, heard),
   previewImpact: (moment, style) => ipcRenderer.send(IPC.impactPreview, moment, style),
   closeDrawer: () => ipcRenderer.send(IPC.drawerClose),
   toggleImmersive: () => ipcRenderer.send(IPC.immersiveToggle),

@@ -10,7 +10,7 @@ import { art } from '../lib/art'
 import { PixelZoom } from '../lib/Pixel'
 import { PixelNumber } from '../lib/PixelNumber'
 import { bridge } from '../bridge'
-import { hotkeyLabel } from '../lib/keys'
+import { IS_MAC, hotkeyLabel } from '../lib/keys'
 import { ledgerVars } from '../lib/themes'
 import { useHudEvents, useNow, useSecond } from '../store'
 import { requestDeckTab } from '../lib/deckTab'
@@ -85,6 +85,11 @@ interface Props {
  * shell from before it has none, and there the tomato is a drag region and no more.
  */
 const carryPet = (bridge as { carryPet?: (dx: number, dy: number, done: boolean) => void }).carryPet
+/**
+ * On a Mac a move with no button down, in the middle of a press, is the shell's own, made up for the hover (overlay.ts), and
+ * may be on its way as the press comes. There the release always reaches the window that had the press.
+ */
+const madeUp = (e: { buttons: number }) => IS_MAC && e.buttons === 0
 
 const MOVE_HINT = 'Arrows move, + and - resize, 1 to 4 corners, Enter when done'
 /** A press that moves less than this is not a drag. */
@@ -174,7 +179,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
     sign = String(dayStats(s, todayFrom(s, now), now).tomatoes)
     tone = 'idle'
   } else {
-    task = v.block.kind === 'leisure' ? v.block.label : v.block.kind === 'rest' ? v.block.label : v.entry ? `${v.ledger?.code ?? 'FREE'}  ${titleShown(v.entry.title, 40)}` : v.block.label
+    task = v.block.kind === 'leisure' ? v.block.label : v.block.kind === 'rest' ? v.block.label : v.entry ? `${v.ledger?.code ?? 'TRAY'}  ${titleShown(v.entry.title, 40)}` : v.block.label
     sign = v.remainingMs === null ? clock(v.elapsedMs, false) : v.overtimeMs > 0 ? `+${clock(v.overtimeMs, false)}` : clock(v.remainingMs)
     // A hold shows as a hold wherever the desk is, the couch included: the colour is the state.
     tone = v.status === 'paused' ? 'hold' : v.status === 'ready' ? 'ready' : v.block.kind === 'leisure' ? 'couch' : v.block.kind === 'focus' ? 'live' : 'rest'
@@ -266,6 +271,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
         onPointerDown: (e: React.PointerEvent) => {
           if (e.button !== 0) return
           e.preventDefault()
+          // One whose end never came is over now.
+          grab.current?.stop()
           try {
             e.currentTarget.setPointerCapture(e.pointerId)
           } catch {
@@ -296,7 +303,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
             else onPlace(page, desk)
           }
           function onMove(ev: PointerEvent) {
-            if (ev.pointerId !== id) return
+            if (ev.pointerId !== id || madeUp(ev)) return
             // The button came up somewhere no event reached.
             if (ev.buttons === 0) return finish()
             if (!moved && Math.hypot(ev.screenX - down.x, ev.screenY - down.y) < DRAG_PX) return
@@ -345,7 +352,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
     onPointerMove: (e: React.PointerEvent) => {
       e.stopPropagation()
       const r = sizing.current
-      if (!r || r.id !== e.pointerId) return
+      if (!r || r.id !== e.pointerId || madeUp(e)) return
       const next = dragScale(r.from, e.screenX - r.x, e.screenY - r.y, side)
       if (next === r.last) return
       r.last = next
@@ -460,8 +467,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
                   : { duration: 0.2 }
             }
           >
-            {/* The plain tomato stays in place under a drawing, unseen, so the drag box and the hit
-                test are the same 48x48 whatever the pet is wearing. */}
+            {/* The plain tomato stays in place under a drawing, unseen, so the pet is the same 48x48 whatever
+                it is wearing; what is drawn round it is taken hold of by the body's rim (hud.css). */}
             <img className={`pet-sprite ${drawn ? 'is-drawn' : ''}`} src={art('icon.tomato')} alt="" draggable={false} />
             {/* The founder's drawing for this state (gaming mode's headset among them), centred on the
                 tomato at the same 3x on whole pixels. */}

@@ -15,7 +15,8 @@ vi.mock('electron', async () => {
     sent: [string, any][] = []
     send(channel: string, x: any) { this.sent.push([channel, structuredClone(x)]) }
     focus() {}
-    sendInputEvent() {}
+    made: string[] = []
+    sendInputEvent(e: any) { this.made.push(e.type) }
   }
   class BrowserWindow extends EventEmitter {
     webContents = new Contents()
@@ -159,6 +160,42 @@ describe("a Mac's tomato carried by the page", () => {
     // The next one is counted from where it stands now.
     o.carryBy(10, 0, true)
     expect(win.getBounds().x).toBe(before.x - 390)
+  })
+
+  it('has the pointer to itself from the press on: a made-up move says no button is down, and let go of it', async () => {
+    const { o, win } = await overlay('darwin')
+    const made = win.webContents.made
+    /** The pointer goes over the tomato for a while, a step at every look the shell takes. */
+    const over = (looks: number) => {
+      const b = win.getBounds()
+      for (let i = 0; i < looks; i++) {
+        h.cursor = { x: b.x + b.width - 30 - (i % 7), y: b.y + b.height - 30 }
+        vi.advanceTimersByTime(40)
+      }
+    }
+    over(20)
+    expect(made).toContain('mouseMove')
+    made.length = 0
+    o.setHeld(true)
+    over(50)
+    o.carryBy(-3, 0, false)
+    over(50)
+    // A hand that has it and holds still for a good while still has it.
+    vi.advanceTimersByTime(15_000)
+    expect(made).toEqual([])
+    expect(win.ignores).toBe(false)
+    o.carryBy(-60, 0, false)
+    o.carryBy(-60, 0, true)
+    o.setHeld(false)
+    vi.advanceTimersByTime(1000)
+    over(20)
+    expect(made).toContain('mouseMove')
+    // One whose end never came does not leave the pet deaf to the pointer.
+    o.setHeld(true)
+    made.length = 0
+    vi.advanceTimersByTime(25_000)
+    over(20)
+    expect(made).toContain('mouseMove')
   })
 })
 
@@ -323,6 +360,48 @@ describe('lightning', () => {
     expect(sent()[1]).toMatchObject({ at: began, strike: { frames: [] } })
     await vi.advanceTimersByTimeAsync(500)
     expect(sent()).toHaveLength(2)
+  })
+})
+
+describe("a Mac's window that effects play in", () => {
+  const wave = { moment: 'rest', style: 'water', color: '#5fd3f3', kicker: 'Focus done, rest 5 min', title: 'Water the ferns' } as const
+  const fx = () => h.wins.find((w) => w.opts.title === 'Mayorly effects')
+  const played = () => fx().webContents.sent.filter((x: any) => x[0] === 'mayorly:effect').map((x: any) => x[1])
+
+  it('begins what it was made for at its beginning, and is there already for the end of a block', async () => {
+    const { o } = await overlay('darwin')
+    o.impact(wave, true)
+    vi.advanceTimersByTime(400)
+    expect(played()).toEqual([])
+    fx().webContents.emit('did-finish-load')
+    expect(played()[0].at).toBe(Date.now())
+    const { o: other } = await overlay('darwin')
+    other.warmEffects()
+    fx().webContents.emit('did-finish-load')
+    expect(fx().visible).toBe(false)
+    vi.advanceTimersByTime(6000)
+    const at = Date.now()
+    other.impact(wave, true)
+    expect([played()[0].at, fx().visible]).toEqual([at, true])
+  })
+
+  it('stays up for one that was on its way as its page said that it was done, and is kept for a while after the last', async () => {
+    const { o } = await overlay('darwin')
+    o.warmEffects()
+    const w = fx()
+    w.webContents.emit('did-finish-load')
+    let closed = 0
+    w.close = () => closed++
+    o.impact(wave, true)
+    o.impact(wave, true)
+    o.effectDone(w.webContents, 1)
+    expect(w.visible).toBe(true)
+    o.effectDone(w.webContents, 2)
+    expect(w.visible).toBe(false)
+    vi.advanceTimersByTime(10 * 60_000)
+    expect(closed).toBe(0)
+    vi.advanceTimersByTime(6 * 60_000)
+    expect(closed).toBe(1)
   })
 })
 

@@ -581,14 +581,14 @@ export interface Bridge {
   placePet(x: number, y: number, screenX?: number, screenY?: number): void
   /** macOS: the hand has the tomato and is this far from where it took it; the shell moves the pet's window along. `done`: it let go. */
   carryPet?(dx: number, dy: number, done: boolean): void
-  /** The tomato is held and being carried: the overlay follows the pointer between displays. */
+  /** The tomato is held: the overlay follows the pointer between displays, and a Mac's shell makes up no moves for the hover. */
   setPetHeld(held: boolean): void
   /** Put the tomato in a corner of the work area: 1 top left, 2 top right, 3 bottom left, 4 bottom right. */
   snap(corner: 1 | 2 | 3 | 4): void
   /** The effects page: play this. */
   onEffect(fn: (e: Effect) => void): () => void
   /** The effects page is done; the shell may hide the window. */
-  effectDone(): void
+  effectDone(heard?: number): void
   /** Settings' Try: play this moment now in this style, on every screen it would play on. */
   previewImpact(moment: ImpactMoment, style: ImpactStyle): void
   /** The drawer page (macOS) is done: Esc, or nothing to show. The shell hides its window. */

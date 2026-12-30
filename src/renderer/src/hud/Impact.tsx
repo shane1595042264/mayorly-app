@@ -77,6 +77,11 @@ export function ImpactLayer({ effect, words, onDone }: { effect: ImpactEffect; w
         <div ref={said} className={`impact-words is-${reduce ? 'still' : style}`} style={{ animationDelay: `${(struck ? 0 : later) - elapsed}ms` }}>
           <span className="impact-kicker">{effect.impact.kicker}</span>
           {effect.impact.title && <Wobble className="impact-title" text={effect.impact.title} still={!!reduce} />}
+          {effect.impact.parts && (
+            <span className="impact-parts">
+              {effect.impact.parts.map((p) => <span key={p.code} style={{ '--part': p.color } as CSSProperties}><i />{p.code} <b className="num">{Math.round(p.ms / 60_000)}</b> min</span>)}
+            </span>
+          )}
         </div>
       )}
       {struck && words && <Current effect={effect} g={g} />}
@@ -143,9 +148,8 @@ function shock(letters: HTMLElement[], root: HTMLElement, g: Geo, gone: number):
       )
     }
   }
-  const kicker = root.querySelector('.impact-kicker')
   const first = Math.min(CRACK, ...plan.zaps)
-  if (kicker) out.push(kicker.animate([{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 -3px', offset: 0.4 }, { opacity: 1, translate: '0 0' }], { delay: first + 60 - gone, duration: 200, fill: 'both' }))
+  for (const line of root.querySelectorAll('.impact-kicker, .impact-parts')) out.push(line.animate([{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 -3px', offset: 0.4 }, { opacity: 1, translate: '0 0' }], { delay: first + 60 - gone, duration: 200, fill: 'both' }))
   return out
 }
 

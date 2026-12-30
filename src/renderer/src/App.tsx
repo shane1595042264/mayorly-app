@@ -462,7 +462,8 @@ export function App() {
   const onGrab = useCallback((held: boolean, carrying = false) => {
     grabbing.current = held
     if (held) bridge.setHit(true)
-    bridge.setPetHeld(held && carrying)
+    // In a window of its own the shell only leaves the pointer alone; the overlay would follow it between displays.
+    bridge.setPetHeld(held && (carrying || layoutRef.current.compact))
   }, [])
   const onPlace = useCallback((a: Point, onScreen: Point) => {
     setDragAnchor(a)

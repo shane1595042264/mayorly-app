@@ -16,6 +16,9 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - After an update this card waits until you stop typing. Before, it could take the rest of your sentence, and Cmd+Q on it quit Mayorly: now that only closes the card.
 - On a PC Alt+F4 closes what is open and leaves the tomato where it is. It took both away.
 - On an iPhone Duo nothing lies under the clock and the camera at its side any more. Unfolded it shows two pages: the timer on the left, your ledgers, calendar or couch on the right. <!-- phone -->
+- On a Mac the tomato can be dragged again however slowly you begin: it let go of the pointer before it had moved. All of it is a handle now, the laptop beside it too.
+- A task you start as you write it always gets a ledger. One that read like a chore or an appointment stayed without any, and the pet called it FREE. What was left like that is filed after this update. <!-- phone: A task you start as you write it always gets a ledger. One that read like a chore or an appointment stayed in the tray. -->
+- When focus ends, the screen lights up in the colour of the task that had most of that block, and says its name. With two tasks by turns it took the colour of whichever was on the desk in the last second. Under the name you see how the minutes were split.
 
 ## 0.3 The AI sets your tasks up
 
