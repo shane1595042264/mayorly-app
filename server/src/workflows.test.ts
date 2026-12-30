@@ -103,6 +103,10 @@ describe('the workflows', () => {
     const live = text.split('\n  live:\n')[1]
     expect(live).toMatch(/needs: \[open, checks\][\s\S]*group: web-live\n\s+cancel-in-progress: false/)
     expect(text.split('\n  live:\n')[0]).not.toContain('secrets.RAILWAY_API_TOKEN')
+    // Neither the folder nor the shell there knows what a Mac's does: which project it is, and that $_ is the CLI.
+    const deploy = readFileSync(new URL('../scripts/deploy.mjs', import.meta.url), 'utf8')
+    expect(deploy).toMatch(/delete env\._\n/)
+    for (const call of deploy.matchAll(/railway\('(?:config|up)'[^\n]*/g)) expect(call[0]).toContain('...OF')
   })
 
   it('put the home page up without a release of every platform', () => {

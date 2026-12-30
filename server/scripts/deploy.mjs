@@ -88,6 +88,9 @@ if (image) {
 }
 
 const env = { ...process.env }
+// Railway's package asks whatever program stands in $_ how old the CLI is. A Mac's shell writes the CLI itself in there; that of
+// a runner of GitHub's leaves what the line began with, which was node, and "node --version" was too old a CLI for it.
+delete env._
 if (!env.RAILWAY_API_TOKEN && !env.RAILWAY_TOKEN && existsSync(join(repo, '.env.local'))) {
   const line = readFileSync(join(repo, '.env.local'), 'utf8').split('\n').find((l) => l.startsWith('RAILWAY_API_TOKEN='))
   if (line) env.RAILWAY_API_TOKEN = line.slice('RAILWAY_API_TOKEN='.length).trim().replace(/^["']|["']$/g, '')
