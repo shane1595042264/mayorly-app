@@ -405,6 +405,7 @@ td .part svg { color: var(--wine); }
 .inventory ul { display: grid; gap: var(--step); }
 .inventory > :first-child ul { display: block; columns: 2; column-gap: var(--gap); }
 .inventory li { break-inside: avoid; line-height: 1.2; margin-bottom: var(--step); }
+.inventory ul + p { max-width: 44ch; margin-top: var(--gap); }
 .inventory a { display: inline-block; margin-block: var(--gap); color: var(--wine); font-weight: 600; }
 .strong { --wall: var(--ink); }
 .statements, .answers { margin-top: var(--pad); }
