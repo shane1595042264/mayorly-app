@@ -8,6 +8,8 @@ import { dispatch, useMayorly } from '../store'
 import { isEnter } from '../../../shared/ime'
 import { isList, unmarked } from '../../../shared/lines'
 import { useDialog } from '../lib/a11y'
+import { field, lettered } from '../lib/letters'
+import { Letters, lettersBy } from './Letters'
 import { Linked, LinkStrip } from '../lib/Linked'
 import '../lib/filesDesk'
 import { Files } from '../lib/Files'
@@ -23,7 +25,7 @@ import { useLeave } from '../lib/useLeave'
 export function DrawerApp() {
   const s = useMayorly()
   if (!s) return null
-  return <Drawer s={s} close={() => bridge.closeDrawer()} />
+  return <><Drawer s={s} close={() => bridge.closeDrawer()} /><Letters on of=".drawer" by={lettersBy(s.settings)} /></>
 }
 
 /** `style` places it in the Windows overlay, in the box the Mac gives the drawer's own window. */
@@ -42,6 +44,7 @@ export function Drawer({ s, close, style }: { s: MayorlyState; close: () => void
       style={style}
       data-hit
       data-files-of={leisure?.id ?? entry?.id}
+      {...lettered(true)}
       role="dialog"
       aria-label={`Quick drawer: ${leisure?.title ?? entry?.title ?? v?.block.label ?? 'nothing on the desk'}`}
       tabIndex={-1}
@@ -150,7 +153,7 @@ function NextStep({ id, text }: { id: string; text: string }) {
   const commit = () => { if (value.trim() !== text) dispatch({ type: 'entry/next', id, text: value }) }
   useLeave(commit)
   return (
-    <label className="drawer-next" title="Said beside the tomato as you come back to this">
+    <label className="drawer-next" title="Said beside the tomato as you come back to this" {...field('next')}>
       <span className="caps">Next</span>
       <input value={value} placeholder="Where you left off, for when you come back" aria-label="Next step, for when you come back" maxLength={160} spellCheck={false}
         onChange={(e) => setValue(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (isEnter(e)) e.currentTarget.blur() }} />
@@ -167,16 +170,18 @@ function Notes({ id, text }: { id: string; text: string }) {
   // The desk went on to another task, or the drawer closed, with the cursor in here: what was typed is this task's.
   useLeave(commit)
   return (
-    <textarea
-      className="drawer-notes"
-      value={value}
-      placeholder="Notes"
-      aria-label="Notes"
-      rows={3}
-      spellCheck={false}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={commit}
-    />
+    <span className="drawer-notes-box" {...field('note')}>
+      <textarea
+        className="drawer-notes"
+        value={value}
+        placeholder="Notes"
+        aria-label="Notes"
+        rows={3}
+        spellCheck={false}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={commit}
+      />
+    </span>
   )
 }
 
@@ -234,7 +239,7 @@ function Lines(props: {
           </button>
         </li>
       ))}
-      <li className="drawer-line drawer-add">
+      <li className="drawer-line drawer-add" {...field(what === 'rule' ? 'cue' : 'step')}>
         <Plus size={13} className="drawer-plus" aria-hidden />
         <input
           autoFocus={autoFocus}

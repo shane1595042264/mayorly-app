@@ -1,0 +1,112 @@
+/* Where a key goes, on the thing itself (lib/letters.ts, lib/steps.ts): the letter of a field, the letters F puts on
+   everything, and how many steps it is to a row. */
+
+.letter, [data-letter]::before, [data-letter-2]::after, .row-away {
+  font-family: var(--font-data);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The letter of a field, before its word. */
+[data-letter-2]::after { content: attr(data-letter-2); }
+[data-letter]::before { content: attr(data-letter); }
+[data-letter]::before, [data-letter-2]::after {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  margin-right: 7px;
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 2px;
+  color: var(--accent);
+  background: rgb(0 0 0 / 0.32);
+  vertical-align: middle;
+  transition: opacity 0.12s, background 0.12s, color 0.12s;
+}
+/* In a button the gap between its parts is there already. */
+.btn[data-letter]::before, button[data-letter]::before { margin-right: 0; }
+button[data-letter]:not(.btn)::before { margin-right: 6px; }
+.btn.primary[data-letter]::before, .seg .on[data-letter]::before { color: var(--void); border-color: rgb(0 0 0 / 0.45); background: none; }
+/* One with no word of its own wears it on its corner. */
+[data-letter-at='corner'] { position: relative; }
+[data-letter-at='corner']::before, [data-letter-2]::after { position: absolute; z-index: 1; left: calc(var(--letter-x, 0px) - 8px); top: calc(var(--letter-y, 0px) - 8px); margin: 0; background: var(--void); }
+[data-letter-2]::after { left: calc(var(--letter-x2, 0px) - 8px); top: calc(var(--letter-y2, 0px) - 8px); }
+/* The box for a step has a plus before it, and the letter stands in for that. */
+.drawer-add[data-letter] { position: static; }
+.drawer-add[data-letter]::before { position: static; }
+.drawer-add[data-letter] > .drawer-plus { display: none; }
+.drawer-notes-box, .cues-write { display: grid; min-width: 0; }
+.cues-write { flex: 1; }
+.row-ledger { display: grid; }
+.chore-words { display: grid; }
+/* A day of the week has it behind its name, where there is room before its hours. */
+.hours-day[data-letter] { position: relative; }
+.hours-day[data-letter]::before { position: absolute; left: 100%; top: 50%; translate: 0 -50%; margin: 0 0 0 5px; }
+.cal-side .plan-settings .hours-row:has(.hours-day[data-letter]) .check { width: 82px; flex: none; }
+.cal-side .plan-settings .hours-row:has(.hours-day[data-letter]) input[type='time'] { width: 105px; }
+.ledger-extras { flex-wrap: wrap; }
+.ledger-extras > * { flex: none; }
+/* While a box is typed in they are letters again. */
+[data-letters-typing] [data-letter]::before, [data-letters-typing] [data-letter-2]::after { opacity: 0.38; }
+[data-letter][data-letter-off]::before { opacity: 0.2; }
+
+/* On everything at once: over it all, on the corner of each. */
+.letters-all { position: fixed; inset: 0; z-index: 9000; pointer-events: none; }
+.letters-all .letter {
+  position: fixed;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 2px;
+  color: var(--void);
+  background: var(--accent);
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.5);
+  animation: letter-in 0.12s ease-out;
+}
+/* Its own key does it at any time, so it looks like the keys that are printed on things. */
+.letters-all .is-own { color: var(--ink); background: var(--void); border: 1px solid var(--line-2); }
+.letters-all .letter i { font-style: normal; opacity: 0.45; }
+.letters-all .is-out { opacity: 0; }
+[data-letters-all] [data-letter]::before, [data-letters-all] [data-letter-2]::after { visibility: hidden; }
+@keyframes letter-in { from { opacity: 0; scale: 0.7; } }
+
+/* How many steps it is to a row, in the place of its own number, else on its edge. */
+.row-away { display: none; position: absolute; pointer-events: none; color: var(--accent); }
+[data-steps]:not([data-letters-all]) .row-away:not(:empty) { display: grid; place-items: center; }
+.row-n > .row-away { inset: 0; }
+[data-steps]:not([data-letters-all]) .row-n:has(> .row-away:not(:empty)) { color: transparent; }
+[data-steps] .task-row .row-n:hover > .row-away, [data-steps] .is-marked .row-n > .row-away { opacity: 0; }
+/* Half over the edge, where no row has a word. */
+[data-row] > .row-away, td > .row-away { left: 0; top: 50%; translate: -60% -50%; min-width: 16px; height: 16px; padding: 0 3px; z-index: 2; background: var(--void); }
+/* The rows beside the calendar reach to its edge, and end with a button. */
+.cal-row > .row-away { left: auto; right: 34px; translate: 0 -50%; }
+/* A block of it is cut off at its edges, and begins with its hour. */
+.cal-item > .row-away { left: auto; right: 1px; top: 1px; translate: none; }
+
+/* The number so far, for the step that comes. */
+.count-now {
+  position: fixed;
+  z-index: 9000;
+  right: 28px;
+  bottom: 24px;
+  min-width: 44px;
+  padding: 6px 12px;
+  text-align: center;
+  font-size: 26px;
+  color: var(--void);
+  background: var(--accent);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .letters-all .letter { animation: none; }
+}

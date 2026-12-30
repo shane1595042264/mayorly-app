@@ -832,6 +832,12 @@ export interface TipSettings {
   force: boolean
   /** The keys you press, echoed at the foot of the screen, with a combo for keys in a row. */
   echo: boolean
+  /** Every field of a form wears the letter that goes to it. */
+  letters: boolean
+  /** How far it is to each row, beside it: while the keys are in use, always, or never. */
+  rows: 'keys' | 'always' | 'off'
+  /** What a number by itself is in the deck: a tab, or how far the next j or k goes, as in Vim. */
+  digits: 'tabs' | 'rows'
 }
 
 /** Which of the tasks a view of the flow has, in which order. */

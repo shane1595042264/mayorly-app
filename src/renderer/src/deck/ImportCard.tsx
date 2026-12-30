@@ -6,6 +6,7 @@ import { counted, joined, planOf, read, whatItWas, type Choice, type Choices, ty
 import { dayKey } from '../../../shared/windows'
 import '../styles/import.css'
 import { useDialog } from '../lib/a11y'
+import { lettered } from '../lib/letters'
 import { Check } from './SettingsParts'
 import { ui9Frame } from './ui9'
 
@@ -110,7 +111,7 @@ export function ImportCard({ s, read: got, from, onImport, onCancel, onChoice, o
 
   return createPortal(
     <div className="keymap-wrap" role="dialog" aria-modal="true" aria-label="Import">
-      <section ref={card} tabIndex={-1} className={`whatsnew import-card ${frame ? 'is-framed' : ''}`} style={frame}>
+      <section ref={card} {...lettered(true, 'import', ['h', 'l'])} tabIndex={-1} className={`whatsnew import-card ${frame ? 'is-framed' : ''}`} style={frame}>
         <header className="whatsnew-head">
           <DownloadSimple size={20} weight="fill" />
           <h2 className="keymap-title">Import</h2>

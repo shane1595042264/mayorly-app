@@ -70,7 +70,11 @@ export const settingsShape = {
       styles: z.strictObject(Object.fromEntries(['switch', 'done', 'rest', 'work', 'start', 'pause', 'resume', 'stop', 'tomato', 'asleep', 'awake'].map((k) => [k, z.enum(IMPACTS).optional()]))).optional(),
       every_screen: on, words: on,
     }).optional().describe('How each moment hits the screen.'),
-    tips: z.strictObject({ on, force: on, echo: on }).optional(),
+    tips: z.strictObject({
+      on, force: on, echo: on, letters: on.describe('Every field of a form wears the letter that goes to it.'),
+      rows: z.enum(['keys', 'always', 'off']).optional().describe('How many steps it is to each row, beside it: while the keys are in use, always, or never.'),
+      digits: z.enum(['tabs', 'rows']).optional().describe('What a number by itself is in the deck: a tab, or how far the next j or k goes, as in Vim.'),
+    }).optional(),
     auto_switch: z.strictObject({ aiPrompt: on, streamDeath: on, streamAd: on, streamOpen: on, streamMute: on, leaguePlay: on, bg3Loading: on }).optional().describe('The rules that move the desk on their own.'),
     eye_break: z.strictObject({
       on, when: z.enum(['focus', 'always']).optional().describe('focus: the 20 minutes count in focus blocks that computer runs. always: whenever someone is at it, rests and the couch aside.'), every_screen: on,

@@ -19,7 +19,11 @@ import { Pixel } from '../lib/Pixel'
 import { keyLabel, keysFor } from '../lib/keymap'
 import { tip } from '../lib/tips'
 import { EXAMPLES } from '../../../shared/words'
+import type { Dir } from '../lib/count'
+import { lettered } from '../lib/letters'
 import { pressesControl } from '../lib/listkeys'
+import { useEscape } from '../lib/marks'
+import { walkKey } from '../lib/steps'
 import { NumberBox } from '../lib/NumberBox'
 import { draftOf, keepDraft } from '../lib/useDraft'
 import { useLeave } from '../lib/useLeave'
@@ -62,7 +66,6 @@ export function ShelfTab({ s, leisure }: { s: MayorlyState; leisure: () => void 
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select') || pressesControl(e)) return
       const st = current()
       const a = st ? actionFor(e, 'shelf', st.settings) : null
-      if (!a) return
       const l = slots[cell]
       const reach = slots.map((x, i) => !!x || i === firstEmpty)
       // Step towards the target; when it is a void bay, the nearest meaningful one short of it, or stay.
@@ -74,18 +77,21 @@ export function ShelfTab({ s, leisure }: { s: MayorlyState; leisure: () => void 
         const between = d > 0 ? [...Array(t - c).keys()].map((k) => t - k) : [...Array(c - t).keys()].map((k) => t + k)
         return between.find((i) => i !== c && reach[i] && (d > 0 ? i > c : i < c)) ?? c
       }
+      const BY: Record<Dir, number> = { left: -1, right: 1, up: -3, down: 3 }
+      const along = (from: number, dir: Dir, by: number) => { let c = from; for (let n = 0; n < by; n++) c = step(c, BY[dir]); return c }
+      // Off the last bay the sofa is the next to the right, and the first thing to the left of the sofa is where one was.
+      const toSofa = a === 'shelf.right' && !sofa && hasSofa.current && step(cell, 1) === cell
+      if (!sofa && !toSofa && walkKey(e, a, { of: 'bays', at: cell, go: setCell, reach: along })) {
+        e.preventDefault()
+        return recordUse(a ?? 'list.count')
+      }
+      if (!a) return
       let handled = true
       if (a === 'shelf.couch' || (a === 'shelf.open' && sofa)) leisure()
+      else if (toSofa) setSofa(true)
       else if (a === 'shelf.left' && sofa) setSofa(false)
       else if (sofa && (a === 'shelf.right' || a === 'shelf.up' || a === 'shelf.down')) handled = true
       else if (sofa && a === 'shelf.edit') handled = false
-      else if (a === 'shelf.left') setCell((c) => step(c, -1))
-      else if (a === 'shelf.right') {
-        if (hasSofa.current && step(cell, 1) === cell) setSofa(true)
-        else setCell((c) => step(c, 1))
-      }
-      else if (a === 'shelf.up') setCell((c) => step(c, -3))
-      else if (a === 'shelf.down') setCell((c) => step(c, 3))
       else if (a === 'shelf.open') {
         if (l) setOpen(l.id)
         else if (cell === firstEmpty) setEditing(`new-${cell}`)
@@ -419,6 +425,7 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
     settled.current = true
     done()
   }
+  useEscape(true, () => { if (!ledger) keepDraft(NEW_LEDGER, null); leave() })
   // The box of hours tells what was typed into it as it goes, which is a moment after this.
   const aim = useRef(aimMin)
   useLeave(() => queueMicrotask(() => {
@@ -432,6 +439,7 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
   return (
     <form
       className="bay bay-form"
+      {...lettered(true)}
       onSubmit={(e) => {
         e.preventDefault()
         save()
@@ -454,13 +462,13 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
         <span className="field-help">One sentence. What you write down is filed here by it, not by the name.</span>
       </label>
       <div className="glyph-head">
-        <span className="glyph-now"><Glyph name={glyph} size={18} /><span className="mono dim">{glyph}</span></span>
+        <span className="glyph-now" id="glyph-now"><Glyph name={glyph} size={18} /><span className="mono dim">{glyph}</span></span>
         <input className="glyph-search" value={glyphQuery} onChange={(e) => setGlyphQuery(e.target.value)} placeholder="Search icons" aria-label="Search icons" />
         <button type="button" className="btn ghost" onClick={() => void auto()} disabled={picking || !name.trim()} title="Picks an icon for this ledger and a colour no other ledger wears. An AI of yours chooses the icon; without one, the words above do">
           {picking ? 'Picking' : 'Auto'}
         </button>
       </div>
-      <div className="glyph-pick" role="radiogroup" aria-label="Glyph">
+      <div className="glyph-pick" role="radiogroup" aria-labelledby="glyph-now">
         {shown.map((g) => (
           <button type="button" key={g} role="radio" aria-checked={g === glyph} className={`${g === glyph ? 'on' : ''} ${worn.includes(g) ? 'taken' : ''}`} onClick={() => setGlyph(g)} aria-label={g} title={worn.includes(g) ? `${g} (another ledger wears it)` : g}>
             <Glyph name={g} size={16} />

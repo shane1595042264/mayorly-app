@@ -9,7 +9,9 @@ import { choreLine, choreRefused, choresFrom, dayText, doneText, everyN, everyTe
 import { REST_COLOR } from '../../../shared/impact'
 import { isEnter } from '../../../shared/ime'
 import { requestSettings } from '../lib/deckTab'
+import { field, lettered } from '../lib/letters'
 import { reveal, useListKeys } from '../lib/listkeys'
+import { useEscape } from '../lib/marks'
 import { sfx } from '../lib/sound'
 import { NumberBox } from '../lib/NumberBox'
 import { tip } from '../lib/tips'
@@ -40,6 +42,7 @@ export function ChoresTab({ s }: { s: MayorlyState }) {
   const [note, setNote] = useState<Note | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [rename, setRename] = useState({ id: '', n: 0 })
+  useEscape(open !== null, () => setOpen(null))
 
   const finish = (c: Chore) => {
     void dispatch({ type: 'chore/done', id: c.id })
@@ -255,7 +258,7 @@ function ChoreItem({ c, today, selected, open, renameTick, tag, onDone, onLater,
   const late = lateText(c, today)
   return (
     <motion.li
-      layout="position" className={`row chore-item ${selected ? 'is-selected' : ''} ${open ? 'expanded' : ''}`} data-row={c.id} aria-current={selected ? 'true' : undefined}
+      layout="position" className={`row chore-item ${selected ? 'is-selected' : ''} ${open ? 'expanded' : ''}`} data-row={c.id} {...lettered(open && selected)} aria-current={selected ? 'true' : undefined}
       initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 18, transition: { duration: 0.14 } }} transition={{ type: 'spring', stiffness: 480, damping: 34 }}
     >
       <button type="button" className="chore-tick" aria-label={`Done: ${c.title}`} title="Done" onClick={onDone} {...tip('list.clear', 'mark the row you are on done; j and k pick the row')}><Check size={14} weight="bold" /></button>
@@ -293,7 +296,7 @@ function Editor({ c, today, renameTick, late, onForget, ledgers, onRefile, say }
   useLeave(keep)
   return (
     <div className="chore-edit">
-      <input ref={box} value={v} aria-label={`The words of ${c.title}`} onChange={(e) => setV(e.target.value)} onBlur={keep} onKeyDown={(e) => isEnter(e) && e.currentTarget.blur()} />
+      <span className="chore-words" {...field('title')}><input ref={box} value={v} aria-label={`The words of ${c.title}`} onChange={(e) => setV(e.target.value)} onBlur={keep} onKeyDown={(e) => isEnter(e) && e.currentTarget.blur()} /></span>
       <RepeatPicker value={c.repeat ?? null} due={choreComes(c)} today={today} onChange={(w) => { sfx.tick(); set(c, w) }} />
       {c.repeat && <Missed adds={!!c.adds} onChange={(adds) => { sfx.tick(); set(c, { adds }) }} />}
       {late && c.repeat && <p className="field-help chore-owed"><b className="chore-late">{late}.</b> <button type="button" className="btn ghost small" title="Count from here on: nothing is owed" onClick={onForget}>Forget the missed ones</button></p>}

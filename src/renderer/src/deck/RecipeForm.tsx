@@ -8,6 +8,8 @@ import { recipeSaid } from '../../../shared/recipes'
 import { dayKey } from '../../../shared/windows'
 import { HERE, useKeyCapture } from '../lib/keyCapture'
 import { hotkeyLabel } from '../lib/keys'
+import { lettered } from '../lib/letters'
+import { useEscape } from '../lib/marks'
 import { current, dispatch } from '../store'
 import { Check, Row, Seg } from './SettingsParts'
 import '../styles/series.css'
@@ -77,6 +79,7 @@ export function RecipeForm({ s, recipe: was, like, done }: { s: MayorlyState; re
       if (!accel || normaliseKey(accel)) set({ key: accel })
     },
   })
+  useEscape(true, () => done())
   const save = () => {
     if (!next || !next.line) return
     if (was) dispatch({ type: 'recipe/update', id, patch: recipePatch(next) })
@@ -90,7 +93,7 @@ export function RecipeForm({ s, recipe: was, like, done }: { s: MayorlyState; re
     <form
       className="recipe-form" aria-label={was ? `Change ${was.name}` : 'New recipe'}
       onSubmit={(e) => { e.preventDefault(); save() }}
-      onKeyDown={(e) => { if (e.key === 'Escape' && !capture.listening) { e.stopPropagation(); done() } }}
+      {...lettered(true)}
     >
       <label className="field recipe-wide"><span className="field-label caps">What it adds</span>
         <input autoFocus value={b.line} onChange={(e) => set({ line: e.target.value })} placeholder={`${s.ledgers[0]?.code ?? 'HOM'}: Water the ferns {date}`} maxLength={160} spellCheck={false} />

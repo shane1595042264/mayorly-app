@@ -6,6 +6,7 @@ import { somebody, type AskWho } from '../../../shared/ask'
 import { APART, appApart, earlyWords, howLong, paceOf, paceWords, resetWords, skydiveOf, USAGE_NAME, whenOf, type Limit, type Pace, type PlanUsage, type UsageId, type UsageView } from '../../../shared/usage'
 import { bridge } from '../bridge'
 import { IS_MAC } from '../lib/keys'
+import { lettered } from '../lib/letters'
 import { useListKeys } from '../lib/listkeys'
 import { PLAN_LOOK } from '../lib/planLook'
 import { sfx } from '../lib/sound'
@@ -86,7 +87,7 @@ export function AiTab({ s }: { s: MayorlyState }) {
   // Nobody to ask yet: that comes first.
   const none = !!who && !somebody(who) && !who.round.some((r) => r.is === 'ready')
   return (
-    <div className="ai">
+    <div className="ai" {...lettered(true, 'ai', ['list.left', 'list.right', 'list.top', 'list.bottom', 'list.moveUp', 'list.moveDown'])}>
       <header className="ai-head">
         <Next plans={v.plans} now={now} />
         <button type="button" className="btn small" onClick={again} disabled={v.reading.length > 0} {...tip('list.refresh', 'read them all again')}>
@@ -94,7 +95,7 @@ export function AiTab({ s }: { s: MayorlyState }) {
         </button>
       </header>
       {none && <AiOrder s={s} who={who} sel={sel} />}
-      <div className="ai-grid">
+      <div className="ai-grid" data-no-letters>
         {card('claude')}
         {card('chatgpt')}
         {gpt && gpt.is !== 'missing' && <SkydiveCard gpt={gpt} v={v} now={now} selected={sel === 'skydive'} />}

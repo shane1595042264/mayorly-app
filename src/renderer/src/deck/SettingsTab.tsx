@@ -16,13 +16,16 @@ import { openImport } from '../lib/welcome'
 import { LINUX } from '../../../shared/linux'
 import { hotkeyLabel, IS_MAC, IS_LINUX } from '../lib/keys'
 import { useHotkeyCapture } from '../lib/keyCapture'
-import { actionFor, GLOBAL_ACTIONS, keymapOpen, RULE_HOTKEYS } from '../lib/keymap'
+import { actionFor, GLOBAL_ACTIONS, keyLabel, keymapOpen, keysFor, RULE_HOTKEYS } from '../lib/keymap'
 import { aiReads, current, dispatch, useAccount, useAi, useNow, useSyncStatus } from '../store'
 import { readerWords } from '../../../shared/ask'
 import { alarmIsHere, decodeAlarm, playAlarm, sfx } from '../lib/sound'
 import type { GoogleAccount } from '../../../shared/gcal'
 import type { DatesView } from '../../../shared/datesread'
 import { onDeckTab, requestDeckTab, takeSettingsArea, takeSettingsSection } from '../lib/deckTab'
+import { rowAfter } from '../lib/count'
+import { lettered, writing } from '../lib/letters'
+import { useSteered, walkKey } from '../lib/steps'
 import { useLeave } from '../lib/useLeave'
 import { IMPACT_MOMENTS, IMPACT_STYLES } from '../../../shared/impact'
 import { ArtIcon } from '../lib/Pixel'
@@ -129,16 +132,18 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (keymapOpen() || e.altKey || e.ctrlKey || e.metaKey || e.key.startsWith('Arrow')) return
-      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return
+      if (writing(e.target)) return
       const now = current()
       const action = now ? actionFor(e, 'list', now.settings) : null
-      if (action !== 'list.down' && action !== 'list.up') return
+      const at = areas.findIndex((a) => a.id === area)
+      if (!walkKey(e, action === 'list.down' || action === 'list.up' ? action : null, { at, go: (i) => { if (i !== at) go(areas[i].id) }, reach: (from, dir, by) => rowAfter(from, dir, by, areas.length) })) return
       e.preventDefault()
-      step(action === 'list.down' ? 1 : -1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
+
+  useSteered(areas.map((a) => areaRow(a.id)), areas.findIndex((a) => a.id === area))
 
   /** With the rail focused, the arrows move along it. */
   const onRailKey = (e: ReactKeyboardEvent<HTMLElement>) => {
@@ -166,6 +171,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
                 key={a.id}
                 type="button"
                 data-area-tab={a.id}
+                data-row={areaRow(a.id)}
                 className={`settings-rail-item ${area === a.id ? 'on' : ''}`}
                 aria-current={area === a.id ? 'page' : undefined}
                 onClick={() => go(a.id)}
@@ -328,6 +334,19 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
               </div>
             </Row>
             <Row
+              scope="tips"
+              title="Rows and fields by the keys"
+              desc={`Hold ${keyLabel(keysFor('list.down', st)[0])} or ${keyLabel(keysFor('list.up', st)[0])} and type a number: that many rows down or up. ${keyLabel(keysFor('deck.letters', st)[0])} puts a letter on everything there is to press.`}
+              setting="vim, vimium, line numbers, relative numbers, count, jump, hints, marks, letters, fields, keyboard"
+            >
+              <div className="checks">
+                <Seg knob="tips.rows" label="Numbers beside the rows" value={st.tips.rows} options={[{ id: 'keys', label: 'With the keys' }, { id: 'always', label: 'Always' }, { id: 'off', label: 'Never' }]} onChange={(rows) => set({ tips: { ...st.tips, rows } })} />
+                <Seg knob="tips.digits" label="A number by itself" value={st.tips.digits} options={[{ id: 'tabs', label: 'Goes to a tab' }, { id: 'rows', label: `Is how far ${keyLabel(keysFor('list.down', st)[0])} and ${keyLabel(keysFor('list.up', st)[0])} go` }]} onChange={(digits) => set({ tips: { ...st.tips, digits } })} />
+                {st.tips.digits === 'rows' && <p className="field-help">A tab is {IS_MAC ? 'Cmd' : 'Ctrl'} with its number then.</p>}
+                <Check knob="tips.letters" label="Every field of a form wears the letter that goes to it" value={st.tips.letters} onChange={(letters) => set({ tips: { ...st.tips, letters } })} />
+              </div>
+            </Row>
+            <Row
               scope="hotkeys"
               title="Global hotkeys"
               desc={<>{!wayland && 'They work from any app. '}To change one, click its box and press the new keys, a combo such as {EXAMPLE} or Ctrl+Shift+Space; Esc keeps the old one, Backspace leaves it without a key. Each auto switch rule has a key of its own beside it, under Auto switch.{IS_MAC && ' Option combos replace the characters they would type while Mayorly runs.'}</>}
@@ -370,9 +389,11 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
 }
 
 /** One area's view. Every area stays on the page while hidden, so the search finds what is in all of them. */
+const areaRow = (id: AreaId) => `area:${id}`
+
 function Area({ id, title, lede, open, children }: { id: AreaId; title: string; lede?: string; open: AreaId; children: ReactNode }) {
   return (
-    <div className="settings-area" data-area={id} hidden={open !== id}>
+    <div className="settings-area" data-area={id} hidden={open !== id} {...lettered(open === id, id)}>
       <h2 className="settings-area-title">{title}</h2>
       {lede && <p className="settings-area-lede">{lede}</p>}
       {children}

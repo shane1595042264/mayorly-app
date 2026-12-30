@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
+import { rowAfter } from '../lib/count'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
 import { ArrowCounterClockwise, ArrowLeft, Minus, Plus, Repeat, Rocket, Trash, X } from '@phosphor-icons/react'
 import {
   formatSuperset, parseSuperset, span, type Id, type MayorlyState, type Superset,
 } from '@core/index'
 import { bridge } from '../bridge'
+import { field, lettered } from '../lib/letters'
 import { pressesControl } from '../lib/listkeys'
+import { useSteered, walkKey } from '../lib/steps'
 import { NumberBox } from '../lib/NumberBox'
 import { tip } from '../lib/tips'
 import { draftOf, keepDraft } from '../lib/useDraft'
@@ -93,13 +96,16 @@ export function Supersets({ s, open, back }: { s: MayorlyState; open: Id | 'new'
       if (keymapOpen() || e.altKey || e.ctrlKey || e.metaKey) return
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select') || pressesControl(e)) return
       const st = current()
-      const a = st ? (actionFor(e, 'shelf', st.settings) === 'shelf.back' ? 'shelf.back' : actionFor(e, 'list', st.settings)) : null
-      if (!a) return
       const list = s.supersets
       const i = list.findIndex((x) => x.id === selected)
+      const a = st ? (actionFor(e, 'shelf', st.settings) === 'shelf.back' ? 'shelf.back' : actionFor(e, 'list', st.settings)) : null
+      if (list.length && walkKey(e, a, { at: i, go: (n) => pick(list[n]), reach: (from, dir, by) => rowAfter(from, dir, by, list.length) })) {
+        e.preventDefault()
+        if (a) recordUse(a)
+        return
+      }
+      if (!a) return
       if (a === 'shelf.back' || a === 'list.market') back()
-      else if (a === 'list.down') pick(list[Math.min(i + 1, list.length - 1)])
-      else if (a === 'list.up') pick(list[Math.max(i - 1, 0)])
       else if (a === 'list.top') pick(list[0])
       else if (a === 'list.bottom') pick(list[list.length - 1])
       else if (a === 'list.new') {
@@ -122,6 +128,7 @@ export function Supersets({ s, open, back }: { s: MayorlyState; open: Id | 'new'
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [s, selected, draft, saved, back, dirty])
+  useSteered(s.supersets.map((x) => x.id), s.supersets.findIndex((x) => x.id === selected))
 
   return (
     <section className="history" aria-label="Supersets">
@@ -134,6 +141,7 @@ export function Supersets({ s, open, back }: { s: MayorlyState; open: Id | 'new'
         {s.supersets.map((ss) => (
           <button
             key={ss.id}
+            data-row={ss.id}
             className={`ss-item ${ss.id === draft?.id ? 'on' : ''}`}
             onClick={() => pick(ss)}
           >
@@ -200,9 +208,9 @@ function Editor({ s, draft, setDraft, dirty, isNew, running, start, save, revert
   const focusTotal = draft.slots.reduce((n, sl) => n + sl.minutes, 0) * rounds
 
   return (
-    <section className="ss-editor">
+    <section className="ss-editor" {...lettered(true, 'superset', ['list.rename', 'list.new', 'list.delete', 'list.restore', 'list.keep', 'list.market', 'list.blitz'])}>
       <div className="form-row">
-        <label className="field grow">
+        <label className="field grow" {...field('title')}>
           <span className="field-label caps">Name</span>
           <input id="ss-name" value={draft.name} onChange={(e) => patch({ name: e.target.value })} maxLength={32} />
         </label>
@@ -238,6 +246,7 @@ function Editor({ s, draft, setDraft, dirty, isNew, running, start, save, revert
           <li key={sl.id} className="slot">
             <span className="slot-letter">{String.fromCharCode(65 + i)}</span>
             <select
+              {...field('')}
               value={slotLedger(i)}
               aria-label={`Slot ${i + 1} ledger`}
               onChange={(e) => {
@@ -266,6 +275,7 @@ function Editor({ s, draft, setDraft, dirty, isNew, running, start, save, revert
         <li>
           <button
             className="btn ghost"
+            {...field('')}
             disabled={s.ledgers.length === 0 || draft.slots.length >= 12}
             onClick={() => {
               const used = new Set(draft.slots.map((_, i) => slotLedger(i)))

@@ -10,6 +10,7 @@ import { useDialog } from '../lib/a11y'
 import { deckImport } from '../lib/importSession'
 import { ImportSources, Waiting } from '../lib/ImportSources'
 import { setKeymapOpen } from '../lib/keymap'
+import { lettered } from '../lib/letters'
 import { putAside, toStep } from '../lib/welcome'
 import { ImportCard, ImportFiles } from './ImportCard'
 import { ui9Frame } from './ui9'
@@ -24,7 +25,7 @@ function Box({ children, close, drop }: { children: ReactNode; close: () => void
   return createPortal(
     <div className="keymap-wrap move-wrap" role="dialog" aria-modal="true" aria-label="Bring your tasks with you"
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); drop([...e.dataTransfer.files]) }}>
-      <section ref={card} tabIndex={-1} className={`whatsnew import-card move-card ${frame ? 'is-framed' : ''}`} style={frame}
+      <section ref={card} {...lettered(true, 'move')} tabIndex={-1} className={`whatsnew import-card move-card ${frame ? 'is-framed' : ''}`} style={frame}
         onKeyDown={(e) => {
           e.stopPropagation()
           if (e.key === 'Escape') { e.preventDefault(); close() }

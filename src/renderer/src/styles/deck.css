@@ -1968,6 +1968,8 @@ button.due-chip:hover { color: var(--ink); border-color: var(--ink-2); }
 .row-sheet .cues-band.in-row { grid-column: 1 / -1; margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); background: none; }
 .sheet-field { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 10px; font-size: 14px; color: var(--ink-2); }
 .sheet-field > .when-field { gap: 2px; }
+/* All of them on one line. */
+.sheet-field .seg button { padding: 0 9px; }
 .sheet-min { display: inline-flex; align-items: center; gap: 8px; }
 
 /* What can be done to all that is marked. */

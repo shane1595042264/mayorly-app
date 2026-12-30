@@ -136,7 +136,7 @@ export function quickSwitch(s: MayorlyState): Action | null {
 const UNSPACED = '[\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}]'
 const unspaced = new RegExp(UNSPACED, 'u')
 /** Where such a word meets another kind of letter or a digit, spaced by some people and not by others. */
-const SEAM = new RegExp(`(?<=${UNSPACED})(?=(?!${UNSPACED})[\\p{L}\\p{N}])|(?<=(?!${UNSPACED})[\\p{L}\\p{N}])(?=${UNSPACED})`, 'gu')
+const SEAM = /* @__PURE__ */ new RegExp(`(?<=${UNSPACED})(?=(?!${UNSPACED})[\\p{L}\\p{N}])|(?<=(?!${UNSPACED})[\\p{L}\\p{N}])(?=${UNSPACED})`, 'gu')
 
 /**
  * Lower case, with punctuation folded away, so "follow-up" is found by "followup" and "follow up".

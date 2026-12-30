@@ -4,6 +4,7 @@ import { webOn } from '../../../shared/weboff'
 import { isWatched, watchedCues } from '../../../shared/streamdeath'
 import { isEnter } from '../../../shared/ime'
 import { CueClock } from '../lib/CueClock'
+import { field, lettered } from '../lib/letters'
 import { current, dispatch } from '../store'
 
 // Context switch rules: cues in your words for when to leave something and do something
@@ -49,13 +50,14 @@ export function Cues({ id, title, cues, live, example, inRow }: { id: string; ti
   const watching = isWatched({ title, cues, watch })
   const watched = ruleOn && watching ? watchedCues({ title, cues, watch }) : []
   return (
-    <Box className={`cues-band ${inRow ? 'in-row' : ''} ${live ? 'live' : ''}`}>
+    <Box className={`cues-band ${inRow ? 'in-row' : ''} ${live ? 'live' : ''}`} {...lettered(!inRow)}>
       <div className="cues-head">
         <span className="cues-title">
           <span className="field-label caps">Context switch rules</span>
           <button
             type="button"
             className={`cue-watch ${watching && ruleOn ? 'on' : ''}`}
+            {...field('watch')}
             aria-pressed={watching}
             title={
               !ruleOn
@@ -89,8 +91,8 @@ export function Cues({ id, title, cues, live, example, inRow }: { id: string; ti
         </ul>
       )}
       <div className="cues-add">
-        <input value={draft} placeholder={cues.length ? 'Another cue' : example} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => isEnter(e) && add()} aria-label="New cue" />
-        <button className="btn" onClick={add} disabled={!draft.trim()}><Plus size={14} /> Add cue</button>
+        <span className="cues-write" {...field('cue')}><input value={draft} placeholder={cues.length ? 'Another cue' : example} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => isEnter(e) && add()} aria-label="New cue" /></span>
+        <button className="btn" data-no-letters onClick={add} disabled={!draft.trim()}><Plus size={14} /> Add cue</button>
       </div>
     </Box>
   )

@@ -25,7 +25,10 @@ import { SyncMark } from './SyncMark'
 import { onFeedback, takeFeedback, type FeedbackAsk } from '../lib/feedback'
 import { tip } from '../lib/tips'
 import { openHelp } from '../lib/welcome'
-import { dropMarks } from '../lib/marks'
+import { closeOne, dropMarks } from '../lib/marks'
+import { dropCount } from '../lib/count'
+import { IS_MAC } from '../lib/keys'
+import { counting } from '../lib/steps'
 import { useFilesCaught } from '../lib/filesDesk'
 import { UndoBar } from './UndoBar'
 import { stepIn, useDialog } from '../lib/a11y'
@@ -114,6 +117,12 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (keymapOpen() || newsOpen.current) return
+      // A tab from anywhere, a box included, and the way to one where a number by itself is how far j goes.
+      if ((IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey && /^[1-7]$/.test(e.key)) {
+        e.preventDefault()
+        setTab(TABS[Number(e.key) - 1])
+        return recordUse('deck.tab')
+      }
       const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select')
       if (typing) {
         if (e.key === 'Escape') (typing as HTMLElement).blur()
@@ -128,11 +137,12 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
       }
       if (e.altKey || e.ctrlKey || e.metaKey) return
       const i = TABS.indexOf(under(remembered))
-      if (a === 'deck.close') dropMarks() || close()
+      if (a === 'deck.close') dropCount() || closeOne() || dropMarks() || close()
       else if (a === 'deck.prevTab') setTab(TABS[(i + TABS.length - 1) % TABS.length])
       else if (a === 'deck.nextTab') setTab(TABS[(i + 1) % TABS.length])
       else if (a === 'deck.keymap') setKeymap(true)
-      else if (!a && !e.shiftKey && /^[1-7]$/.test(e.key)) setTab(TABS[Number(e.key) - 1])
+      // While j or k is held a digit is how far, and where Settings says so it always is (lib/steps.ts).
+      else if (!a && !e.shiftKey && /^[1-7]$/.test(e.key) && !counting() && st?.settings.tips.digits !== 'rows') setTab(TABS[Number(e.key) - 1])
       else return
       e.preventDefault()
       recordUse(a ?? 'deck.tab')

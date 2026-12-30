@@ -9,10 +9,14 @@ import { alsoOthers, type Alone } from '../../../shared/eventform'
 import { startOfDayIn } from '../../../shared/windows'
 import { bridge } from '../bridge'
 import { askCalendar } from '../lib/calendarAsk'
+import { hold, holding } from '../lib/count'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
+import { lettered } from '../lib/letters'
 import { useListKeys } from '../lib/listkeys'
+import { useEscape } from '../lib/marks'
 import { noteOrigin } from '../lib/origin'
 import { ArtIcon } from '../lib/Pixel'
+import { walkKey } from '../lib/steps'
 import { tip } from '../lib/tips'
 import { current, dispatch, useNow } from '../store'
 import { AskClerk } from './AskClerk'
@@ -32,6 +36,7 @@ import { PlanSettings } from './PlanSettings'
 /** Rows a list beside the week shows before it says how many more. */
 const ROWS_SHOWN = 6
 const QUARTER = 15 * MIN
+const DAY_MS = 24 * 60 * MIN
 /** The plan is made again within a few hundred milliseconds of a change. */
 const REPLAN_WAIT_MS = 1500
 
@@ -113,6 +118,8 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
   const [jump, setJump] = useState(0)
   // A key that goes into the sheet, once the sheet is there.
   const [into, setInto] = useState<{ box: string } | null>(null)
+  // The keys are on the sheet beside the week, by the letters on its fields, and not the calendar's.
+  const [inside, setInside] = useState(false)
   // What a drag or a key did to one of a series, for as long as the others can have it too.
   const [alone, setAlone] = useState<Alone | null>(null)
   // A day h or l went to, once its week is: what is nearest there is picked.
@@ -197,7 +204,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
         else return false
         return true
       case 'list.cues':
-        if (e) goInto('textarea')
+        if (e) { setPanel(false); setAdding(false); setInside((on) => !on) }
         else if (it?.kind === 'event') edit()
         else return false
         return true
@@ -254,8 +261,11 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
   }
   useEffect(() => {
     setEditing(false)
+    setInside(false)
     if (sel) setLook(null)
   }, [sel])
+  useEscape(inside, () => setInside(false))
+  useEscape(panel, () => setPanel(false))
 
   // One of a series that all the others follow to another day has another id then: it is the one at that time.
   const like = (e: EventOn) => items.find((i) => i.kind === 'event' && i.event.series && i.start === e.start && i.event.title === e.title)?.id
@@ -326,10 +336,12 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
     setWeekOffset(0)
     setJump((n) => n + 1)
   }
-  const goDay = (n: 1 | -1) => {
-    const i = days.indexOf(day) + (row ? 0 : n)
-    const to = days[i] ?? addDays(days[n > 0 ? 6 : 0], n, tz)
-    if (i < 0 || i > 6) setWeekOffset((w) => w + n)
+  // So many days from the one a held key began at.
+  const dayFrom = useRef(day)
+  const goDay = (n: number) => {
+    const to = addDays(dayFrom.current, n, tz)
+    const weeks = Math.floor(Math.round((to - days[0]) / DAY_MS) / 7)
+    if (weeks) setWeekOffset((w) => w + weeks)
     setToDay({ day: to, min: wallMinutes(picked?.start ?? now, tz) })
   }
   const askForRoom = () => { if (late.length) askCalendar(`Find room before the due for ${late.map((t) => `"${t.entry.title}"`).join(' and ')}`) }
@@ -346,10 +358,21 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
     // The first step into the week is to what is on now, or next.
     if ((list === 'list.down' || list === 'list.up') && none) {
       const at = items.find((i) => i.start >= day && (day < today || i.end > now)) ?? items.find((i) => i.end > now)
-      if (at) pick(at.id)
+      if (!at) return
+      pick(at.id)
+      // And a number is so many from there.
+      const held = holding()
+      if (held) hold({ ...held, from: ids.indexOf(at.id) })
       return
     }
-    const a = actionFor(e, 'cal', st.settings) ?? (list === 'list.left' || list === 'list.right' ? list : null)
+    // From a row beside the week the first step is onto the day itself.
+    const step = list === 'list.left' || list === 'list.right' ? list : null
+    if (step && !e.repeat) dayFrom.current = row ? addDays(day, step === 'list.right' ? -1 : 1, tz) : day
+    if (walkKey(e, step, { of: 'days', at: step && !e.repeat ? 0 : Math.round((day - dayFrom.current) / DAY_MS), go: goDay, reach: (from, dir, by) => from + (dir === 'right' ? by : -by) })) {
+      e.preventDefault()
+      return recordUse(list ?? 'list.count')
+    }
+    const a = actionFor(e, 'cal', st.settings)
     if (a === 'cal.prevWeek') turn(-1)
     else if (a === 'cal.nextWeek') turn(1)
     else if (a === 'cal.today') back()
@@ -366,9 +389,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
     else if (a === 'cal.dayOff') {
       const h = hoursOn(s, day, tz)
       if (h.scheduled) setWorkDay(day, tz, !h.off)
-    } else if (a === 'list.left') goDay(-1)
-    else if (a === 'list.right') goDay(1)
-    else return
+    } else return
     e.preventDefault()
     recordUse(a)
   }
@@ -427,7 +448,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
         {alone && !form && <AloneLine s={s} alone={alone} now={now} also={also} close={() => setAlone(null)} />}
         <div className="cal-panel">
           {panel ? (
-            <section className="cal-sel">
+            <section className="cal-sel" {...lettered(true)}>
               <div className="cal-settings-head">
                 <h3 className="side-title caps">Plan settings</h3>
                 <button type="button" className="icon-btn" aria-label="Close plan settings" onClick={() => setPanel(false)} {...tip('cal.settings', "close the plan's settings")}><X size={14} /></button>
@@ -440,14 +461,14 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
             <CalEventForm key={`${picked.id}:${editing}`} event={picked.event} at={picked.event} tz={tz} often={editing === 'often'} done={leaveForm} />
           ) : shown ? (
             <CalPanel
-              s={s} shown={shown} late={late} tz={tz} naming={naming} named={() => setNaming(0)}
+              s={s} shown={shown} late={late} tz={tz} naming={naming} named={() => setNaming(0)} inside={inside} enter={() => setInside(true)}
               acts={{ start: begin, clear: (e) => clear(e, sel), pin: () => pin(picked), off: () => off(entryAt(sel)), edit: () => edit(), remove: () => { if (picked?.kind === 'event') remove(picked.event) } }}
             />
           ) : (
             <section className="cal-sel">
               <h3 className="side-title caps">The plan</h3>
               <p className="field-help">The clerk keeps {reach} filled with every open entry, {mode === 'rotate' ? 'one ledger after another' : 'earliest due first'}, from now. Your own events are never moved. What lies behind now is what you worked.</p>
-              <p className="field-help">j and k walk the week, h and l its days. Enter starts what you are on, Space opens it, p pins it where it is, J and K move it by a quarter hour, and &lt; and &gt; make an event shorter or longer. Or drag it: a block is pinned where you drop it, an event moves, and its bottom edge resizes it. What you move or edit stays put.</p>
+              <p className="field-help">j and k walk the week, h and l its days. Enter starts what you are on, Space goes into it, with a letter on each of its fields, p pins it where it is, J and K move it by a quarter hour, and &lt; and &gt; make an event shorter or longer. Or drag it: a block is pinned where you drop it, an event moves, and its bottom edge resizes it. What you move or edit stays put.</p>
               {flow.length === 0 && <p className="dim cal-empty"><CalendarBlank size={16} /> Nothing to plan. Capture an entry and it is placed from now; ~45 gives it a length.</p>}
             </section>
           )}

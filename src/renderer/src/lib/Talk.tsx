@@ -39,7 +39,7 @@ export function Talk({ e, onSay, onUnsay, button, box }: { e: Pick<Entry, 'id' |
       )}
       {(e.talk?.length ?? 0) < TALK_MOST && (
         <div className="talk-new">
-          <input
+          <input data-field="talk"
             className={box} value={text} maxLength={SAID_MAX} aria-label={`Write to the others about ${e.title}`} placeholder={lines.length ? 'Answer on the list' : 'Write to the others about it'} autoComplete="off" enterKeyHint="send"
             onChange={(ev) => setText(ev.target.value)}
             onKeyDown={(ev) => { if (isEnter(ev)) { ev.preventDefault(); send() } }}

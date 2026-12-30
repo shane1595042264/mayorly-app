@@ -6,6 +6,7 @@ import { bySaid, shareBook, SHARE_SAYS, type ShareAsk, type Shared } from '../..
 import { bridge } from '../bridge'
 import { say, useDialog } from '../lib/a11y'
 import { onShare, requestSettings, takeShare } from '../lib/deckTab'
+import { lettered } from '../lib/letters'
 import { Talk } from '../lib/Talk'
 import { tip } from '../lib/tips'
 import { dispatch, useAccount } from '../store'
@@ -136,7 +137,7 @@ function ShareCard({ ledger, close }: { ledger: Ledger; close: () => void }) {
   const frame = ui9Frame('ui9.panel.wood', 2)
 
   return createPortal(
-    <div ref={card} className="keymap-wrap" role="dialog" aria-modal="true" aria-label={`Share ${ledger.name}`} tabIndex={-1} onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div ref={card} className="keymap-wrap" role="dialog" aria-modal="true" aria-label={`Share ${ledger.name}`} {...lettered(true)} tabIndex={-1} onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <section className={`whatsnew share ${frame ? 'is-framed' : ''}`} style={frame}>
         <header className="whatsnew-head">
           <UsersThree size={20} weight="fill" aria-hidden />

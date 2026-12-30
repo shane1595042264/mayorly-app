@@ -6,7 +6,7 @@ import { linuxKey } from '../../../shared/linux'
 import { HOTKEY_LABELS } from '../../../shared/commands'
 import { IS_MAC, IS_LINUX, MODIFIER_KEYS, physicalKey } from './keys'
 
-export type Scope = 'global' | 'own' | 'plus' | 'capture' | 'find' | 'palette' | 'switcher' | 'deck' | 'list' | 'day' | 'shelf' | 'cal' | 'move' | 'immersive' | 'keymap'
+export type Scope = 'global' | 'own' | 'plus' | 'capture' | 'find' | 'palette' | 'switcher' | 'deck' | 'list' | 'field' | 'day' | 'shelf' | 'cal' | 'move' | 'immersive' | 'keymap'
 
 export interface KeyDef {
   id: string
@@ -32,6 +32,7 @@ export const SCOPES: { id: Scope; title: string; blurb: string }[] = [
   { id: 'switcher', title: 'Task switcher', blurb: 'While holding the switch key. Press its letter again to step down the list; let go to switch.' },
   { id: 'deck', title: 'Deck', blurb: 'While the deck is open.' },
   { id: 'list', title: 'Lists', blurb: 'The flow and its supersets, a ledger, the chores, the couch list, the AI plans. Keys act on the selected row.' },
+  { id: 'field', title: 'Fields', blurb: 'The letters on the sheet of a task (Space opens it) and in every other form. A field that is not listed gets a letter by itself, and it stands beside it.' },
   { id: 'day', title: 'Planning and closing the day', blurb: 'One task at a time, from the flow: p in the morning, P in the evening.' },
   { id: 'shelf', title: 'Shelf', blurb: 'The nine bays, and the sofa.' },
   { id: 'cal', title: 'Calendar', blurb: 'The week. j and k walk its blocks, events and the rows beside it, h and l its days; every list key acts on what you are on. The Record turns with these keys too.' },
@@ -86,7 +87,8 @@ export const KEYS: KeyDef[] = [
   { id: 'deck.close', scope: 'deck', label: 'Close the deck', keys: ['Escape'] },
   { id: 'deck.prevTab', scope: 'deck', label: 'Previous tab', keys: ['q'] },
   { id: 'deck.nextTab', scope: 'deck', label: 'Next tab', keys: ['e'] },
-  { id: 'deck.tab', scope: 'deck', label: 'Jump to a tab', keys: ['1', '7'], fixed: true, range: true, note: 'In tab order' },
+  { id: 'deck.tab', scope: 'deck', label: 'Jump to a tab', keys: ['1', '7'], fixed: true, range: true, note: `In tab order. With ${IS_MAC ? 'Cmd' : 'Ctrl'} from inside a box too` },
+  { id: 'deck.letters', scope: 'deck', label: 'A letter on everything there is to press', keys: ['f'], note: 'Type the letters of one and it is pressed; a row is picked, a box gets the cursor. Esc lets go. The same thing has the same letters each time' },
   { id: 'deck.keymap', scope: 'deck', label: 'Keymap', keys: ['?'] },
   { id: 'deck.help', scope: 'deck', label: 'Help', keys: ['i', 'F1'], note: 'What the words mean, how to do things, every key' },
   { id: 'deck.undo', scope: 'deck', label: 'Undo', keys: [IS_MAC ? 'Cmd+z' : 'Ctrl+z'], note: 'What was done last by hand' },
@@ -96,6 +98,7 @@ export const KEYS: KeyDef[] = [
   { id: 'list.up', scope: 'list', label: 'Previous row', keys: ['k', 'ArrowUp'] },
   { id: 'list.left', scope: 'list', label: 'Left', keys: ['h', 'ArrowLeft'], note: 'Where the list is a grid: the market. The day before in the calendar' },
   { id: 'list.right', scope: 'list', label: 'Right', keys: ['l', 'ArrowRight'], note: 'Where the list is a grid: the market. The day after in the calendar' },
+  { id: 'list.count', scope: 'list', label: 'So many rows on', keys: ['0', '9'], fixed: true, range: true, note: 'While the key of a step is held: j and 4 is four rows down, 1 and then 2 is twelve. The number beside a row says how far it is to it' },
   { id: 'list.top', scope: 'list', label: 'First row', keys: ['g'] },
   { id: 'list.bottom', scope: 'list', label: 'Last row', keys: ['G'] },
   { id: 'list.go', scope: 'list', label: 'Start the row', keys: ['Enter'], note: 'A pomodoro on the entry; on the couch list, sit down; in the chores, done; in the market, buy the card, add the idea or undo the purchase; on the AI tab, open the session' },
@@ -141,6 +144,33 @@ export const KEYS: KeyDef[] = [
   { id: 'list.refresh', scope: 'list', label: 'Read the AI plans again', keys: ['R'], note: 'The AI tab. Enter there opens the page of whoever makes it' },
   { id: 'list.search', scope: 'list', label: 'Search', keys: ['/'], note: 'In the flow: titles, notes, checklists, ledgers, #tags; -word is without it, ~15 a quarter of an hour or less. In the history' },
 
+  { id: 'field.title', scope: 'field', label: 'Title', keys: ['t'] },
+  { id: 'field.note', scope: 'field', label: 'Notes', keys: ['n'] },
+  { id: 'field.step', scope: 'field', label: 'A step for the checklist', keys: ['s'] },
+  { id: 'field.next', scope: 'field', label: 'Where you left off', keys: ['l'] },
+  { id: 'field.file', scope: 'field', label: 'A picture or a file', keys: ['a'] },
+  { id: 'field.level', scope: 'field', label: 'Priority', keys: ['p'], note: 'Round 1, 2, 3 and none' },
+  { id: 'field.section', scope: 'field', label: 'Section', keys: ['h'], note: 'The heading it stands under' },
+  { id: 'field.due', scope: 'field', label: 'Due', keys: ['d'] },
+  { id: 'field.from', scope: 'field', label: 'Not before', keys: ['b'] },
+  { id: 'field.remind', scope: 'field', label: 'Remind me', keys: ['r'] },
+  { id: 'field.often', scope: 'field', label: 'Comes back', keys: ['o'] },
+  { id: 'field.tags', scope: 'field', label: 'Tags', keys: ['g'] },
+  { id: 'field.wait', scope: 'field', label: 'Waits for', keys: ['w'] },
+  { id: 'field.takes', scope: 'field', label: 'How long it takes', keys: ['e'] },
+  { id: 'field.sitting', scope: 'field', label: 'Longest sitting', keys: ['m'] },
+  { id: 'field.piece', scope: 'field', label: 'In one piece on the calendar', keys: ['i'] },
+  { id: 'field.cue', scope: 'field', label: 'A rule for when to leave it', keys: ['q'] },
+  { id: 'field.place', scope: 'field', label: 'At a place', keys: ['P'] },
+  { id: 'field.alarm', scope: 'field', label: 'As an alarm', keys: ['A'] },
+  { id: 'field.skip', scope: 'field', label: 'Skip this one', keys: ['S'], note: 'Of a task that comes back' },
+  { id: 'field.off', scope: 'field', label: 'Off the calendar', keys: ['O'] },
+  { id: 'field.recipe', scope: 'field', label: 'Keep as a recipe', keys: ['R'] },
+  { id: 'field.usual', scope: 'field', label: 'As long as it usually takes', keys: ['U'] },
+  { id: 'field.unfill', scope: 'field', label: 'Take off what the AI filled in', keys: ['I'] },
+  { id: 'field.watch', scope: 'field', label: 'Watch the stream', keys: ['V'] },
+  { id: 'field.talk', scope: 'field', label: 'Write to the others', keys: ['T'], note: 'On a ledger that is shared' },
+
   { id: 'day.yes', scope: 'day', label: 'Today, or tomorrow as the day is closed', keys: ['Enter'], note: 'At the end: start on today, or stand down' },
   { id: 'day.today', scope: 'day', label: 'Today', keys: ['t', 'ArrowDown'] },
   { id: 'day.tomorrow', scope: 'day', label: 'Tomorrow', keys: ['z', 'ArrowRight'] },
@@ -162,7 +192,7 @@ export const KEYS: KeyDef[] = [
   { id: 'shelf.share', scope: 'shelf', label: 'Share the ledger by a link', keys: ['S'], note: 'On the shelf and inside a ledger' },
   { id: 'shelf.couch', scope: 'shelf', label: 'Sit on the sofa: Leisure', keys: ['c'], note: 'The couch and the market' },
   { id: 'shelf.back', scope: 'shelf', label: 'Back to the shelf', keys: ['Backspace'], note: 'From inside a ledger, and from Leisure' },
-  { id: 'shelf.focus', scope: 'shelf', label: 'Focus here, no entry', keys: ['f'], note: 'From inside a ledger' },
+  { id: 'shelf.focus', scope: 'shelf', label: 'Focus here, no entry', keys: ['T'], note: 'From inside a ledger' },
 
   { id: 'cal.prevWeek', scope: 'cal', label: 'Previous week', keys: ['['], note: 'In the Record, the day, week, month or year before' },
   { id: 'cal.nextWeek', scope: 'cal', label: 'Next week', keys: [']'], note: 'In the Record, the one after' },
@@ -170,7 +200,7 @@ export const KEYS: KeyDef[] = [
   { id: 'cal.pin', scope: 'cal', label: 'Pin the block where it is, or unpin', keys: ['p'], note: 'A pin is yours: the planner keeps it and counts it' },
   { id: 'cal.new', scope: 'cal', label: 'New event of your own', keys: ['n'] },
   { id: 'cal.ask', scope: 'cal', label: 'Ask the clerk', keys: ['a'], note: 'Puts the cursor in the ask box' },
-  { id: 'cal.room', scope: 'cal', label: 'Have the clerk find room for what is late', keys: ['f'] },
+  { id: 'cal.room', scope: 'cal', label: 'Have the clerk find room for what is late', keys: ['Z'] },
   { id: 'cal.off', scope: 'cal', label: 'Off the calendar, or back on it', keys: ['O'], note: 'The entry you are on: the plan leaves it out' },
   { id: 'cal.dayOff', scope: 'cal', label: 'No work on the day, or work again', keys: ['o'], note: 'The day you are on; h and l pick it' },
   { id: 'cal.longer', scope: 'cal', label: 'A quarter hour longer', keys: ['>'], note: 'An event of yours, or a pin' },
@@ -283,6 +313,8 @@ export function actionFor(e: KeyboardEvent, scope: Scope, settings: Settings, op
 /** Scopes whose keys can be live at the same time, so a shared key is a real clash. */
 export function scopesOverlap(a: Scope, b: Scope): boolean {
   if (a === b) return true
+  // The letters of a sheet come before the keys of the list it is in, and are on the sheet to be seen.
+  if (a === 'field' || b === 'field') return false
   // The card that plans a day takes its own keys before the list under it, and the deck keeps the rest of its own.
   if (a === 'day' || b === 'day') return a === 'deck' || b === 'deck'
   const inDeck = new Set<Scope>(['deck', 'list', 'shelf', 'cal'])
@@ -302,6 +334,14 @@ let modal = false
 /** The Keymap screen is open: every other key handler stands down. */
 export const keymapOpen = () => modal
 export const setKeymapOpen = (on: boolean) => { modal = on }
+
+let awaited = 0
+/** A box waits for a key to be pressed, to keep it: whatever it is, it means nothing else meanwhile. */
+export const keyAwaited = () => awaited > 0
+export const awaitKey = (): (() => void) => {
+  awaited++
+  return () => void awaited--
+}
 
 // ---- how often each action is used, for ranking; this machine only ----
 

@@ -21,7 +21,7 @@ function stopsIn(box: HTMLElement): HTMLElement[] {
 const up: HTMLElement[] = []
 
 /** Whatever stands in front of the whole page now: a card put on the page later, though it is not told of here, else the last panel opened. */
-function inFront(): HTMLElement | null {
+export function inFront(): HTMLElement | null {
   const last = up[up.length - 1]
   if (!last) return null
   const later = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].filter((d) => d !== last && !!(last.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING) && !last.contains(d) && d.checkVisibility())

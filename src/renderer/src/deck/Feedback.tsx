@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { ChatCircleText, ImageSquare, X } from '@phosphor-icons/react'
 import { bridge } from '../bridge'
 import { useDialog } from '../lib/a11y'
+import { lettered } from '../lib/letters'
 import { useAccount } from '../store'
 import { FeedbackHistory } from './FeedbackHistory'
 import { ui9Frame } from './ui9'
@@ -76,7 +77,9 @@ export function Feedback({ shot: given, close }: { shot: string | null; close: (
       e.stopPropagation()
       if (e.key === 'Escape') {
         e.preventDefault()
-        close()
+        // Out of the words first, where there are some: what is round them has letters.
+        if (document.activeElement === box.current && text.trim() && !state.sent) box.current?.blur()
+        else close()
       } else if (side === 'write' && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         if (state.sent) close()
@@ -91,7 +94,7 @@ export function Feedback({ shot: given, close }: { shot: string | null; close: (
 
   return createPortal(
     <div ref={card} className="keymap-wrap" role="dialog" aria-modal="true" aria-label="Feedback" tabIndex={-1} onMouseDown={(e) => e.target === e.currentTarget && performance.now() - turned.current > 400 && close()}>
-      <section className={`whatsnew feedback ${side === 'history' ? 'is-history' : ''} ${frame ? 'is-framed' : ''}`} style={frame}>
+      <section {...lettered(true, 'feedback')} className={`whatsnew feedback ${side === 'history' ? 'is-history' : ''} ${frame ? 'is-framed' : ''}`} style={frame}>
         <header className="whatsnew-head">
           <ChatCircleText size={20} weight="fill" />
           <h2 className="keymap-title">Feedback</h2>
@@ -117,6 +120,7 @@ export function Feedback({ shot: given, close }: { shot: string | null; close: (
             <p className="field-help">What went wrong, what you wish it did, anything. It goes straight to the person who makes Mayorly.</p>
             <textarea
               ref={box}
+              aria-label="Tell me"
               className="feedback-text"
               rows={5}
               maxLength={8000}

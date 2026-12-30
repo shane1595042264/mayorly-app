@@ -18,7 +18,8 @@ import { sameFields, useHeld } from '../lib/held'
 import { fileTo } from '../lib/filing'
 import { cycleLedger, reveal, useListKeys, type ListKey } from '../lib/listkeys'
 import { actionFor, keymapOpen, keyLabel, keysFor, recordUse } from '../lib/keymap'
-import { holdMarks } from '../lib/marks'
+import { field, lettered } from '../lib/letters'
+import { holdMarks, useEscape } from '../lib/marks'
 import { NumberBox } from '../lib/NumberBox'
 import { noteOrigin } from '../lib/origin'
 import { ledgerVars } from '../lib/themes'
@@ -191,6 +192,7 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
     return () => window.removeEventListener('keydown', onKey)
   }, [enabled])
 
+  useEscape(open !== null && ids.includes(open), () => setOpen(null))
   const any = marks.size > 0
   useEffect(() => {
     if (!any) return
@@ -214,11 +216,13 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
     },
     s, ids, sel, marks, open, rename, due, setDue, often, setOften, tags, setTags, wait, setWait, file, setFile, onTag, targets: many.length ? many : sel && ids.includes(sel) ? [sel] : [],
     copy, copied, print,
-    toggleOpen: (id) => setOpen((o) => (o === id ? null : id)),
+    toggleOpen: (id) => { setOpen((o) => (o === id ? null : id)); setSel(id) },
     toggleMark: (id) => { mark([id], marks.has(id)); setSel(id) },
     unmark: () => setMarked(new Set()),
     pick: setSel,
     press: (e, id) => {
+      // Whoever is at a task's sheet has the keys on it.
+      if ((e.target as HTMLElement).closest('.row-sheet')) return setSel(id)
       if ((e.target as HTMLElement).closest('button, input, select, textarea, a, [role="button"], .row-sheet, .due-pop')) return
       if (e.shiftKey && sel) {
         const [a, b] = [rows.indexOf(sel), rows.indexOf(id)].sort((x, y) => x - y)
@@ -252,6 +256,7 @@ export function rowProps(l: TaskList, e: Entry, now: number, live: boolean) {
     className: `row has-cues task-row ${live ? 'live' : ''} ${l.sel === e.id ? 'is-selected' : ''} ${l.marks.has(e.id) ? 'is-marked' : ''} ${l.open === e.id ? 'expanded' : ''} ${putOff(e, now) ? 'is-put-off' : ''}`,
     style: ledgerVars(l.s.ledgers.find((x) => x.id === e.ledgerId)),
     'data-row': e.id,
+    ...lettered(l.open === e.id && l.sel === e.id),
     'aria-current': l.sel === e.id ? ('true' as const) : undefined,
     onClick: (ev: ReactMouseEvent) => l.press(ev, e.id),
   }
@@ -303,19 +308,19 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
   return (
     <>
       {grip}
-      <button type="button" className="row-n mono num dim" role="checkbox" aria-checked={marked} aria-label={`Mark ${e.title}`} title="Mark it, to change several at once" onClick={() => l.toggleMark(e.id)} {...tip('list.mark', 'mark the row, then every key acts on all that is marked')}>
+      <button type="button" data-no-letters className="row-n mono num dim" role="checkbox" aria-checked={marked} aria-label={`Mark ${e.title}`} title="Mark it, to change several at once" onClick={() => l.toggleMark(e.id)} {...tip('list.mark', 'mark the row, then every key acts on all that is marked')}>
         <span className="row-n-digits">{String(n).padStart(2, '0')}</span>
         <span className="row-n-box" aria-hidden>{marked && <Check size={12} weight="bold" />}</span>
       </button>
       <CueToggle open={l.open === e.id} onToggle={() => l.toggleOpen(e.id)} what="notes, checklist, dates and rules" />
-      <LedgerSelect e={e} s={s} />
+      <span className="row-ledger" {...tip('list.file', 'file the row to a ledger, by its number or a letter')}><LedgerSelect e={e} s={s} /></span>
       <div className="row-main">
         {e.clerkFiled?.confidence === 'unsure' && (
           <button className="unsure" title="The clerk was not sure. Move it to teach a rule, or click to keep it here." aria-label="Clerk unsure, click to confirm" onClick={() => dispatch({ type: 'entry/confirm', id: e.id })}>?</button>
         )}
         <Title e={e} tick={l.rename.id === e.id ? l.rename.n : 0} />
         {(e.by || e.talk?.length || e.due || e.repeat || rings || putOff(e, now) || e.rush || e.level || steps.length > 0 || e.notes || e.files?.length || e.cues?.length || e.wait || e.place || e.tags?.length || linksOf(e).length) ? (
-          <span className="row-facts">
+          <span className="row-facts" data-no-letters>
             {e.rush && <span className="row-fact is-rush" title="Up next: ahead of every other on the calendar"><Lightning size={12} weight="fill" aria-hidden /> Up next</span>}
             {!!e.level && <button type="button" className={`row-fact is-often is-level is-p${e.level}`} title={`Priority ${e.level}`} aria-label={`${e.title}: ${levelSaid(e.level)}. Change how much it matters`} onClick={() => dispatch({ type: 'entry/update', id: e.id, patch: { level: nextLevel(e.level) } })} {...tip('list.level', 'say how much it matters')}><Flag size={12} weight={e.level === 3 ? 'regular' : 'fill'} aria-hidden /> {levelText(e.level)}</button>}
             <DueChip e={e} now={now} tz={tz} onClick={() => l.setDue(e.id)} />
@@ -330,7 +335,7 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
           </span>
         ) : null}
       </div>
-      <span className="row-time mono num">
+      <span className="row-time mono num" data-no-letters>
         <Tomatoes n={entryTomatoes(s, e.id, now)} />
         {spent >= 60_000 ? span(spent) : ''}
         <NumberBox value={e.estimateMin} set={(estimateMin) => dispatch({ type: 'entry/update', id: e.id, patch: { estimateMin } })} label="Estimate in minutes" none="est" />
@@ -370,7 +375,7 @@ function Title({ e, tick }: { e: Entry; tick: number }) {
   }
   // The deck closed by its key, or the row gone to another place, takes the box away with the cursor in it.
   useLeave(keep)
-  if (title === null) return <span className="row-title ellipsis" onDoubleClick={start} title="Double-click to rename"><Linked text={e.title} /></span>
+  if (title === null) return <span className="row-title ellipsis" data-press="dblclick" {...field('title')} onDoubleClick={start} title="Double-click to rename"><Linked text={e.title} /></span>
   return (
     <input
       className="row-edit"
@@ -398,7 +403,11 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
   const guessed = !e.estimateMin || !!e.filled?.includes('estimate')
   const usual = useMemo(() => (guessed ? usualLength(s, e.title, e.ledgerId) : null), [s, e.title, e.ledgerId, guessed])
   // The foot of it into view first, then its row, which matters more where the two do not fit.
-  useEffect(() => { reveal(box.current); reveal(box.current?.closest<HTMLElement>('[data-row]')?.querySelector<HTMLElement>('.row-main') ?? null) }, [])
+  useEffect(() => {
+    const row = box.current?.closest('[data-row]')
+    // Beside the calendar it is under what it is about, which is to be seen first.
+    if (row) { reveal(box.current); reveal(row) }
+  }, [])
   return (
     <div className="row-sheet" ref={box}>
       <div className="row-sheet-write"><NotesAndSteps task={e} autoFocus={false} /><TalkOf e={e} /></div>
@@ -407,32 +416,32 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
         {!!e.filled?.length && (
           <span className="sheet-filled">
             <Robot size={15} aria-hidden /> <span>Filled in by the AI: {filledNames(e)}</span>
-            <button type="button" className="btn ghost small" onClick={() => dispatch({ type: 'entry/unfill', id: e.id })}>Take it off</button>
+            <button type="button" className="btn ghost small" {...field('unfill')} onClick={() => dispatch({ type: 'entry/unfill', id: e.id })}>Take it off</button>
           </span>
         )}
         {/* Not a label round them: a press on its word would press the first. */}
-        <div className="sheet-field"><span>Priority</span><LevelField level={e.level} set={(level) => patch({ level })} /></div>
-        {sectionsOf(s, e.ledgerId).length > 0 && <label className="sheet-field"><span>Section</span><SectionField s={s} e={e} set={(sectionId) => patch({ sectionId })} /></label>}
-        <label className="sheet-field"><span>Due</span><WhenField value={e.due} set={(due) => patch({ due })} tz={tz} label="Due" /></label>
-        <label className="sheet-field"><span>Not before</span><WhenField value={e.notBefore} set={(notBefore) => patch({ notBefore })} tz={tz} label="Not before" from /></label>
-        <label className="sheet-field"><span>Remind me</span><WhenField value={e.remindAt && e.remindAt > Date.now() ? e.remindAt : null} set={(remindAt) => patch({ remindAt })} tz={tz} label="Remind me" morning={s.settings.reminders.morningMin ?? 540} /></label>
-        {(e.alarm || ringOfTask(e, s, Date.now())) && <Tick on={!!e.alarm} set={(alarm) => patch({ alarm })}>As an alarm, until it is answered</Tick>}
+        <div className="sheet-field" {...field('level')}><span>Priority</span><LevelField level={e.level} set={(level) => patch({ level })} /></div>
+        {sectionsOf(s, e.ledgerId).length > 0 && <label className="sheet-field" {...field('section')}><span>Section</span><SectionField s={s} e={e} set={(sectionId) => patch({ sectionId })} /></label>}
+        <label className="sheet-field" {...field('due')}><span>Due</span><WhenField value={e.due} set={(due) => patch({ due })} tz={tz} label="Due" /></label>
+        <label className="sheet-field" {...field('from')}><span>Not before</span><WhenField value={e.notBefore} set={(notBefore) => patch({ notBefore })} tz={tz} label="Not before" from /></label>
+        <label className="sheet-field" {...field('remind')}><span>Remind me</span><WhenField value={e.remindAt && e.remindAt > Date.now() ? e.remindAt : null} set={(remindAt) => patch({ remindAt })} tz={tz} label="Remind me" morning={s.settings.reminders.morningMin ?? 540} /></label>
+        {(e.alarm || ringOfTask(e, s, Date.now())) && <Tick id="alarm" on={!!e.alarm} set={(alarm) => patch({ alarm })}>As an alarm, until it is answered</Tick>}
         {(e.alarm || e.place) && !s.settings.reminders.on && <span className="field-help">Reminders are off in Settings, so nothing rings.</span>}
-        <label className="sheet-field"><span>At a place</span><PlaceField s={s} e={e} set={(place) => patch({ place })} /></label>
-        <label className="sheet-field"><span>Comes back</span><OftenField e={e} set={patch} tz={tz} /></label>
-        {e.repeat && <button type="button" className="btn ghost small sheet-skip" onClick={() => dispatch({ type: 'entry/skip', id: e.id })}><Repeat size={13} /> Skip this one</button>}
-        <label className="sheet-field"><span>Tags</span><TagsField s={s} tags={e.tags ?? []} set={(tags) => patch({ tags })} /></label>
-        <label className="sheet-field"><span>Waits for</span><WaitField s={s} e={e} set={(wait) => patch({ wait })} /></label>
-        <label className="sheet-field"><span>Takes</span><span className="sheet-min"><NumberBox value={e.estimateMin} set={(estimateMin) => patch({ estimateMin })} label="Estimate in minutes" none="est" /> min</span></label>
-        {usual && usual.min !== e.estimateMin && <button type="button" className="btn ghost small sheet-skip" title={`The one in the middle of the last ${usual.n} like it`} onClick={() => patch({ estimateMin: usual.min })}>Usually {usual.min} min</button>}
-        <label className="sheet-field"><span>Longest sitting</span><span className="sheet-min"><NumberBox value={e.maxChunkMin ?? null} set={(n) => patch({ maxChunkMin: n ?? 0 })} label="Longest sitting in minutes" none="any" /> min</span></label>
-        <Tick on={!!e.rush} set={(rush) => patch({ rush })}>Up next, ahead of the others</Tick>
-        <Tick on={e.splittable === false} set={(on) => patch({ splittable: !on })}>In one piece on the calendar</Tick>
-        <Tick on={!!e.offCalendar} set={(offCalendar) => patch({ offCalendar })}>Off the calendar</Tick>
+        <label className="sheet-field" {...field('place')}><span>At a place</span><PlaceField s={s} e={e} set={(place) => patch({ place })} /></label>
+        <label className="sheet-field" {...field('often')}><span>Comes back</span><OftenField e={e} set={patch} tz={tz} /></label>
+        {e.repeat && <button type="button" className="btn ghost small sheet-skip" {...field('skip')} onClick={() => dispatch({ type: 'entry/skip', id: e.id })}><Repeat size={13} /> Skip this one</button>}
+        <label className="sheet-field" {...field('tags')}><span>Tags</span><TagsField s={s} tags={e.tags ?? []} set={(tags) => patch({ tags })} /></label>
+        <label className="sheet-field" {...field('wait')}><span>Waits for</span><WaitField s={s} e={e} set={(wait) => patch({ wait })} /></label>
+        <label className="sheet-field" {...field('takes')}><span>Takes</span><span className="sheet-min"><NumberBox value={e.estimateMin} set={(estimateMin) => patch({ estimateMin })} label="Estimate in minutes" none="est" /> min</span></label>
+        {usual && usual.min !== e.estimateMin && <button type="button" className="btn ghost small sheet-skip" {...field('usual')} title={`The one in the middle of the last ${usual.n} like it`} onClick={() => patch({ estimateMin: usual.min })}>Usually {usual.min} min</button>}
+        <label className="sheet-field" {...field('sitting')}><span>Longest sitting</span><span className="sheet-min"><NumberBox value={e.maxChunkMin ?? null} set={(n) => patch({ maxChunkMin: n ?? 0 })} label="Longest sitting in minutes" none="any" /> min</span></label>
+        <Tick by={tip('list.rush', 'put the row up next, or not')} on={!!e.rush} set={(rush) => patch({ rush })}>Up next, ahead of the others</Tick>
+        <Tick id="piece" on={e.splittable === false} set={(on) => patch({ splittable: !on })}>In one piece on the calendar</Tick>
+        <Tick id="off" on={!!e.offCalendar} set={(offCalendar) => patch({ offCalendar })}>Off the calendar</Tick>
         <span className="sheet-acts">
           <button type="button" className="btn ghost small" onClick={() => dispatch({ type: 'entry/duplicate', id: e.id })} {...tip('list.twin', 'make a copy of the row')}><CopySimple size={13} aria-hidden /> Make a copy</button>
           <button type="button" className="btn ghost small" onClick={() => copyTasks(s, [e.id])} {...tip('list.copy', 'copy the row as text')}><Copy size={13} aria-hidden /> Copy as text</button>
-          {!recipe && <button type="button" className="btn ghost small" title="One like it, with its notes and steps, on days of its own or with a key" disabled={s.recipes.length >= RECIPE_CAP} onClick={() => setRecipe('open')}><CookingPot size={13} aria-hidden /> Keep as a recipe</button>}
+          {!recipe && <button type="button" className="btn ghost small" {...field('recipe')} title="One like it, with its notes and steps, on days of its own or with a key" disabled={s.recipes.length >= RECIPE_CAP} onClick={() => setRecipe('open')}><CookingPot size={13} aria-hidden /> Keep as a recipe</button>}
           {recipe === 'kept' && <span className="field-help" role="status">Kept as a recipe. Do anything ({hotkeyLabel(s.settings.hotkeys.palette)}) makes one at any time, and Settings, Clerk has it.</span>}
         </span>
       </div>
@@ -442,8 +451,9 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
   )
 }
 
-const Tick = ({ on, set, children }: { on: boolean; set: (on: boolean) => void; children: ReactNode }) => (
-  <label className="check"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><span className="check-box" aria-hidden />{children}</label>
+/** `id`: the field its letter is for (lib/keymap.ts). `by`: the key of the list that does the same, which it wears instead. */
+const Tick = ({ id, by, on, set, children }: { id?: string; by?: Record<string, string>; on: boolean; set: (on: boolean) => void; children: ReactNode }) => (
+  <label className="check" {...(id ? field(id) : by)}><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><span className="check-box" aria-hidden /><span>{children}</span></label>
 )
 
 /** What can be done to all that is marked, at the foot of the list while anything is. */

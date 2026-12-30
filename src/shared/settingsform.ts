@@ -170,7 +170,7 @@ export const SETTINGS_FORM = {
   clerk: { may_start_ledgers: 'on', may_fold_ledgers: 'on', min_confidence: [0.5, 0.99], instructions_settings: ALLOW, instructions_recipes: ALLOW, fill_in: each(['on', 'priority', 'section', 'tags', 'estimate', 'steps'], 'on') },
   computer: {
     sound: 'on', gaming_mode: 'on', clock: ['system', '12', '24'], open_at_login: 'on', run_when_closed: 'on', unused_plan_notice: 'on', plan_bars: 'on', plans_on_phone: 'on', ai_titles_on_phone: 'on', menu_bar_timer: 'on', side: ['left', 'right'], scale: [0.7, 1.6], text_size: { pet: SIZE, deck: SIZE, plus: SIZE }, immersive_ground: [0, 1],
-    alarms: { work: TONES, rest: TONES }, impact: { styles: each(MOMENTS, IMPACTS), every_screen: 'on', words: 'on' }, tips: { on: 'on', force: 'on', echo: 'on' },
+    alarms: { work: TONES, rest: TONES }, impact: { styles: each(MOMENTS, IMPACTS), every_screen: 'on', words: 'on' }, tips: { on: 'on', force: 'on', echo: 'on', letters: 'on', rows: ['keys', 'always', 'off'], digits: ['tabs', 'rows'] },
     auto_switch: each(['aiPrompt', 'streamDeath', 'streamAd', 'streamOpen', 'streamMute', 'leaguePlay', 'bg3Loading'], 'on'),
     eye_break: { on: 'on', when: ['focus', 'always'], every_screen: 'on', skipped: ['full', 'part', 'never'], force: 'on', pause_video: 'on' },
     browser_triggers: { on: 'on', off_for_min: [1, 1440] },

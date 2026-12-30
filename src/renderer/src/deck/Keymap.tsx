@@ -6,7 +6,7 @@ import { keyTaken, ownKeysOf, withKey } from '../../../shared/commands'
 import { HERE } from '../lib/keyCapture'
 import { MODIFIER_KEYS, acceleratorOf, hotkeyLabel, hotkeyRefusal } from '../lib/keys'
 import { bridge } from '../bridge'
-import { conflictsOf, GLOBAL_ACTIONS, KEYS, keyLabel, keyOf, keysFor, SCOPES, setKeymapOpen, usesOf, type Scope } from '../lib/keymap'
+import { awaitKey, conflictsOf, GLOBAL_ACTIONS, KEYS, keyLabel, keyOf, keysFor, SCOPES, setKeymapOpen, usesOf, type Scope } from '../lib/keymap'
 import { reveal } from '../lib/listkeys'
 import { dispatch } from '../store'
 import { ScopeMark, ScopeMarks } from './ScopeMark'
@@ -179,6 +179,7 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
     setWaiting({ id: r.id, slot })
   }
   // Waiting on a global hotkey: the shell lets go of its shortcuts, so one already in use reaches here.
+  useEffect(() => (waiting ? awaitKey() : undefined), [waiting])
   const waitingGlobal = !!waiting && /^(global|own)\./.test(waiting.id)
   useEffect(() => {
     if (!waitingGlobal) return

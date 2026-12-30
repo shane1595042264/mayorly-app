@@ -176,6 +176,18 @@ export const HOW: readonly How[] = [
     also: 'filter, smart list, saved search, perspective, view, query, quick tasks, short tasks',
   },
   {
+    id: 'far', title: 'Go far down a list at once',
+    says: 'Press {list.down}: a number comes up beside every row, which is how far it is. Keep the key down and type that number, and you are there: {list.down} with 4 is four rows on, {list.up} with 4 is four rows back. {list.top} is the first row and {list.bottom} the last.',
+    phone: 'That is for a keyboard. Here a flick of the thumb does it.',
+    also: 'vim, relative line numbers, count, jump, fast, navigate, keyboard, rows, scroll',
+  },
+  {
+    id: 'letters', title: 'Reach any field or button without the mouse',
+    says: 'Open a task with {list.cues}: each field has a letter beside it, and that letter puts the cursor there. {field.title} is the title, {field.note} the notes, {field.due} the day it is due. Esc leaves the box, and the letters count again. Anywhere in the deck {deck.letters} puts a letter on everything on the screen, and typing it is a click.',
+    phone: 'That is for a keyboard. Here a tap does it.',
+    also: 'keyboard only, no mouse, hints, vimium, jump, focus, tab, form, accessibility, marker, mark',
+  },
+  {
     id: 'many', title: 'Change many at once',
     says: 'In a list, {list.mark} marks the row the keys are on. Whatever you press then is done to all that is marked: {list.file} files them to a ledger, {list.due} gives them a day, {list.clear} clears them. Undo takes it back in one.',
     phone: 'In the flow, a ledger or the tray tap Select, then the tasks, and choose at the foot of the screen: a day, a ledger, up next, clear, delete. Undo takes it back in one.',
@@ -252,8 +264,10 @@ export const STORED: readonly Stored[] = [
 const SERVER = 'https://mayorly-api-production.up.railway.app'
 /** The privacy policy, which Mayorly's own server shows. The phone knows the address of its server and gives it. */
 export const privacyAt = (api = ''): string => `${(api || SERVER).replace(/\/+$/, '')}/privacy`
-/** Mayorly in any browser, at the same server. */
-export const BROWSER_AT = `${SERVER}/app/`
+/** Mayorly's address, as people type it: the same server under its own name (docs/platforms.md). */
+export const SITE = 'https://mayorly.app'
+/** Mayorly in any browser. */
+export const BROWSER_AT = `${SITE}/app/`
 
 // ---- Examples ----
 

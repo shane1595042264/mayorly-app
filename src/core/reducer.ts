@@ -2991,7 +2991,10 @@ export function sanitiseSettings(x: Settings): Settings {
     crashReports: x.crashReports === 'always' || x.crashReports === 'never' ? x.crashReports : 'ask',
     team: teamOf(x.team),
     impact: sanitiseImpact(x.impact, switchPulse),
-    tips: { on: x.tips?.on !== false, force: x.tips?.force !== false, echo: x.tips?.echo !== false },
+    tips: {
+      on: x.tips?.on !== false, force: x.tips?.force !== false, echo: x.tips?.echo !== false, letters: x.tips?.letters !== false,
+      rows: x.tips?.rows === 'always' || x.tips?.rows === 'off' ? x.tips.rows : 'keys', digits: x.tips?.digits === 'rows' ? 'rows' : 'tabs',
+    },
     autoSwitch: { aiPrompt: x.autoSwitch?.aiPrompt !== false, streamDeath: x.autoSwitch?.streamDeath !== false, streamMute: x.autoSwitch?.streamMute !== false, streamOpen: x.autoSwitch?.streamOpen !== false, streamAd: x.autoSwitch?.streamAd !== false, leaguePlay: x.autoSwitch?.leaguePlay !== false, bg3Loading: x.autoSwitch?.bg3Loading !== false },
     chores: sanitiseChores(x.chores),
     reminders: cleanReminders(x.reminders),

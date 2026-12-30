@@ -9,6 +9,7 @@ import { firstLine, HOURS, hoursNow, JOB_LEDGER, jobChoices, jobNow, nothingHere
 import { SLOGAN, WHAT, WHAT_TOMATO } from '../../../shared/words'
 import { bridge } from '../bridge'
 import { Glyph } from '../lib/glyphs'
+import { lettered } from '../lib/letters'
 import { Pixel } from '../lib/Pixel'
 import { sfx } from '../lib/sound'
 import { iconFor, makePicked, pick, signInHere, STEPS, toStep, useWelcome, welcomeNow, type Coach, type Step } from '../lib/welcome'
@@ -109,6 +110,7 @@ export function Welcome({ s, leave, write, bring }: Props) {
     <div className="keymap-wrap" role="dialog" aria-modal="true" aria-label="Welcome to Mayorly">
       <motion.section
         ref={card}
+        {...lettered(true, `welcome-${step}`)}
         tabIndex={-1}
         className={`whatsnew welcome ${frame ? 'is-framed' : ''}`}
         style={frame}
@@ -143,7 +145,7 @@ export function Welcome({ s, leave, write, bring }: Props) {
             </ol>
             <span className="wel-hint">Esc leaves it. Help brings it back.</span>
             <button type="button" className="btn ghost" onClick={(e) => (letGo(e), back())}>Back</button>
-            <button type="button" className="btn primary" onClick={(e) => (letGo(e), next())}>{label ?? 'Next'} <KeyCap>Enter</KeyCap></button>
+            <button type="button" className="btn primary" data-no-letters onClick={(e) => (letGo(e), next())}>{label ?? 'Next'} <KeyCap>Enter</KeyCap></button>
           </footer>
         )}
       </motion.section>
@@ -177,7 +179,7 @@ function Hello({ s, say, next, leave, bring }: { s: MayorlyState; say: Say; next
       <h2>{theirs ? `Welcome back${account?.name ? `, ${account.name.split(' ')[0]}` : ''}.` : SLOGAN}</h2>
       <p className="wel-what">{theirs ? 'Everything in your account is here now.' : WHAT}</p>
       <p>{WHAT_TOMATO}</p>
-      <div className="wel-go">
+      <div className="wel-go" data-no-letters>
         {theirs
           ? <button type="button" className="btn primary" onClick={leave}>To my tasks</button>
           : <button type="button" className="btn primary" onClick={next}>Set it up, one minute <KeyCap>Enter</KeyCap></button>}
@@ -255,7 +257,7 @@ function Ledgers({ s, say }: { s: MayorlyState; say: Say }) {
           </span>
         ))}
         {offers.map((o, i) => (
-          <button key={o.name} type="button" className={`wel-ledger ${on.includes(o.name) ? 'is-on' : ''}`} aria-pressed={on.includes(o.name)} style={{ '--c': THEME_COLORS[o.theme] } as CSSProperties} onClick={(e) => (letGo(e), toggle(o.name))}>
+          <button key={o.name} type="button" data-no-letters className={`wel-ledger ${on.includes(o.name) ? 'is-on' : ''}`} aria-pressed={on.includes(o.name)} style={{ '--c': THEME_COLORS[o.theme] } as CSSProperties} onClick={(e) => (letGo(e), toggle(o.name))}>
             <KeyCap>{i + 1}</KeyCap>
             <Glyph name={o.glyph} size={24} />
             <span className="wel-ledger-words"><b>{o.name}</b><span>{o.belongs}</span></span>
@@ -315,7 +317,7 @@ function Hours({ s, say }: { s: MayorlyState; say: Say }) {
       <Head title="When do you get things done?">
         The calendar gives your tasks a place in these hours, and moves them when your day goes another way. {now === null ? 'You have hours of your own set, which stay until you pick here.' : 'Exact hours are in Settings, Calendar.'}
       </Head>
-      <div className="wel-hours" role="radiogroup" aria-label="When do you get things done?">
+      <div className="wel-hours" data-no-letters role="radiogroup" aria-label="When do you get things done?">
         {HOURS.map((h, i) => (
           <button key={h.id} type="button" role="radio" aria-checked={now === h.id} className={`wel-choice ${now === h.id ? 'is-on' : ''}`} onClick={(e) => (letGo(e), choose(h.id))}>
             <KeyCap>{i + 1}</KeyCap>
@@ -325,7 +327,7 @@ function Hours({ s, say }: { s: MayorlyState; say: Say }) {
         ))}
       </div>
       {jobs.length > 0 && (
-        <div className="wel-job" role="radiogroup" aria-label="Where do the tasks of the job go?">
+        <div className="wel-job" data-no-letters role="radiogroup" aria-label="Where do the tasks of the job go?">
           <p>Where do the tasks of the job go? From 9 to 5 only those are planned.</p>
           {jobs.map((x, i) => (
             <button key={x} type="button" role="radio" aria-checked={x === job} className={x === job ? 'is-on' : ''} onClick={(e) => (letGo(e), file(x))}>
@@ -360,7 +362,7 @@ function Here({ s, say }: { s: MayorlyState; say: Say }) {
     <>
       <Head title="This computer, and your others">Both can wait. Everything works without an account, and stays on this computer.</Head>
       <div className="wel-hours">
-        <button type="button" className={`wel-choice ${account ? 'is-on' : ''}`} disabled={!accounts || !!account || signing} onClick={(e) => (letGo(e), sign())}>
+        <button type="button" data-no-letters className={`wel-choice ${account ? 'is-on' : ''}`} disabled={!accounts || !!account || signing} onClick={(e) => (letGo(e), sign())}>
           <KeyCap>1</KeyCap>
           <span className="wel-choice-words">
             <b>{account ? `Signed in as ${account.name ?? account.email}` : signing ? 'Finish in your browser' : 'Sign in with Google'}</b>
@@ -368,7 +370,7 @@ function Here({ s, say }: { s: MayorlyState; say: Say }) {
           </span>
           {account ? <Check size={20} weight="bold" aria-hidden /> : <GoogleLogo size={20} weight="bold" aria-hidden />}
         </button>
-        <button type="button" role="switch" aria-checked={login} className={`wel-choice ${login ? 'is-on' : ''}`} onClick={(e) => (letGo(e), turn())}>
+        <button type="button" role="switch" data-no-letters aria-checked={login} className={`wel-choice ${login ? 'is-on' : ''}`} onClick={(e) => (letGo(e), turn())}>
           <KeyCap>2</KeyCap>
           <span className="wel-choice-words">
             <b>Open Mayorly when I log in</b>

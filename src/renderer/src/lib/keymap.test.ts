@@ -20,3 +20,21 @@ describe('keys pressed while the shortcut that opened a list is still held, on a
     expect([inList(press('n', 'KeyN', both), mine), inList(press('n', 'KeyN', { ctrlKey: true }), mine), inList(press('Dead', 'KeyN', { altKey: true }), mine)]).toEqual(['switcher.down', 'switcher.down', null])
   })
 })
+
+describe('the letters of the fields', () => {
+  it('are one each, and none is a key that goes on working over a sheet', async () => {
+    const { KEYS, keysFor } = await import('./keymap')
+    const fields = KEYS.filter((k) => k.scope === 'field')
+    expect(fields.length).toBeGreaterThan(20)
+    const letters = fields.map((k) => k.keys)
+    for (const keys of letters) expect(keys).toEqual([expect.stringMatching(/^[a-zA-Z]$/)])
+    expect(new Set(letters.flat()).size).toBe(fields.length)
+    // j and k go on through the list, f puts letters on everything, and the row under the sheet is still cleared, deleted and put off.
+    for (const id of ['list.down', 'list.up', 'deck.letters', 'list.clear', 'list.delete', 'list.later', 'list.restore', 'list.mark', 'list.copy']) for (const k of keysFor(id, settings())) expect(letters.flat(), id).not.toContain(k)
+  })
+  it('take no key from a list, which has its own on the same letters', async () => {
+    const { actionFor } = await import('./keymap')
+    const x = press('x', 'KeyX')
+    expect([actionFor(x, 'list', settings()), actionFor(x, 'field', settings())]).toEqual(['list.delete', null])
+  })
+})

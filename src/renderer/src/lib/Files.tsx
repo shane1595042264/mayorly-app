@@ -107,7 +107,7 @@ export function Files({ task, View, onLook, fixed = false }: { task: { id: strin
       {named.length > 0 && <div className="files-named">{named.map((f) => <One key={f.id} f={f} at={at} onLook={() => look(f)} />)}</div>}
       <Standings files={files} at={at} />
       <p className="files-said" role="status">{coming ? (coming === 1 ? 'Adding one' : `Adding ${coming}`) : said}</p>
-      {!fixed && files.length < FILES_MOST && <button type="button" className="files-add" onClick={add}><Paperclip size={15} aria-hidden /> Add a picture or file</button>}
+      {!fixed && files.length < FILES_MOST && <button type="button" className="files-add" data-field="file" onClick={add}><Paperclip size={15} aria-hidden /> Add a picture or file</button>}
       {shown && View && <View task={task} files={files} at={at} on={shown} look={(f) => setOn(f?.id ?? null)} fixed={fixed} />}
     </div>
   )

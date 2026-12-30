@@ -187,6 +187,9 @@ export const KNOBS: Record<string, Knob> = {
   'tips.on': { title: 'Tips for the mouse', area: 'keys', is: on, words: 'hints, learn the shortcuts', hotkey: 'tips' },
   'tips.force': { title: 'Force mode: a click waits for its key', area: 'keys', is: on, words: 'tips, learn the shortcuts, strict', hotkey: 'tipsForce' },
   'tips.echo': { title: 'Echo the keys I press', area: 'keys', is: on, words: 'tips, combo, show keys' },
+  'tips.letters': { title: 'A letter on every field', area: 'keys', is: on, words: 'marks, hints, jump to a field, form, vim, vimium' },
+  'tips.rows': { title: 'Numbers beside the rows', area: 'keys', is: one([['keys', 'With the keys'], ['always', 'Always'], ['off', 'Never']]), words: 'line numbers, relative numbers, count, jump, vim' },
+  'tips.digits': { title: 'A number by itself', area: 'keys', is: one([['tabs', 'Goes to a tab'], ['rows', 'Is how far j and k go']]), words: 'count, digits, 4j, vim' },
   gaming: { title: 'Gaming mode', area: 'keys', is: on, words: 'game, shortcuts off, let go of the keys', hotkey: 'gaming' },
   controlToo: { title: 'Shortcuts with Control added', area: 'keys', is: one([['guarded', 'Beside a password box'], ['always', 'Always'], ['never', 'Never']]), words: 'option, secure input, password, twin', only: 'mac' },
 

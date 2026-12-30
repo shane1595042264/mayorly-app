@@ -3,6 +3,7 @@ import type { HotkeyAction } from '@core/index'
 import { keyTaken, withKey, keyOfCommand, type Command, type On } from '../../../shared/commands'
 import { bridge } from '../bridge'
 import { current, dispatch, useMayorly } from '../store'
+import { awaitKey } from './keymap'
 import { acceleratorOf, hotkeyLabel, hotkeyRefusal, IS_MAC, IS_LINUX, MODIFIER_KEYS, modifiersOf } from './keys'
 import { sfx } from './sound'
 
@@ -30,6 +31,7 @@ export function useKeyCapture({ value, taken, onCommit }: { value: string; taken
   now.current = { value, taken, onCommit }
   useEffect(() => {
     if (!listening) return
+    const over = awaitKey()
     bridge.holdHotkeys?.(true)
     const stop = () => {
       setListening(false)
@@ -85,6 +87,7 @@ export function useKeyCapture({ value, taken, onCommit }: { value: string; taken
     return () => {
       window.removeEventListener('keydown', onKey, true)
       window.removeEventListener('keyup', onKey, true)
+      over()
       bridge.holdHotkeys?.(false)
     }
   }, [listening])

@@ -4,6 +4,8 @@ import { comesText, type EventOn, type Reach } from '@core/calevents'
 import { eventProblem, fromFields, MIN, toFields } from '../../../shared/daylayout'
 import { boxesOf, eventPatch, oftenBoxes, oftenSays, readEvent, type Ends } from '../../../shared/eventform'
 import { leadsWith, leadWord } from '../../../shared/ringer'
+import { lettered } from '../lib/letters'
+import { useEscape } from '../lib/marks'
 import { draftOf, keepDraft } from '../lib/useDraft'
 import { current, dispatch } from '../store'
 import { OftenFields, ReachPick } from './CalSeries'
@@ -83,6 +85,7 @@ export function CalEventForm({ event, at, tz, often: straight = false, done }: {
     if (!event) keepDraft('event', null)
     done()
   }
+  useEscape(true, leave)
   const save = () => {
     if (problem || read.start === null || read.end === null) return
     if (event) {
@@ -97,7 +100,7 @@ export function CalEventForm({ event, at, tz, often: straight = false, done }: {
     leave()
   }
   return (
-    <form className="cal-sel" onSubmit={(ev) => { ev.preventDefault(); save() }} onKeyDown={(ev) => { if (ev.key === 'Escape') leave(); ev.stopPropagation() }}>
+    <form className="cal-sel" {...lettered(true)} onSubmit={(ev) => { ev.preventDefault(); save() }}>
       <h3 className="side-title caps">{event ? 'Edit event' : 'New event'}</h3>
       {!event && <p className="field-help">Yours: the planner routes around it and never moves it.</p>}
       {event?.series && (
@@ -117,7 +120,7 @@ export function CalEventForm({ event, at, tz, often: straight = false, done }: {
         <button type="submit" className="btn primary" disabled={!!problem}>Save</button>
         <button type="button" className="btn ghost" onClick={leave}>Cancel</button>
       </div>
-      <p className="field-help" role="status">{problem && problem !== read.oftenProblem && title.trim() ? `${problem}.` : 'Enter saves, Esc leaves it.'}</p>
+      <p className="field-help" role="status">{problem && problem !== read.oftenProblem && title.trim() ? `${problem}.` : 'Enter saves. Esc leaves a box, then the form.'}</p>
     </form>
   )
 }

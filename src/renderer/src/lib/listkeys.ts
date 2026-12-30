@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Id, MayorlyState } from '@core/index'
 import { current } from '../store'
+import { rowAfter, takeAhead, type Dir } from './count'
 import { actionFor, keymapOpen, recordUse } from './keymap'
 import { onPointed } from './pointed'
+import { number, steer, steering, walkKey, type Walk } from './steps'
 
-// Keyboard on a list: j and k pick a row, the other list keys act on it. The list says
-// what each action does and returns false for one it has no use for. A list laid out as a grid
-// (`spatial`) moves by where its rows are on screen, h j k l and the arrows alike.
+// Keyboard on a list: j and k pick a row, with a number as many rows on (lib/steps.ts), the other list keys act on it. The
+// list says what each action does and returns false for one it has no use for. A list laid out as a grid (`spatial`) moves
+// by where its rows are on screen, h j k l and the arrows alike.
 
 /**
  * The control the Tab key last moved to. Its own Enter and Space are its own: a button reached with
@@ -27,8 +29,7 @@ export const pressesControl = (e: KeyboardEvent): boolean => {
   return (e.key === 'Enter' || e.key === ' ') && !!t && t === tabbed && !!t.matches?.(CONTROL)
 }
 
-type Dir = 'up' | 'down' | 'left' | 'right'
-const DIRS: Record<string, Dir> = { 'list.down': 'down', 'list.up': 'up', 'list.left': 'left', 'list.right': 'right' }
+const STEP = /^list\.(?:down|up|left|right)$/
 
 /** The row nearest `from` in that direction on screen, or null at the edge. */
 function nearest(ids: Id[], from: Id, dir: Dir): Id | null {
@@ -84,6 +85,22 @@ export function useListKeys(ids: Id[], on: (k: ListKey) => boolean | void, enabl
   onRef.current = on
   const lastIndex = useRef(-1)
   const key = ids.join('\u0000')
+  // Along the list from one row, as far as it goes that way.
+  const walk = useRef<Omit<Walk, 'at'>>({
+    go: (row) => { const to = idsRef.current[row]; if (to) setSel(to) },
+    reach: (from, dir, by) => {
+      const list = idsRef.current
+      if (!spatial.current) return dir === 'down' || dir === 'up' ? rowAfter(from, dir, by, list.length) : from
+      let at = list[from]
+      // Into a grid nobody is in yet the first step is onto its first.
+      for (let n = at ? by : by - 1; n > 0; n--) {
+        const to = nearest(list, (at ??= list[0]), dir)
+        if (!to) break
+        at = to
+      }
+      return list.indexOf(at ?? list[0])
+    },
+  })
 
   // The selection stays on a real row; when its row goes, it stays at the same place.
   useEffect(() => {
@@ -105,27 +122,31 @@ export function useListKeys(ids: Id[], on: (k: ListKey) => boolean | void, enabl
       const s = current()
       if (!s) return
       const action = actionFor(e, 'list', s.settings)
-      if (!action) return
       const list = idsRef.current
       const cur = selRef.current
       const i = cur ? list.indexOf(cur) : -1
-      let handled = true
-      const dir = DIRS[action]
+      // Left and right are a step only in a grid; a list may have a use of its own for them.
+      const step = !!action && STEP.test(action) && (spatial.current || action === 'list.down' || action === 'list.up')
       // Moving the selection takes the keyboard back from a control reached with Tab.
-      if (dir && tabbed) {
+      if (step && tabbed) {
         if (document.activeElement === tabbed) (tabbed as HTMLElement).blur()
         tabbed = null
       }
-      if (dir && spatial.current) {
-        const next = i >= 0 ? nearest(list, cur as Id, dir) : list[0] ?? null
-        if (next) setSel(next)
-      } else if (dir === 'left' || dir === 'right') handled = false
-      else if (action === 'list.down') setSel(list[Math.min(i + 1, list.length - 1)] ?? null)
-      else if (action === 'list.up') setSel(list[Math.max(i - 1, 0)] ?? null)
-      else if (action === 'list.top') setSel(list[0] ?? null)
-      else if (action === 'list.bottom') setSel(list[list.length - 1] ?? null)
+      if (walkKey(e, step ? action : null, { ...walk.current, at: i })) {
+        e.preventDefault()
+        recordUse(action ?? 'list.count')
+        return
+      }
+      // Left and right may be somebody else's step, as the calendar's days, with the number typed for it.
+      if (!action || action === 'list.left' || action === 'list.right') return
+      let handled = true
+      const n = takeAhead()
+      if (action === 'list.top') setSel(list[0] ?? null)
+      // With a number that row, as in Vim.
+      else if (action === 'list.bottom') setSel(list[n ? Math.min(n, list.length) - 1 : list.length - 1] ?? null)
       else handled = onRef.current({ action, id: i >= 0 ? cur : null, index: i, e }) !== false
       if (handled) {
+        steering(true)
         e.preventDefault()
         recordUse(action)
       }
@@ -140,6 +161,13 @@ export function useListKeys(ids: Id[], on: (k: ListKey) => boolean | void, enabl
   useEffect(() => {
     if (sel) reveal(document.querySelector(`[data-row="${CSS.escape(sel)}"]`))
   }, [sel])
+
+  // The numbers beside the rows go by where the keys are.
+  useEffect(() => {
+    if (!enabled) return
+    return steer({ ids: () => idsRef.current, at: () => (selRef.current ? idsRef.current.indexOf(selRef.current) : -1), reach: (...x) => walk.current.reach(...x), grid: () => spatial.current })
+  }, [enabled])
+  useEffect(() => { if (enabled) number() }, [key, sel, enabled])
 
   return { sel, setSel }
 }

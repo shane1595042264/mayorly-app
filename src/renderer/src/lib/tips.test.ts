@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, DEFAULT_HOTKEYS, type Settings } from '@core/index'
+import { DEFAULT_SETTINGS, DEFAULT_HOTKEYS, firstRunState, migrate, ownSettings, type Settings } from '@core/index'
 import { describeTip, pressesTip, tip } from './tips'
 import { hotkeyLabel } from './keys'
 
@@ -46,8 +46,17 @@ describe('tips', () => {
   })
 
   it('tips and the key echo are on by default and force mode waits to be asked for, each on its own key', () => {
-    expect(settings.tips).toEqual({ on: true, force: false, echo: true })
+    expect(settings.tips).toEqual({ on: true, force: false, echo: true, letters: true, rows: 'keys', digits: 'tabs' })
     expect(settings.hotkeys.tipsForce).toBe('Ctrl+Alt+.')
     expect(settings.hotkeys.tips).toBe('Ctrl+Alt+,')
+  })
+  it('a save from before the letters has them, and what nobody can choose is as at first', () => {
+    const read = (tips: unknown) => migrate({ ...structuredClone(firstRunState(0, () => 'x')), settings: { ...settings, tips } })!
+    // As a launch does it.
+    const was = (tips: unknown) => ownSettings(read(tips), 'mac').settings.tips
+    expect(read({ on: false, force: false, echo: true }).settings.tips.letters).toBe(true)
+    expect(was({ on: false, force: false, echo: true })).toEqual({ on: false, force: false, echo: true, letters: true, rows: 'keys', digits: 'tabs' })
+    expect(was({ on: true, force: false, echo: true, letters: false, rows: 'always', digits: 'rows' })).toMatchObject({ letters: false, rows: 'always', digits: 'rows' })
+    expect(was({ on: true, force: false, echo: true, rows: 'sideways', digits: 4 })).toMatchObject({ letters: true, rows: 'keys', digits: 'tabs' })
   })
 })

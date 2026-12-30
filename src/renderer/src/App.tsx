@@ -24,6 +24,7 @@ import { ImpactLayer } from './hud/Impact'
 import { Tips } from './hud/Tips'
 import { VoiceBoardLayer } from './hud/VoiceBoard'
 import { KeyCast } from './hud/KeyCast'
+import { Letters, lettersBy } from './hud/Letters'
 import { lastImpact, withEffect } from '../../shared/impact'
 import type { EyeShow, ImpactEffect, VoiceBoard } from '../../shared/bridge'
 import { shownCoins } from './lib/coinView'
@@ -872,6 +873,8 @@ export function App() {
       {s && <Tips enabled={!layout.compact || shown !== 'field'} tips={s.settings.tips} hotkeys={s.settings.hotkeys} rules={s.settings.autoSwitch} talk={s.settings.voice.talk} eyes={s.settings.eyes.on} />}
       {/* The keys pressed in a panel, echoed, with a combo; the field hears no keys. */}
       <KeyCast enabled={!!s?.settings.tips.echo && shown !== 'field'} />
+      {/* After it, so that a letter that goes to a field is echoed as any key is. */}
+      {s && <Letters on={shown === 'deck' || shown === 'drawer'} of=".deck, .drawer" by={lettersBy(s.settings)} />}
 
       <AnimatePresence>
         {shown === 'plus' && <PlusMenu key="plus" s={s} close={close} open={setMode} stage={stagePlus} />}

@@ -47,7 +47,7 @@ export function FileView({ task, files, at, on, look, fixed }: FileViewProps) {
   }
   return createPortal(
     <div className="file-view-wrap" data-hit onMouseDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) look(null) }} onKeyDown={keys}>
-      <div className="file-view" ref={box} role="dialog" aria-modal="true" aria-label={`${on.name}, on ${task.title}`} tabIndex={-1}>
+      <div className="file-view" ref={box} role="dialog" aria-modal="true" aria-label={`${on.name}, on ${task.title}`} data-letters="file" tabIndex={-1}>
         <header className="file-view-head">
           {fixed ? <span className="file-view-name">{on.name}</span> : <Name key={on.id} task={task.id} f={on} />}
           <span className="file-view-facts">{[files.length > 1 && `${i + 1} of ${files.length}`, on.w && on.h && `${on.w} x ${on.h}`, sizeSaid(on.size)].filter(Boolean).join(', ')}</span>
@@ -75,7 +75,7 @@ function Name({ task, f }: { task: string; f: FileRef }) {
     else if (name !== f.name) filesShell().act({ type: 'task/file-rename', id: task, fileId: f.id, name })
   }
   useLeave(keep)
-  return <input className="file-view-name" value={value} aria-label="Name" maxLength={120} spellCheck={false} onChange={(e) => setValue(e.target.value)} onBlur={keep} onKeyDown={(e) => { if (isEnter(e)) e.currentTarget.blur() }} />
+  return <input data-field="title" className="file-view-name" value={value} aria-label="Name" maxLength={120} spellCheck={false} onChange={(e) => setValue(e.target.value)} onBlur={keep} onKeyDown={(e) => { if (isEnter(e)) e.currentTarget.blur() }} />
 }
 
 function Shown({ f }: { f: FileRef }) {

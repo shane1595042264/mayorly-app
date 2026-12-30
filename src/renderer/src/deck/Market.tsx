@@ -5,7 +5,9 @@ import { balance, marketBought, marketList, purchases, MARKET_UNDO_MS, type Mark
 import { art } from '../lib/art'
 import { useShownCoins } from '../lib/coinView'
 import { keyLabel, keysFor } from '../lib/keymap'
+import { lettered } from '../lib/letters'
 import { useListKeys } from '../lib/listkeys'
+import { useEscape } from '../lib/marks'
 import { noteOrigin } from '../lib/origin'
 import { sfx } from '../lib/sound'
 import { dispatch, useNow } from '../store'
@@ -729,6 +731,7 @@ function EditItem({ it, done }: { it: MarketItem; done: () => void }) {
   // Save waits on an emptied price box, as Add does.
   const [priceOk, setPriceOk] = useState(true)
   const [note, setNote] = useState(it.note ?? '')
+  useEscape(true, done)
   const save = () => {
     // An empty title or price is not saved: the box stays open and says so.
     if (!title.trim() || !priceOk) return sfx.nope()
@@ -739,12 +742,10 @@ function EditItem({ it, done }: { it: MarketItem; done: () => void }) {
   return (
     <form
       className="market-edit"
+      {...lettered(true)}
       onSubmit={(e) => { e.preventDefault(); save() }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation()
-          done()
-        } else if (isEnter(e) && (e.target as HTMLElement).tagName === 'INPUT') {
+        if (isEnter(e) && (e.target as HTMLElement).tagName === 'INPUT') {
           e.preventDefault()
           save()
         }

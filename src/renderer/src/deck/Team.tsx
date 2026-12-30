@@ -7,6 +7,7 @@ import { LEADS, mates, ROLE, wroteWords, type AiSession, type JobView, type Lead
 import { isEnter } from '../../../shared/ime'
 import { howLong, spentUntil, whenOf, type UsageView } from '../../../shared/usage'
 import { bridge } from '../bridge'
+import { field } from '../lib/letters'
 import { PLAN_LOOK } from '../lib/planLook'
 import { PremiumNote, PremiumTag, usePremium } from '../lib/premium'
 import { sfx } from '../lib/sound'
@@ -108,7 +109,7 @@ function Role({ id, value, set }: { id: PlanId; value: string; set: (role: strin
     if (text.trim() !== value) set(text.trim())
   }
   useLeave(keep)
-  return <input value={text} maxLength={200} placeholder={ROLE[id]} aria-label={`What ${PLAN_NAME[id]} is for`} onChange={(e) => setText(e.target.value)} onBlur={keep} onKeyDown={(e) => isEnter(e) && e.currentTarget.blur()} />
+  return <input {...field('')} value={text} maxLength={200} placeholder={ROLE[id]} aria-label={`What ${PLAN_NAME[id]} is for`} onChange={(e) => setText(e.target.value)} onBlur={keep} onKeyDown={(e) => isEnter(e) && e.currentTarget.blur()} />
 }
 
 const STATE: Record<TeamState, { icon: Icon; says: string }> = { runs: { icon: Play, says: 'On it' }, done: { icon: Check, says: 'Done' }, failed: { icon: X, says: 'Not done' }, stopped: { icon: Stop, says: 'Stopped' } }

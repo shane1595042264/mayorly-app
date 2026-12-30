@@ -5,6 +5,7 @@ import { comesText } from '@core/calevents'
 import { dayAt } from '@core/when'
 import { dayTimeLabel, runningOn, troubleWords, whenLabel, type Trouble, type Worked } from '../../../shared/daylayout'
 import { isEnter } from '../../../shared/ime'
+import { field, lettered, writing } from '../lib/letters'
 import { tip } from '../lib/tips'
 import { useLeave } from '../lib/useLeave'
 import { dispatch } from '../store'
@@ -34,7 +35,7 @@ export interface Acts {
 /** Why an entry stands among the plan's troubles, with the day it was due. */
 export const whyOf = (t: Trouble, late: boolean, tz: string) => troubleWords(t, late, t.entry.due != null ? dayTimeLabel(t.entry.due, tz) : null)
 
-export function CalPanel({ s, shown, late, tz, acts, naming, named }: { s: MayorlyState; shown: Shown; late: Trouble[]; tz: string; acts: Acts; naming: number; named: () => void }) {
+export function CalPanel({ s, shown, late, tz, acts, naming, named, inside, enter }: { s: MayorlyState; shown: Shown; late: Trouble[]; tz: string; acts: Acts; naming: number; named: () => void; /** The keys are in here, and how they get in with the cursor. */ inside: boolean; enter: () => void }) {
   const e = shown.kind === 'entry' ? shown.entry : shown.kind === 'worked' ? shown.named.entry : shown.item.kind === 'external' ? null : shown.item.entry
   const box = useRef<HTMLElement>(null)
   const id = shown.kind === 'item' ? shown.item.id : shown.kind === 'entry' ? shown.entry.id : shown.worked.id
@@ -48,7 +49,7 @@ export function CalPanel({ s, shown, late, tz, acts, naming, named }: { s: Mayor
   const clear = e && <button type="button" className="btn ghost" onClick={() => acts.clear(e)} {...tip('list.clear', 'clear what you are on; j and k pick it')}><Check size={14} /> Clear</button>
   const sheet = e && <TaskSheet key={`sheet:${e.id}`} s={s} e={e} live={running} />
   const head = (kicker: string, title: string, says: ReactNode, buttons: ReactNode) => (
-    <section className="cal-sel" ref={box}>
+    <section className="cal-sel" ref={box} {...lettered(inside && !!e)} onFocus={(ev) => { if (writing(ev.target)) enter() }}>
       <h3 className="side-title caps">{kicker}</h3>
       {e ? <Name key={`name:${e.id}`} e={e} title={title} naming={naming} done={named} /> : <p className="cal-sel-title">{title}</p>}
       <div className="field-help">{says}</div>
@@ -128,7 +129,7 @@ function Name({ e, title, naming, done }: { e: Entry; title: string; naming: num
   }
   // Another item picked with a key, or the deck closed by its own, takes the box away with the cursor in it.
   useLeave(keep)
-  if (text === null) return <p className="cal-sel-title" onDoubleClick={start} title="Double-click to rename">{title}</p>
+  if (text === null) return <p className="cal-sel-title" data-press="dblclick" {...field('title')} onDoubleClick={start} title="Double-click to rename">{title}</p>
   return (
     <input
       className="cal-name"

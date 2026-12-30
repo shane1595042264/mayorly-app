@@ -11,6 +11,7 @@ import { ArtIcon, Pixel } from '../lib/Pixel'
 import { hotkeyLabel } from '../lib/keys'
 import { actionFor, keyLabel, keymapOpen, keysFor, recordUse } from '../lib/keymap'
 import { useListKeys } from '../lib/listkeys'
+import { useEscape } from '../lib/marks'
 import { sfx } from '../lib/sound'
 import { current, dispatch, useNow } from '../store'
 import { useShownCoins } from '../lib/coinView'
@@ -117,6 +118,7 @@ function CouchList({ s }: { s: MayorlyState }) {
   const [draft, setDraft] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
+  useEscape(open !== null, () => setOpen(null))
   const [flights, setFlights] = useState<Flight[]>([])
   const purse = useRef<HTMLDivElement>(null)
   const price = COUCH_COINS_PER_TOMATO
