@@ -97,7 +97,7 @@ function CouchList() {
           const sitting = s.desk.status !== 'idle' && onDeskId(s) === x.id
           return (
             <SwipeRow key={x.id} i={i} right={clearSwipe(x.id)} acts={couchSwipes(x.id, sitting)} style={{ '--rest': 'var(--accent)' } as CSSProperties}>
-              <div className="row chore-line">
+              <div className="row chore-line" data-task={x.id}>
                 <Tick title={x.title} onDone={() => clearTask(x.id)} />
                 <button type="button" className="chore-open" onClick={() => { tap(); openTask(x.id) }}>
                   <span className="row-main">

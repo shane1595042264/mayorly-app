@@ -1,16 +1,20 @@
+import { lazy, Suspense, useSyncExternalStore } from 'react'
 import { DownloadSimple } from '@phosphor-icons/react'
 import { accountsAvailable, useAccount } from '../account'
 import { tap } from '../feel'
 import { web } from '../platform'
 import { currentEngine } from '../store'
 import { saveCopy, setRinging, useRinging } from '../web'
-import { WEB_KEYS } from '../webkeys'
+import { keyboard, onKeys } from '../webkeys'
 import { Toggle } from './parts'
+
+const KeySettings = web ? lazy(() => import('./KeySettings')) : null
 
 /** Mayorly in a browser: whether it may ring there, keeping it at hand, and that a list nobody signed in for is in this browser alone. */
 export function ThisBrowser() {
   const r = useRinging()
   const { account } = useAccount()
+  const hasKeys = useSyncExternalStore(onKeys, keyboard)
   if (!web) return null
   const says =
     r.can === 'home' ? 'Add Mayorly to your Home Screen first: Share, Add to Home Screen' :
@@ -30,15 +34,13 @@ export function ThisBrowser() {
         {!account && (
           <div className="row">
             <span className="row-main">
-              <span className="row-title">Your list is in this browser alone</span>
+              <span className="row-title" style={{ whiteSpace: 'normal' }}>Your list is in this browser alone</span>
               <span className="row-sub wrap">{accountsAvailable ? 'Clearing its data clears your list. Sign in and it is on all your devices.' : 'Clearing its data clears your list.'}</span>
             </span>
             <button type="button" className="btn" style={{ height: 36 }} aria-label="Save a copy as a file" onClick={() => { tap(); saveCopy(currentEngine()) }}><DownloadSimple size={16} />Copy</button>
           </div>
         )}
-        <div className="row">
-          <span className="row-main"><span className="row-title">Keys</span><span className="row-sub wrap">{WEB_KEYS.map(([k, does]) => `${k}: ${does}`).join('. ')}.</span></span>
-        </div>
+        {hasKeys && KeySettings && <Suspense fallback={null}><KeySettings /></Suspense>}
       </div>
       <p className="help">Install it from the browser's menu and it opens in a window of its own. It opens with no network too, and catches up once there is one.</p>
     </section>

@@ -18,8 +18,8 @@ const brings = (file: string): string[] =>
     .flatMap(([, , spec]) => at(file, spec) ?? [])
 
 /** Every file the page begins with, and by way of whom. */
-function first(): Map<string, string[]> {
-  const by = new Map<string, string[]>([['src/phone/main.tsx', []]])
+function first(start = 'src/phone/main.tsx'): Map<string, string[]> {
+  const by = new Map<string, string[]>([[start, []]])
   for (const [file, way] of by) for (const x of brings(file)) if (!by.has(x)) by.set(x, [...way, file])
   return by
 }
@@ -29,7 +29,15 @@ it('opens without what it does not need for that', () => {
   // It walks at all.
   expect(files.size).toBeGreaterThan(150)
   expect([...files.keys()]).toContain('src/core/reducer.ts')
-  for (const heavy of ['src/shared/voice.ts', 'src/shared/more.ts', 'src/shared/edits.ts', 'src/shared/siri.ts', 'src/shared/tell.ts', 'src/phone/siri.ts', 'src/shared/ask.ts']) {
+  for (const heavy of ['src/shared/voice.ts', 'src/shared/more.ts', 'src/shared/edits.ts', 'src/shared/siri.ts', 'src/shared/tell.ts', 'src/phone/siri.ts', 'src/shared/ask.ts',
+    'src/phone/keylayer.ts', 'src/phone/ui/Keys.tsx', 'src/phone/ui/KeySettings.tsx',
+    'src/renderer/src/lib/lettersFor.ts', 'src/renderer/src/lib/count.ts', 'src/renderer/src/lib/keymap.ts', 'src/renderer/src/lib/commands.ts']) {
     expect(files.has(heavy) ? [...files.get(heavy)!, heavy].join('\n  ') : 'later', heavy).toBe('later')
   }
+})
+
+it('shares the counters and letters without importing the desktop commands', () => {
+  const files = first('src/phone/keylayer.ts')
+  for (const shared of ['count', 'lettersFor']) expect(files.has(`src/renderer/src/lib/${shared}.ts`)).toBe(true)
+  expect([...files.keys()].filter((f) => /\/(keymap|commands)\.tsx?$/.test(f))).toEqual([])
 })

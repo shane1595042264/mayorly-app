@@ -380,7 +380,7 @@ function ItemMenu({ id, onClose, onBuy, onEdit, onRemove }: { id: string; onClos
       <p className="mk-sheet-line"><Price n={it.price} /><span>{b.count ? `Bought ${b.count === 1 ? 'once,' : `${b.count} times, last`} ${agoLabel(b.lastAt ?? now, now)}` : 'Never bought'}</span></p>
       {it.note && <p className="mk-sheet-note">{it.note}</p>}
       <div className="menu">
-        <button type="button" disabled={!can} data-armed={sure || undefined} onClick={() => { if (yes()) onBuy(it) }}>
+        <button type="button" data-field="go" disabled={!can} data-armed={sure || undefined} onClick={() => { if (yes()) onBuy(it) }}>
           <span className="mk-slot"><Coin /></span>{!can ? `${need} more ${coinsWord(need)} to buy it` : sure ? 'Tap again to buy it' : `Buy it for ${it.price} ${coinsWord(it.price)}`}
         </button>
         <button type="button" onClick={() => onEdit(it)}><PencilSimple size={20} />Change it</button>
@@ -458,15 +458,15 @@ function ItemForm({ item, first, onClose, onAdded }: { item: MarketItem | null; 
       action={typing ? <button type="button" className="btn" onMouseDown={(e) => e.preventDefault()} onClick={() => (document.activeElement as HTMLElement | null)?.blur()}>Done</button> : undefined}>
       {gone && <p className="cal-sheet-note danger cal-first">Taken off on another device. Save puts it back.</p>}
       <label className="label" htmlFor="mk-title">What it is</label>
-      <textarea ref={field} id="mk-title" className="field entry-title" rows={title.length > 32 ? 2 : 1} value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))} placeholder="Empower the next game" autoComplete="off" enterKeyHint="done" onKeyDown={(e) => { if (isEnter(e)) { e.preventDefault(); field.current?.blur() } }} aria-invalid={tried && missing} aria-describedby={tried && missing ? 'mk-title-problem' : undefined} />
+      <textarea ref={field} id="mk-title" data-field="title" className="field entry-title" rows={title.length > 32 ? 2 : 1} value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))} placeholder="Empower the next game" autoComplete="off" enterKeyHint="done" onKeyDown={(e) => { if (isEnter(e)) { e.preventDefault(); field.current?.blur() } }} aria-invalid={tried && missing} aria-describedby={tried && missing ? 'mk-title-problem' : undefined} />
       {tried && missing && <p id="mk-title-problem" className="error" role="alert">It needs a name.</p>}
       <span className="label" id="mk-price-label">Price</span>
       <PriceField value={price} set={setPrice} onTyping={setTyping} />
       <p className="help mk-price-help">{price} {price === 1 ? 'tomato' : 'tomatoes'} at the desk, about {span(price * s.settings.focusMin * 60_000)}. You have {have} {coinsWord(have)}.</p>
       <label className="label" htmlFor="mk-note">When it is allowed</label>
-      <textarea id="mk-note" className="field" rows={2} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))} enterKeyHint="done" onKeyDown={(e) => { if (isEnter(e)) { e.preventDefault(); e.currentTarget.blur() } }} placeholder="Optional: after the essay is handed in" />
+      <textarea id="mk-note" data-field="note" className="field" rows={2} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))} enterKeyHint="done" onKeyDown={(e) => { if (isEnter(e)) { e.preventDefault(); e.currentTarget.blur() } }} placeholder="Optional: after the essay is handed in" />
       <div className="btn-row cal-form-actions">
-        <button type="button" className="btn white" onClick={save}>{item ? 'Save' : 'Put it up for sale'}</button>
+        <button type="button" className="btn white" data-field="go" onClick={save}>{item ? 'Save' : 'Put it up for sale'}</button>
       </div>
     </Sheet>
   )

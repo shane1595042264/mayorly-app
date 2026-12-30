@@ -108,7 +108,7 @@ export function TaskRow({ e, i, now, onTap, still, children }: { e: Entry; i: nu
   const s = useMayorly()
   return (
     <SwipeRow i={i} right={clearSwipe(e.id)} acts={taskSwipes(e.id)} still={still} style={{ '--rest': colorOf(s, e) } as CSSProperties}>
-      <div className="row chore-line">
+      <div className="row chore-line" data-task={e.id}>
         <Tick title={e.title} onDone={() => clearTask(e.id)} />
         <button type="button" className="chore-open" onClick={onTap}>
           <span className="row-main">
@@ -177,9 +177,9 @@ function EntryBody({ s, e, seen, go }: { s: State; e: Entry; seen: Seen | null; 
       <div className="task-acts">
         {runningOn(s, e.id)
           ? <button type="button" className="btn white" disabled><Play size={18} weight="fill" />On the desk now</button>
-          : <button type="button" className="btn white" onClick={go(startTask)}><Play size={18} weight="fill" />{onDesk ? 'Go on with it' : 'Start now'}</button>}
-        <button type="button" className="btn" onClick={go(clearTask)}><Check size={18} />Clear</button>
-        {!onDesk && <button type="button" className="btn" onClick={go(putOff)}><SunHorizon size={18} />{isPutOff(e, now) ? 'Today' : 'Tomorrow'}</button>}
+          : <button type="button" className="btn white" data-field="go" onClick={go(startTask)}><Play size={18} weight="fill" />{onDesk ? 'Go on with it' : 'Start now'}</button>}
+        <button type="button" className="btn" data-field="clear" onClick={go(clearTask)}><Check size={18} />Clear</button>
+        {!onDesk && <button type="button" className="btn" data-field="later" onClick={go(putOff)}><SunHorizon size={18} />{isPutOff(e, now) ? 'Today' : 'Tomorrow'}</button>}
       </div>
       <TalkOf e={e} />
       <Next t={e} />
@@ -190,7 +190,7 @@ function EntryBody({ s, e, seen, go }: { s: State; e: Entry; seen: Seen | null; 
       {!!e.filled?.length && (
         <p className="help task-filled">
           <Robot size={16} aria-hidden /> <span>Filled in by the AI: {filledNames(e)}.</span>
-          <button type="button" className="btn small" onClick={() => { tap(); act({ type: 'entry/unfill', id: e.id }) }}>Take it off</button>
+          <button type="button" className="btn small" data-field="unfill" onClick={() => { tap(); act({ type: 'entry/unfill', id: e.id }) }}>Take it off</button>
         </p>
       )}
       <div className="task-pair">
@@ -206,12 +206,12 @@ function EntryBody({ s, e, seen, go }: { s: State; e: Entry; seen: Seen | null; 
         </div>
         <div>
           <label className="label" htmlFor="task-est">Estimate, minutes</label>
-          <Kept id="task-est" className="field num" numeric value={e.estimateMin ? String(e.estimateMin) : ''} placeholder="None" onKeep={(v) => update({ estimateMin: Number(v) > 0 ? Number(v) : null })} />
+          <Kept id="task-est" data-field="takes" className="field num" numeric value={e.estimateMin ? String(e.estimateMin) : ''} placeholder="None" onKeep={(v) => update({ estimateMin: Number(v) > 0 ? Number(v) : null })} />
         </div>
         {sections.length > 0 && (
           <div className="is-wide">
             <label className="label" htmlFor="task-section">Section</label>
-            <select id="task-section" className="field" value={sectionOf(s, e)?.id ?? ''} onChange={(ev) => { tap(); update({ sectionId: ev.target.value || null }) }}>
+            <select id="task-section" data-field="section" className="field" value={sectionOf(s, e)?.id ?? ''} onChange={(ev) => { tap(); update({ sectionId: ev.target.value || null }) }}>
               <option value="">None</option>
               {sections.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
@@ -223,8 +223,8 @@ function EntryBody({ s, e, seen, go }: { s: State; e: Entry; seen: Seen | null; 
       <Cues t={e} hint="after 20 minutes: read the hint" />
       <Place s={s} e={e} seen={seen} />
       <div className="menu task-end">
-        <button type="button" onClick={go((id) => { act({ type: 'entry/duplicate', id }); showToast(`Copied: ${e.title}`, { name: e.title }) })}><CopySimple size={20} />Make a copy</button>
-        <button type="button" onClick={() => { tap(); void navigator.clipboard.writeText(tasksMarkdown(current(), { only: [e.id], days: false })).then(() => showToast('Copied as text'), () => refuse()) }}><Copy size={20} />Copy as text</button>
+        <button type="button" data-field="twin" onClick={go((id) => { act({ type: 'entry/duplicate', id }); showToast(`Copied: ${e.title}`, { name: e.title }) })}><CopySimple size={20} />Make a copy</button>
+        <button type="button" data-field="copy" onClick={() => { tap(); void navigator.clipboard.writeText(tasksMarkdown(current(), { only: [e.id], days: false })).then(() => showToast('Copied as text'), () => refuse()) }}><Copy size={20} />Copy as text</button>
         <KeepAsRecipe e={e} />
         <button type="button" className="danger" data-armed={armed || undefined} onClick={() => { if (yes()) go(deleteTask)() }}>
           <Trash size={20} />{armed ? (crop >= 0.1 ? 'Delete: its tomatoes go too' : 'Tap again to delete') : 'Delete'}
@@ -254,8 +254,8 @@ function OverBody({ s, e, go }: { s: State; e: Entry; go: Go }) {
       </p>
       <div className="task-acts">
         {thrown
-          ? <button type="button" className="btn white" onClick={go(restoreTask)}><ArrowCounterClockwise size={18} />Put it back</button>
-          : <button type="button" className="btn white" onClick={go(reopenTask)}><ArrowCounterClockwise size={18} />Open it again</button>}
+          ? <button type="button" className="btn white" data-field="go" onClick={go(restoreTask)}><ArrowCounterClockwise size={18} />Put it back</button>
+          : <button type="button" className="btn white" data-field="go" onClick={go(reopenTask)}><ArrowCounterClockwise size={18} />Open it again</button>}
       </div>
       {!!e.notes?.trim() && <><h3 className="section-title">Notes</h3><p className="past-notes"><Linked text={e.notes} /></p></>}
       {steps.length > 0 && (
@@ -283,7 +283,7 @@ function CouchBody({ s, x, go }: { s: State; x: LeisureItem; go: Go }) {
       <>
         <p className="task-name"><Linked text={x.title} /></p>
         <p className="help">{x.doneAt ? `Cleared ${dayTimeLabel(x.doneAt, s.settings.calendar.tz)}.` : 'Taken off the list.'}</p>
-        <div className="task-acts"><button type="button" className="btn white" onClick={go(reopenTask)}><ArrowCounterClockwise size={18} />Back on the list</button></div>
+        <div className="task-acts"><button type="button" className="btn white" data-field="go" onClick={go(reopenTask)}><ArrowCounterClockwise size={18} />Back on the list</button></div>
       </>
     )
   }
@@ -293,8 +293,8 @@ function CouchBody({ s, x, go }: { s: State; x: LeisureItem; go: Go }) {
       <div className="task-acts">
         {runningOn(s, x.id)
           ? <button type="button" className="btn white" disabled><Play size={18} weight="fill" />On the desk now</button>
-          : <button type="button" className="btn white" onClick={go(startTask)}><Play size={18} weight="fill" />{onDesk ? 'Go on with it' : 'Sit down now'}</button>}
-        <button type="button" className="btn" onClick={go(clearTask)}><Check size={18} />Clear</button>
+          : <button type="button" className="btn white" data-field="go" onClick={go(startTask)}><Play size={18} weight="fill" />{onDesk ? 'Go on with it' : 'Sit down now'}</button>}
+        <button type="button" className="btn" data-field="clear" onClick={go(clearTask)}><Check size={18} />Clear</button>
       </div>
       <Next t={x} />
       <Checklist t={x} />
@@ -312,7 +312,7 @@ function CouchBody({ s, x, go }: { s: State; x: LeisureItem; go: Go }) {
 
 /** The name, as large as a heading and typed in where it stands. */
 function Title({ value, max, onKeep }: { value: string; max: number; onKeep: (title: string) => void }) {
-  return <Kept className="field task-name" label="Title" value={value} max={max} onKeep={(v) => { const title = v.replace(/\s+/g, ' ').trim(); if (!title) return false; onKeep(title) }} />
+  return <Kept className="field task-name" data-field="title" label="Title" value={value} max={max} onKeep={(v) => { const title = v.replace(/\s+/g, ' ').trim(); if (!title) return false; onKeep(title) }} />
 }
 
 type Has = { id: string; title: string; files?: FileRef[]; notes?: string; subtasks?: Subtask[]; cues?: string[]; next?: string }
@@ -322,7 +322,7 @@ function Next({ t }: { t: Has }) {
   return (
     <>
       <h3 className="section-title">Next</h3>
-      <Kept className="field is-line" label="Next, where you left off" value={t.next ?? ''} max={200} placeholder="Where you left off, for when you come back" onKeep={(text) => act({ type: 'entry/next', id: t.id, text: text.replace(/\s+/g, ' ') })} />
+      <Kept className="field is-line" label="Next, where you left off" data-field="next" value={t.next ?? ''} max={200} placeholder="Where you left off, for when you come back" onKeep={(text) => act({ type: 'entry/next', id: t.id, text: text.replace(/\s+/g, ' ') })} />
     </>
   )
 }
@@ -335,7 +335,7 @@ function Tags({ s, e }: { s: State; e: Entry }) {
   return (
     <>
       <h3 className="section-title" id="task-tags">Tags</h3>
-      <Kept className="field is-line" label="Tags" value={has.map((x) => `#${x}`).join(' ')} placeholder="phone, errand" onKeep={(text) => set(typedTags(text))} />
+      <Kept className="field is-line" label="Tags" data-field="tags" value={has.map((x) => `#${x}`).join(' ')} placeholder="phone, errand" onKeep={(text) => set(typedTags(text))} />
       {(has.length > 0 || more.length > 0) && (
         <div className="cal-chips" role="group" aria-labelledby="task-tags">
           {has.map((x) => <button key={x} type="button" className="cal-chip pick" aria-pressed onClick={() => { tap(); set(has.filter((y) => y !== x)) }}>{x}</button>)}
@@ -359,7 +359,7 @@ function Waits({ s, e }: { s: State; e: Entry }) {
         {chip('A reply', e.wait?.said === 'a reply', 'for a reply')}
         {chip('Someday', e.wait?.kind === 'someday', 'someday')}
       </div>
-      <Kept className="field is-line" label="Waits for" value={is} max={160} placeholder="Or say what, or another task's name" onKeep={(text) => { if (text.trim() !== is) set(text) }} />
+      <Kept className="field is-line" label="Waits for" data-field="wait" value={is} max={160} placeholder="Or say what, or another task's name" onKeep={(text) => { if (text.trim() !== is) set(text) }} />
     </>
   )
 }
@@ -368,7 +368,7 @@ function Notes({ t }: { t: Has }) {
   return (
     <>
       <h3 className="section-title">Notes</h3>
-      <Kept className="field task-notes" label="Notes" lines value={t.notes ?? ''} max={NOTES_MAX} placeholder="Anything to know about it" onKeep={(text) => act({ type: 'entry/note', id: t.id, text })} />
+      <Kept className="field task-notes" data-field="note" label="Notes" lines value={t.notes ?? ''} max={NOTES_MAX} placeholder="Anything to know about it" onKeep={(text) => act({ type: 'entry/note', id: t.id, text })} />
       <LinkStrip of={[t.title, t.notes, ...(t.subtasks ?? []).map((x) => x.text)]} />
       <Files task={t} onLook={(f) => lookAt(t.id, f)} />
     </>
@@ -393,7 +393,7 @@ function Checklist({ t }: { t: Has }) {
             </Line>
           ))}
         </AnimatePresence>
-        <AddLine label="A new step" placeholder="A step" onAdd={(text) => add([text])} onPaste={(text) => { if (!isList(text)) return false; add(listLines(text)); return true }} />
+        <AddLine label="A new step" data-field="step" placeholder="A step" onAdd={(text) => add([text])} onPaste={(text) => { if (!isList(text)) return false; add(listLines(text)); return true }} />
       </div>
     </>
   )
@@ -412,7 +412,7 @@ function Cues({ t, hint }: { t: Has; hint: string }) {
             <button type="button" className="btn" aria-label={`Delete the rule ${c}`} onClick={() => act({ type: 'entry/cue-delete', id: t.id, index: i })}><X size={16} /></button>
           </Line>
         ))}
-        <AddLine label="A new rule" placeholder={`A rule: ${hint}`} onAdd={(text) => act({ type: 'entry/cue-add', id: t.id, text })} />
+        <AddLine label="A new rule" data-field="cue" placeholder={`A rule: ${hint}`} onAdd={(text) => act({ type: 'entry/cue-add', id: t.id, text })} />
       </div>
     </>
   )
@@ -425,8 +425,8 @@ const Line = ({ className, children }: { className?: string; children: ReactNode
 const capital = (x: string) => x[0].toUpperCase() + x.slice(1)
 
 /** iOS's own picker for a day, saying what it is for while it is empty. */
-const When = ({ type, label, hint, value, onChange }: { type: 'date' | 'datetime-local'; label: string; hint: string; value: string; onChange: (value: string) => void }) => (
-  <div className={`when-box ${value ? '' : 'is-empty'}`} data-hint={hint}><input className="field num" type={type} aria-label={label} value={value} onChange={(ev) => onChange(ev.target.value)} /></div>
+const When = ({ type, label, hint, value, onChange, 'data-field': field }: { 'data-field'?: string; type: 'date' | 'datetime-local'; label: string; hint: string; value: string; onChange: (value: string) => void }) => (
+  <div className={`when-box ${value ? '' : 'is-empty'}`} data-hint={hint}><input data-field={field} className="field num" type={type} aria-label={label} value={value} onChange={(ev) => onChange(ev.target.value)} /></div>
 )
 
 /** When it is due and the first day it may be planned on: a tap for the days said most, a field for the rest. */
@@ -479,42 +479,42 @@ function Days({ e, now, tz, update }: { e: Entry; now: number; tz: string; updat
         {days.map((d) => chip(d.label, e.due === endOf(d.day, tz), () => update({ due: endOf(d.day, tz) })))}
         {chip('None', e.due == null, () => update({ due: null }))}
       </div>
-      <When type="datetime-local" label="Due, day and time" hint="Another day, or a time" value={due ? `${due.date}T${due.time}` : ''} onChange={setDue} />
+      <When type="datetime-local" label="Due, day and time" data-field="due" hint="Another day, or a time" value={due ? `${due.date}T${due.time}` : ''} onChange={setDue} />
       <h3 className="section-title" id="task-often">Comes back{e.repeat && <span>{oftenSaid(e.repeat)}</span>}</h3>
       <div className="cal-chips" role="group" aria-labelledby="task-often">
         {chip('Once', !e.repeat, () => { setPicking(false); update({ repeat: null }) })}
         {oftenOffered(e, now, tz).map((o) => chip(o.label, oftenSaid(e.repeat) === oftenSaid(o.repeat), () => update({ repeat: o.repeat })))}
-        <button type="button" className="cal-chip pick" aria-expanded={picking} onClick={() => { tap(); setPicking(!picking) }}>Other</button>
+        <button type="button" className="cal-chip pick" aria-expanded={picking} data-field="often" onClick={() => { tap(); setPicking(!picking) }}>Other</button>
       </div>
       {picking && <RepeatPicker value={e.repeat ?? null} due={e.due ? dayAt(e.due, tz) : null} today={dayAt(now, tz)} from="This one is for" onChange={(w) => update({ repeat: w.repeat, ...(w.due && w.repeat ? { due: epochOf({ day: w.due, min: e.due ? wallClock(e.due, tz).minutes : null }, tz), notBefore: w.due > dayAt(now, tz) ? epochOf({ day: w.due, min: null }, tz, 'start') : null } : {}) })} />}
-      {e.repeat && <button type="button" className="btn task-skip" onClick={() => { tap(); skipTask(e.id) }}><SkipForward size={18} />Skip this one</button>}
+      {e.repeat && <button type="button" className="btn task-skip" data-field="skip" onClick={() => { tap(); skipTask(e.id) }}><SkipForward size={18} />Skip this one</button>}
       <h3 className="section-title" id="task-first">Not before{first !== null && <span>{shortDate(startOfDayIn(first, tz), tz)}</span>}</h3>
       <div className="cal-chips" role="group" aria-labelledby="task-first">
         {chip('Any day', first === null, () => update({ notBefore: null }))}
         {days.slice(1).map((d) => chip(d.label, first !== null && startOfDayIn(first, tz) === d.day, () => update(putOffTo(e, d.day, tz).patch)))}
       </div>
-      <When type="date" label="Not before, a day" hint="Another day" value={first !== null ? toFields(first, tz).date : ''} onChange={setFirst} />
+      <When type="date" data-field="from" label="Not before, a day" hint="Another day" value={first !== null ? toFields(first, tz).date : ''} onChange={setFirst} />
       {no && <p className="error" role="status">{no}</p>}
       <h3 className="section-title" id="task-rings">Remind me{ringsAt(e, now, tz) && <span>{ringsAt(e, now, tz)}</span>}</h3>
       <div className="cal-chips" role="group" aria-labelledby="task-rings">
         {chip('No', !ringsAt(e, now, tz), () => update({ remindAt: null }))}
         {ringsOffered(now, tz, current().settings.reminders.morningMin).map((d) => chip(d.label, e.remindAt === d.at, () => update({ remindAt: d.at })))}
       </div>
-      <When type="datetime-local" label="Remind me, day and time" hint="Another time" value={rings ? `${rings.date}T${rings.time}` : ''} onChange={setRings} />
+      <When type="datetime-local" label="Remind me, day and time" data-field="remind" hint="Another time" value={rings ? `${rings.date}T${rings.time}` : ''} onChange={setRings} />
       {(e.alarm || alarmAt !== null) && (
         <div className="list task-switches">
-          <div className="row"><Alarm size={20} /><span className="row-main"><span className="row-title">As an alarm{alarmAt !== null && !e.remindAt ? `, ${ringSaid(alarmAt, now, tz).replace(/^, rings /, '')}` : ''}</span><span className="row-sub wrap">{words}</span></span><Toggle on={!!e.alarm} onChange={(alarm) => { update({ alarm }); if (alarm) void askAlarm() }} label="Ring as an alarm" /></div>
+          <div className="row" data-field="alarm"><Alarm size={20} /><span className="row-main"><span className="row-title">As an alarm{alarmAt !== null && !e.remindAt ? `, ${ringSaid(alarmAt, now, tz).replace(/^, rings /, '')}` : ''}</span><span className="row-sub wrap">{words}</span></span><Toggle on={!!e.alarm} onChange={(alarm) => { update({ alarm }); if (alarm) void askAlarm() }} label="Ring as an alarm" /></div>
         </div>
       )}
       <h3 className="section-title" id="task-level">Priority</h3>
-      <div className="cal-chips" role="group" aria-labelledby="task-level">
+      <div className="cal-chips" role="group" aria-labelledby="task-level" data-field="level">
         {chip('None', !e.level, () => update({ level: null }))}
         {LEVELS.map((l) => <button key={l} type="button" className="cal-chip pick" aria-pressed={e.level === l} aria-label={capital(levelSaid(l))} onClick={() => { tap(); update({ level: l }) }}><Flag size={14} weight="fill" aria-hidden />{l}</button>)}
       </div>
       <p className="help task-level-help">1 matters most. The calendar goes by it between two that are due at the same time.</p>
       <div className="list task-switches">
         <div className="row"><span className="row-main"><span className="row-title">Up next</span><span className="row-sub wrap">Planned ahead of everything that is due</span></span><Toggle on={!!e.rush} onChange={(rush) => update({ rush })} label="Up next, ahead of every due" /></div>
-        <div className="row"><span className="row-main"><span className="row-title">On the calendar</span><span className="row-sub wrap">Off, the plan gives it no time</span></span><Toggle on={!e.offCalendar} onChange={(on) => update({ offCalendar: !on })} label="On the calendar" /></div>
+        <div className="row" data-field="off"><span className="row-main"><span className="row-title">On the calendar</span><span className="row-sub wrap">Off, the plan gives it no time</span></span><Toggle on={!e.offCalendar} onChange={(on) => update({ offCalendar: !on })} label="On the calendar" /></div>
       </div>
     </>
   )

@@ -252,7 +252,7 @@ function Preview({ files, onImport, onOwn, onClose }: { files: ImportFile[]; onI
             </>
           )}
           {(got.left.length > 0 || plan.short.length > 0) && <p className="help">{[...plan.short, ...(got.left.length ? [`Not brought along: ${got.left.join(', ').toLowerCase()}.`] : [])].join(' ')}</p>}
-          <button type="button" className="btn white setup-save" disabled={!coming} onClick={() => once(() => onImport(live))}>{coming ? `Import ${many(coming)}` : 'Nothing to import'}</button>
+          <button type="button" data-field="go" className="btn white setup-save" disabled={!coming} onClick={() => once(() => onImport(live))}>{coming ? `Import ${many(coming)}` : 'Nothing to import'}</button>
         </>
       )}
     </Sheet>

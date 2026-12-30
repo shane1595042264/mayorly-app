@@ -31,7 +31,7 @@ Help in the app (`i` in the deck, or the tray menu) has all of them. These are e
 - **Coins.** One for each tomato, paid when the task is cleared. An hour on the couch costs what an hour at the desk earns, rests are free, and the market sells whatever treats you put a price on. No streaks, no penalties, nothing decays.
 - **Chores in the rests.** A rest can ask for a small job from a list of your own: the dishes, the ferns on Saturdays.
 - **Files by itself, if you like.** With an AI of yours the clerk picks the ledger, the length and the day, fills in how much it matters and where it belongs, and learns from every correction.
-- **In any browser too**, for a Chromebook, Android or a computer that is not yours: [open it](https://mayorly.app/app/), or [try it with sample tasks](https://mayorly.app/app/?demo).
+- **In any browser too**, for a Chromebook, Android or a computer that is not yours: [open it](https://mayorly.app/app/), or [try it with sample tasks](https://mayorly.app/app/?demo). It goes by the same keys: `?` there shows them.
 - **Share a list by a link**: the groceries, seen and helped with by whoever you send it to, in any browser, with no account.
 - **Pictures and files on a task**, pasted, dropped or taken with the phone.
 - **Rings when it should**: at a time you say, before something is due, before an event, and again until you answer if you want it to, on every device you have.

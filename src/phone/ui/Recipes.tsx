@@ -119,7 +119,7 @@ export function RecipeSheet({ recipe, like, onClose, onKept, onRemove, onMake }:
         </div>
       )}
       <label className="label" htmlFor="recipe-line">What it adds</label>
-      <textarea id="recipe-line" ref={line} className="field setup-box is-line" rows={1} maxLength={160} placeholder="Water the ferns {date}" {...box('line')} onKeyDown={(e) => { if (isEnter(e)) { e.preventDefault(); e.currentTarget.blur() } }} />
+      <textarea id="recipe-line" data-field="title" ref={line} className="field setup-box is-line" rows={1} maxLength={160} placeholder="Water the ferns {date}" {...box('line')} onKeyDown={(e) => { if (isEnter(e)) { e.preventDefault(); e.currentTarget.blur() } }} />
       <p className="help">As you would type it into Capture, a ledger's code in front if you like. {'{date}'} is the month and day.</p>
 
       <span className="label">Made</span>
@@ -138,7 +138,7 @@ export function RecipeSheet({ recipe, like, onClose, onKept, onRemove, onMake }:
           <div className="setup-pair">
             <div>
               <label className="label" htmlFor="recipe-often">How often</label>
-              <input id="recipe-often" ref={often} className="field" value={b.often} placeholder="every friday" autoCapitalize="none" autoComplete="off" spellCheck={false} enterKeyHint="done" onChange={(e) => set({ often: e.target.value })} onBlur={settle} onKeyDown={(e) => { if (isEnter(e)) e.currentTarget.blur() }} />
+              <input id="recipe-often" data-field="often" ref={often} className="field" value={b.often} placeholder="every friday" autoCapitalize="none" autoComplete="off" spellCheck={false} enterKeyHint="done" onChange={(e) => set({ often: e.target.value })} onBlur={settle} onKeyDown={(e) => { if (isEnter(e)) e.currentTarget.blur() }} />
             </div>
             <div>
               <label className="label" htmlFor="recipe-at">At</label>
@@ -159,15 +159,15 @@ export function RecipeSheet({ recipe, like, onClose, onKept, onRemove, onMake }:
       <p className={`setup-makes ${problem || !makes ? 'is-missing' : ''}`} role="status">{problem || (makes ? `${makes}.` : 'What it will make next shows here.')}</p>
 
       <label className="label" htmlFor="recipe-est">Estimate, minutes</label>
-      <input id="recipe-est" className="field num" inputMode="numeric" enterKeyHint="done" value={b.estimate} placeholder="None" onChange={(e) => set({ estimate: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
+      <input id="recipe-est" data-field="takes" className="field num" inputMode="numeric" enterKeyHint="done" value={b.estimate} placeholder="None" onChange={(e) => set({ estimate: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
       <label className="label" htmlFor="recipe-steps">Checklist, one to a line</label>
-      <textarea id="recipe-steps" className="field setup-box" placeholder={'Rinse the can\nThe ones by the window'} {...box('steps')} />
+      <textarea id="recipe-steps" data-field="step" className="field setup-box" placeholder={'Rinse the can\nThe ones by the window'} {...box('steps')} />
       <label className="label" htmlFor="recipe-notes">Notes</label>
-      <textarea id="recipe-notes" className="field setup-box" maxLength={2000} placeholder="None" {...box('notes')} />
+      <textarea id="recipe-notes" data-field="note" className="field setup-box" maxLength={2000} placeholder="None" {...box('notes')} />
       <label className="label" htmlFor="recipe-name">Its name in the list</label>
       <input id="recipe-name" className="field" maxLength={120} placeholder="As what it adds" enterKeyHint="done" {...box('name')} />
 
-      <button type="button" className="btn white setup-save" disabled={!ready} onClick={save}>{was ? 'Save' : 'Add it'}</button>
+      <button type="button" className="btn white setup-save" data-field="go" disabled={!ready} onClick={save}>{was ? 'Save' : 'Add it'}</button>
       {was && onRemove && (
         <div className="menu setup-end">
           <button type="button" className="danger" onClick={() => { onClose(); onRemove(was) }}><Trash size={20} />Remove the recipe</button>
@@ -182,7 +182,7 @@ export function KeepAsRecipe({ e }: { e: Entry }) {
   const [open, show, close] = useOpen<RecipeLike>()
   return (
     <>
-      <button type="button" onClick={() => { tap(); show(recipeLike(current(), e)) }}><Repeat size={20} />Keep as a recipe</button>
+      <button type="button" data-field="recipe" onClick={() => { tap(); show(recipeLike(current(), e)) }}><Repeat size={20} />Keep as a recipe</button>
       <Over>{open && <RecipeSheet key={`keep-${open.n}`} like={open.it} onClose={close} onKept={(what) => showToast(`${what.replace(/\.$/, '')}, under Recipes in Settings`)} />}</Over>
     </>
   )

@@ -1,0 +1,47 @@
+/* A sheet's marks ride in the same scroller as its fields. */
+.sheet-body, .cal-scroll, .welc-body, .news-body { position: relative; }
+.key-marks {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
+}
+body > .key-marks { position: fixed; z-index: 9000; }
+.key-marks kbd {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 3px;
+  border-radius: 4px;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--ground);
+  font-family: ui-monospace, monospace;
+  font-weight: 700;
+  line-height: 1;
+  font-size: min(14px, 12 * var(--px));
+  font-variant-numeric: tabular-nums;
+}
+.key-marks kbd[hidden] { display: none; }
+.settings-sheet:has(.key-number) .settings-search { box-shadow: 0 0 0 var(--gutter) var(--ground); }
+.key-field { border: 1px solid var(--accent); }
+[data-key-writing] .key-field { color: var(--meta); border-color: var(--press); }
+.key-marks .key-flash, .key-marks .key-count {
+  color: var(--ground);
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--ground);
+}
+.key-marks .key-count {
+  position: fixed;
+  inset: auto 24px 82px auto !important;
+  padding: 4px 10px;
+  height: 32px;
+  font-size: min(24px, 18 * var(--px));
+}
+[data-key-row] { outline: 2px solid var(--accent) !important; outline-offset: -2px !important; }
+[data-key-row] :focus-visible { outline: none; }

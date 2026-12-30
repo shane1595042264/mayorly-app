@@ -108,7 +108,7 @@ export function ShareSheet({ ledger, onClose }: { ledger: Ledger; onClose: () =>
               <button type="button" className="danger" disabled={busy} data-armed={stopping || undefined} onBlur={notStop} onClick={() => { if (stop()) void run({ do: 'stop', ledgerId: ledger.id }, SHARE_SAYS.stopped) }}><LinkBreak size={20} />{stopping ? 'Tap again: the link ends' : 'Stop sharing'}</button>
             </div>
           ) : (
-            <button type="button" className="primary" disabled={busy} onClick={() => { tap(); void run({ do: 'set', ledgerId: ledger.id, edit, notes }) }}><LinkSimple size={20} />{busy ? 'Making it' : 'Make a link'}</button>
+            <button type="button" data-field="go" className="primary" disabled={busy} onClick={() => { tap(); void run({ do: 'set', ledgerId: ledger.id, edit, notes }) }}><LinkSimple size={20} />{busy ? 'Making it' : 'Make a link'}</button>
           )}
         </>
       )}

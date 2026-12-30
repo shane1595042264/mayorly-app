@@ -95,7 +95,7 @@ export function SupersetSheet({ superset, onClose, onKept, onRemoved }: { supers
   return (
     <Sheet title={was ? was.name : 'New superset'} label="Superset" onClose={leave} onDone={onClose} done="Cancel">
       <label className="label" htmlFor="set-name">Name</label>
-      <input id="set-name" className="field" maxLength={32} value={ss.name} placeholder={setNamed(s, { ...ss, name: '' }).name || 'Its slots'} enterKeyHint="done" autoComplete="off" onChange={(e) => patch({ name: e.target.value })} onKeyDown={(e) => { if (isEnter(e)) e.currentTarget.blur() }} />
+      <input id="set-name" data-field="title" className="field" maxLength={32} value={ss.name} placeholder={setNamed(s, { ...ss, name: '' }).name || 'Its slots'} enterKeyHint="done" autoComplete="off" onChange={(e) => patch({ name: e.target.value })} onKeyDown={(e) => { if (isEnter(e)) e.currentTarget.blur() }} />
 
       <h3 className="section-title">Slots</h3>
       {/* A hold on a slot carries it: a finger there is no pull on the sheet. */}
@@ -122,7 +122,7 @@ export function SupersetSheet({ superset, onClose, onKept, onRemoved }: { supers
       <p className={`setup-makes ${ready ? '' : 'is-missing'}`} role="status">{ready ? `${setSaid(ss)}.` : 'Add a slot to start or save it.'}</p>
 
       <div className="setup-acts" style={{ marginTop: 16 }}>
-        <button ref={foot} type="button" className="btn white" disabled={!ready} onClick={save}>{was ? 'Save' : 'Add it'}</button>
+        <button ref={foot} type="button" className="btn white" data-field="go" disabled={!ready} onClick={save}>{was ? 'Save' : 'Add it'}</button>
         <button type="button" className="btn" disabled={!ready || running} onClick={go}><Play size={18} weight="fill" />{running ? 'Running now' : changed || !was ? 'Save and start' : 'Start it'}</button>
       </div>
       {was && onRemoved && (

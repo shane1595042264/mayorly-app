@@ -95,8 +95,8 @@ function DaySheet({ kind }: { kind: Run }) {
       ) : (
         <div className="day-says is-end">
           {plan
-            ? today.late.length + today.today.length > 0 && <button type="button" className="btn white" onClick={finish}><Play size={18} weight="fill" />Start on today</button>
-            : <button type="button" className="btn white" onClick={finish}><Moon size={18} />{s.desk.status === 'idle' ? 'Done for today' : 'Stand down, done for today'}</button>}
+            ? today.late.length + today.today.length > 0 && <button type="button" data-field="go" className="btn white" onClick={finish}><Play size={18} weight="fill" />Start on today</button>
+            : <button type="button" data-field="go" className="btn white" onClick={finish}><Moon size={18} />{s.desk.status === 'idle' ? 'Done for today' : 'Stand down, done for today'}</button>}
         </div>
       )}
     </Sheet>

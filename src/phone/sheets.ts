@@ -48,4 +48,5 @@ export function sheetClosed(id: symbol) {
 }
 
 export const isTopSheet = (id: symbol) => open[open.length - 1]?.id === id
+export const topLayer = () => open[open.length - 1]?.layer
 export const anySheet = () => open.length > 0

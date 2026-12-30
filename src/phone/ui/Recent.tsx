@@ -56,7 +56,7 @@ export function JustAdded({ lines }: { lines: Added[] }) {
             )
             return (
               <motion.div key={x.key} style={{ overflow: 'hidden' }} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring}>
-                {f?.go ? <button type="button" className="row" onClick={f.go}>{face}</button> : <div className="row">{face}</div>}
+                {f?.go ? <button type="button" className="row" data-task={x.r?.kind === 'entry' || x.r?.kind === 'couch' ? x.r.id : undefined} onClick={f.go}>{face}</button> : <div className="row">{face}</div>}
               </motion.div>
             )
           })}

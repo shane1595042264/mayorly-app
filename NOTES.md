@@ -12,6 +12,7 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - Esc goes back one step at a time: out of the box, then the sheet, then the deck.
 - Two keys gave way to F: in the calendar the clerk finds room for what is late with Shift+Z, and in an open ledger Shift+T starts the timer on the ledger itself.
 - If you would rather have 4 and then J, as in Vim, Settings, Hotkeys has it under Rows and fields. The tabs are Cmd+1 to Cmd+7 then, Ctrl on a PC, and those work at any time.
+- The browser version has the same keys now: a number beside each row, a letter on each field, F for everything on the page, and ? for the whole list. <!-- phone: On a computer, the browser version at mayorly.app works without a mouse: hold J and press 4 to go four rows down, F puts a letter on everything on the page, and ? shows every key. -->
 - Mayorly has an address of its own, mayorly.app, with a home page you can try it on. <!-- phone: Mayorly has an address of its own, mayorly.app. Open it in any browser and sign in, and your tasks are there. -->
 
 ## 0.4 Bring your tasks along

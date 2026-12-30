@@ -22,7 +22,7 @@ if (typeof document !== 'undefined') {
 const isField = (el: Element | null) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement
 
 /** Focus on something, scrolling nothing. Without a key pressed it shows no ring; one made focusable for this is so until it is left. */
-function put(el: HTMLElement) {
+export function put(el: HTMLElement) {
   const lent = el.tabIndex < 0 && !el.hasAttribute('tabindex')
   if (lent) el.tabIndex = -1
   if (lent || !byKeys) el.dataset.led = ''

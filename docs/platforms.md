@@ -34,11 +34,13 @@ One list, one timer and one account, on whatever somebody has at hand. This page
 
 It is the one for on the go: a computer that is not yours, a Chromebook, a phone with no app, a look at the list from work. So it has everything one does with a list and leaves out everything that needs the computer itself.
 
-**In it**: tasks, ledgers and sections, the flow and its views, the calendar and its plan, the timer with its rests, chores, the couch and the market, the record, reminders, sharing, pictures and files, moving in and out, undo, all of the account's settings, and Premium with a way to pay for it. It takes keys, installs like an app where the browser offers that, opens with no network, and rings with no page open.
+**In it**: tasks, ledgers and sections, the flow and its views, the calendar and its plan, the timer with its rests, chores, the couch and the market, the record, reminders, sharing, pictures and files, moving in and out, undo, all of the account's settings, and Premium with a way to pay for it. It installs like an app where the browser offers that, opens with no network, and rings with no page open.
 
 **Not in it, on purpose**: shortcuts over other apps, the tomato on the screen, the switch at an AI prompt, a stream or a game, voice, black screens over everything, what is left of the AI plans, one's own AI plans and keys. A browser may do none of that, or it should not hold it: no AI key is ever in a browser.
 
 **On a computer** it shows two pages, as an open iPhone Duo does: the desk with its timer on the left, the ledgers, the calendar or the couch on the right.
+
+**Without a mouse** too, by the keys the deck has: J and K with a number go that many rows, each row says how far it is, every field of a sheet wears the letter that goes there, F puts one on everything in sight, Enter is a sheet's main button and Esc a step back. `?` shows them all. On the phone's browser nothing of it is there until a key is pressed; Settings, This browser turns it off (`src/phone/keylayer.ts`).
 
 **Light**: a first visit is about 610 KB in all, and nothing after that but what is new. What is not needed to open comes when it is asked for: the layer that understands sentences (`src/phone/told.ts`), Siri (`src/phone/siri.ts`), Anthropic's library, the words the search in Settings goes by. Of the icons only the weights Mayorly draws are in a build (`vite.icons.ts`). `src/phone/weight.test.ts` names whoever brings a heavy part back into the first script, and the pipeline stops at 720 KB (`scripts/web-look.mjs`).
 

@@ -17,7 +17,7 @@ import { apkOf, checkForUpdate, restartIntoUpdate, useUpdates } from '../updater
 import { hasNews, openNews } from '../news'
 import { openHelp } from '../welcome'
 import { tap } from '../feel'
-import { API_URL, native, thisDevice, web } from '../platform'
+import { API_URL, native, onThisDevice, thisDevice, web } from '../platform'
 import { ThisBrowser } from './Browser'
 import { openShortcuts, siriAvailable } from '../sirihere'
 import { act, deviceId, useMayorly, useNow } from '../store'
@@ -50,7 +50,7 @@ export function Settings({ inSheet = false, openChores }: { inSheet?: boolean; o
   return (
     <div ref={page}>
       {!inSheet && <header className="top"><h1 className="title" style={{ flex: 1, padding: 0 }}>Settings</h1></header>}
-      <SettingsSearch root={page} />
+      <SettingsSearch root={page} rowKeys={web} />
       <Account />
       <Premium />
       <Clerk />
@@ -169,7 +169,7 @@ function Account() {
       ) : (
         <>
           {sync.endedAt && <p className="error">{sync.message}</p>}
-          <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>{google || apple ? 'Sign in to sync with your other devices; with the same email, Apple and Google are one account.' : 'Link this phone to your computers with a code.'} Your ledgers, entries and the desk then sync, and what is on this phone now is kept.</p>
+          <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>{google || apple ? 'Sign in to sync with your other devices; with the same email, Apple and Google are one account.' : 'Link this phone to your computers with a code.'} Your ledgers, entries and the desk then sync, and what is {onThisDevice} now is kept.</p>
           {apple && (
             <button type="button" className="primary apple-signin" style={{ width: '100%' }} disabled={busy} onClick={() => void signIn('apple')}>
               <AppleLogo size={20} weight="fill" aria-hidden />

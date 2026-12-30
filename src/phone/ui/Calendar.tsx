@@ -1,3 +1,4 @@
+import { web } from '../platform'
 import { android } from '../android'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, type PanInfo, type Variants } from 'motion/react'
@@ -248,10 +249,17 @@ export function Calendar({ home = 0 }: { home?: number }) {
   const openNew = (minute?: number) => edit({ event: null, ...newEventTimes(day, Date.now(), tz, s, minute) })
   // As far as the page is wide, which is half the screen where two show.
   const page = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = page.current
+    if (!web || !el) return
+    const turn = (e: Event) => go((e as CustomEvent<number>).detail)
+    el.addEventListener('turn-day', turn)
+    return () => el.removeEventListener('turn-day', turn)
+  })
   const turn: Turn = { d: dir, w: page.current?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 430) }
 
   return (
-    <div className="cal" ref={page}>
+    <div className="cal" ref={page} data-current={day}>
       <div className="cal-top">
         <header className="top">
           <h1 className="title">{monthTitle(day, today, tz)}</h1>
@@ -699,19 +707,19 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
         {running ? (
           <button type="button" disabled><Play size={20} />On the desk now</button>
         ) : (
-          <button type="button" disabled={!open} onClick={start}><Play size={20} weight="fill" />Start now</button>
+          <button type="button" data-field="go" disabled={!open} onClick={start}><Play size={20} weight="fill" />Start now</button>
         )}
         {b && <button type="button" disabled={!live || !open} onClick={pin}><PushPin size={20} />Pin it here</button>}
-        <button type="button" disabled={!open || running} onClick={later}><SunHorizon size={20} />{isPutOff(entry, Date.now()) ? 'Let it start today' : 'Put it off until tomorrow'}</button>
+        <button type="button" data-field="later" disabled={!open || running} onClick={later}><SunHorizon size={20} />{isPutOff(entry, Date.now()) ? 'Let it start today' : 'Put it off until tomorrow'}</button>
         <button type="button" onClick={whole}><NotePencil size={20} />Notes, checklist and the rest</button>
-        <button type="button" disabled={!open || entry.offCalendar} onClick={offCalendar}><X size={20} />{entry.offCalendar ? 'Off the calendar' : 'Keep it off the calendar'}</button>
+        <button type="button" data-field="off" disabled={!open || entry.offCalendar} onClick={offCalendar}><X size={20} />{entry.offCalendar ? 'Off the calendar' : 'Keep it off the calendar'}</button>
       </div>
       {b && <p className="help">A pin keeps this time for it; the plan moves the rest around the pin.</p>}
       <label className="label" htmlFor="cal-est">Estimate, minutes</label>
-      <input id="cal-est" className="field num" inputMode="numeric" value={estimate} onChange={(e) => setTyped(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))} onBlur={() => saveEstimate()} placeholder="None" enterKeyHint="done" onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      <input id="cal-est" data-field="takes" className="field num" inputMode="numeric" value={estimate} onChange={(e) => setTyped(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))} onBlur={() => saveEstimate()} placeholder="None" enterKeyHint="done" onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
       <label className="label" htmlFor="cal-due">Due</label>
       <div className="cal-due">
-        <input id="cal-due" className="field num" type="datetime-local" value={due ? `${due.date}T${due.time}` : ''} onChange={(e) => setDue(e.target.value)} />
+        <input id="cal-due" data-field="due" className="field num" type="datetime-local" value={due ? `${due.date}T${due.time}` : ''} onChange={(e) => setDue(e.target.value)} />
         {due && <button type="button" className="btn" onClick={() => setDue('')}>Clear</button>}
       </div>
     </Sheet>
@@ -781,9 +789,9 @@ function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClo
         {entry && (running ? (
           <button type="button" disabled><Play size={20} />On the desk now</button>
         ) : (
-          <button type="button" disabled={!live} onClick={() => { onClose(); startFromCalendar(entry.id) }}><Play size={20} weight="fill" />Start now</button>
+          <button type="button" data-field="go" disabled={!live} onClick={() => { onClose(); startFromCalendar(entry.id) }}><Play size={20} weight="fill" />Start now</button>
         ))}
-        <button type="button" disabled={!live} onClick={() => onEdit(e)}><PencilSimple size={20} />Edit</button>
+        <button type="button" data-field={!entry ? 'go' : undefined} disabled={!live} onClick={() => onEdit(e)}><PencilSimple size={20} />Edit</button>
         {alone && <button type="button" onClick={likeOthers}><Repeat size={20} />Make it like the others</button>}
         {/* Unpinning gives the time back to the plan and deletes nothing, so it is not dressed as a deletion. */}
         {e.series ? REACHES.map(([scope]) => <DeleteReach key={scope} scope={scope} disabled={!live} onDelete={removeSeries} />) : kind === 'pin' ? (
@@ -825,7 +833,7 @@ function OutsideSheet({ id, tz, onClose }: { id: string; tz: string; onClose: ()
       <p className="cal-sheet-when">{when}</p>
       <p className="cal-sheet-note">From {feed ? feed.label : 'an outside calendar'}. {x.allDay || x.free ? 'Free time: the plan may use it.' : 'Busy: the plan goes around it.'}</p>
       {feed?.error && <p className="cal-sheet-note danger">The last read of this calendar failed: {feed.error}</p>}
-      <p className="help">{android ? 'Choose which calendars to show on a computer.' : 'Which calendars show here is set in Settings, Calendars on this iPhone, and on a computer.'} Change this event where it was made.</p>
+      <p className="help">{android || web ? 'Choose which calendars to show in Mayorly on a computer.' : 'Which calendars show here is set in Settings, Calendars on this iPhone, and on a computer.'} Change this event where it was made.</p>
     </Sheet>
   )
 }
@@ -987,19 +995,19 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
         </>
       )}
       <label className="label" htmlFor="cal-title">Title</label>
-      <input ref={titleField} id="cal-title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={() => line && settle()} placeholder={editing ? 'Coffee with Sam' : 'Coffee, or standup every weekday at 9:30'} maxLength={160} enterKeyHint="done" autoFocus={!editing}
+      <input ref={titleField} id="cal-title" data-field="title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={() => line && settle()} placeholder={editing ? 'Coffee with Sam' : 'Coffee, or standup every weekday at 9:30'} maxLength={160} enterKeyHint="done" autoFocus={!editing}
         aria-invalid={tried && !!titleProblem} aria-describedby={tried && titleProblem ? 'cal-title-problem' : undefined} onKeyDown={(e) => isEnter(e) && save()} />
       {tried && titleProblem && <p id="cal-title-problem" className="error" role="alert">{titleProblem}</p>}
       {line && <p className="help" role="status">{read.title}. {oftenSays(read, now, tz)}.</p>}
       <span className="label">Starts</span>
       <div className="cal-when-fields">
-        <input className="field num" type="date" aria-label="Start date" value={from.date} onChange={(e) => moveStart({ ...from, date: e.target.value })} />
+        <input className="field num" type="date" aria-label="Start date" data-field="from" value={from.date} onChange={(e) => moveStart({ ...from, date: e.target.value })} />
         <input className="field num" type="time" aria-label="Start time" value={from.time} onChange={(e) => moveStart({ ...from, time: e.target.value })} />
       </div>
       {startsAt && <p className="help">The clocks skip that time that night: it starts at {startsAt}.</p>}
       <span className="label">Ends</span>
       <div ref={ends} className="cal-when-fields">
-        <input className="field num" type="date" aria-label="End date" aria-invalid={!!timeProblem} value={to.date} onChange={(e) => setTo({ ...to, date: e.target.value })} />
+        <input className="field num" type="date" aria-label="End date" data-field="due" aria-invalid={!!timeProblem} value={to.date} onChange={(e) => setTo({ ...to, date: e.target.value })} />
         <input className="field num" type="time" aria-label="End time" aria-invalid={!!timeProblem} value={to.time} onChange={(e) => setTo({ ...to, time: e.target.value })} />
       </div>
       {timeProblem
@@ -1019,7 +1027,7 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
           <div className="cal-chips" role="group" aria-label="How often it comes back">
             {['Once', ...oftenPicks(read.start ?? now, tz)].map((x) => <button key={x} type="button" className="cal-chip pick" aria-pressed={x === 'Once' ? !often.trim() : often.trim().toLowerCase() === x.toLowerCase()} onClick={() => { tap(); setOften(x === 'Once' ? '' : x) }}>{x[0].toUpperCase() + x.slice(1)}</button>)}
           </div>
-          <input ref={oftenField} id="cal-often" className="field cal-often" value={often} onChange={(e) => setOften(e.target.value)} onBlur={settle} placeholder="Or say it: every 2 weeks on tue" enterKeyHint="done" autoCapitalize="none" autoComplete="off" aria-invalid={!!oftenProblem} onKeyDown={(e) => isEnter(e) && (e.target as HTMLInputElement).blur()} />
+          <input ref={oftenField} id="cal-often" data-field="often" className="field cal-often" value={often} onChange={(e) => setOften(e.target.value)} onBlur={settle} placeholder="Or say it: every 2 weeks on tue" enterKeyHint="done" autoCapitalize="none" autoComplete="off" aria-invalid={!!oftenProblem} onKeyDown={(e) => isEnter(e) && (e.target as HTMLInputElement).blur()} />
           {oftenProblem ? <p className={tried ? 'error' : 'help'} role="status">{oftenProblem}</p> : read.repeat && !line && <p className="help" role="status">{oftenSays(read, now, tz)}.</p>}
           {read.repeat && !line && (
             <>
@@ -1032,9 +1040,9 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
         </>
       )}
       <label className="label" htmlFor="cal-note">Note</label>
-      <textarea id="cal-note" className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" maxLength={400} rows={2} />
+      <textarea id="cal-note" data-field="note" className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" maxLength={400} rows={2} />
       <div className="btn-row cal-form-actions">
-        <button type="button" className="btn white" onClick={save}>{editing && !gone ? 'Save' : editing ? 'Save it again' : 'Add event'}</button>
+        <button type="button" className="btn white" data-field="go" onClick={save}>{editing && !gone ? 'Save' : editing ? 'Save it again' : 'Add event'}</button>
       </div>
     </Sheet>
   )

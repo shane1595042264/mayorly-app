@@ -290,7 +290,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
                 const icon = f.kind === 'leisure' ? <CouchArt size={18} /> : l ? <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={l.glyph} size={18} /><LedgerDot ledger={l} /></span> : <TrayArt size={18} />
                 const desk = leaving ? deskAtLeave.current : onDeskId(s)
                 return (
-                  <motion.button type="button" key={id} className="row search-row" whileTap={{ scale: 0.98 }} onClick={() => { setLeaving(existing); deskAtLeave.current = onDeskId(s); startExisting(f) }}>
+                  <motion.button type="button" key={id} className="row search-row" data-task={id} whileTap={{ scale: 0.98 }} onClick={() => { setLeaving(existing); deskAtLeave.current = onDeskId(s); startExisting(f) }}>
                     <span className="glyph">{icon}</span>
                     <span className="row-main"><span className="row-title">{marked(title, foldSearch(text).split(' ').filter(Boolean))}</span><span className="row-sub">{id === desk ? 'On the desk now' : where}</span></span>
                     {/* What a tap does, said at the row's end. */}

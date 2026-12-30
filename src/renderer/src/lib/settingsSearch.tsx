@@ -126,7 +126,7 @@ function marked(label: string, query: string): ReactNode {
  * under the box; arrow keys and Enter work as in any list, Escape clears. On the desktop `/` focuses
  * it. `reveal` shows a hidden view holding the chosen setting, and says whether it had to.
  */
-export function SettingsSearch({ root, placeholder = 'Search settings', reveal }: { root: RefObject<HTMLElement | null>; placeholder?: string; reveal?: (el: HTMLElement) => boolean }) {
+export function SettingsSearch({ root, placeholder = 'Search settings', reveal, rowKeys }: { rowKeys?: boolean; root: RefObject<HTMLElement | null>; placeholder?: string; reveal?: (el: HTMLElement) => boolean }) {
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const [open, setOpen] = useState(false)
@@ -148,13 +148,14 @@ export function SettingsSearch({ root, placeholder = 'Search settings', reveal }
   useEffect(() => setSel(0), [q])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.altKey || e.ctrlKey || e.metaKey) return
+      if (rowKeys || e.key !== '/' || e.altKey || e.ctrlKey || e.metaKey) return
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return
       e.preventDefault()
       input.current?.focus()
     }
     // Before whoever else goes by the arrows: on a button of a choice they are the choice's.
     const onArrow = (e: KeyboardEvent) => {
+      if (rowKeys && (e.isComposing || e.keyCode === 229 || e.key === 'ArrowUp' || e.key === 'ArrowDown')) return
       if (!along(e, root.current)) return
       e.preventDefault()
       e.stopPropagation()
@@ -165,7 +166,7 @@ export function SettingsSearch({ root, placeholder = 'Search settings', reveal }
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keydown', onArrow, true)
     }
-  }, [root])
+  }, [root, rowKeys])
 
   const choose = (hit: SettingHit | undefined) => {
     if (!hit) return
@@ -177,7 +178,10 @@ export function SettingsSearch({ root, placeholder = 'Search settings', reveal }
   }
 
   return (
-    <div className="settings-search" role="search">
+    <div className="settings-search" role="search" onBlur={rowKeys ? (e) => {
+      // On the web, Down gives the result itself the focus.
+      if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+    } : undefined}>
       <MagnifyingGlass size={18} className="settings-search-icon" aria-hidden />
       <input
         ref={input}
@@ -197,12 +201,13 @@ export function SettingsSearch({ root, placeholder = 'Search settings', reveal }
           found.current = null
           void words().then((m) => setMeans(() => m))
         }}
-        onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+        onBlur={rowKeys ? undefined : () => window.setTimeout(() => setOpen(false), 150)}
         onChange={(e) => {
           setQ(e.target.value)
           setOpen(true)
         }}
         onKeyDown={(e) => {
+          if (rowKeys && (e.nativeEvent.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey)) return
           e.stopPropagation()
           if (e.key === 'ArrowDown') {
             e.preventDefault()

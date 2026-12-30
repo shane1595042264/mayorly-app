@@ -458,7 +458,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
 
 /** A row that starts something, with its sheet a tap away at its end. */
 const WithMore = ({ id, title, open, className = '', children }: { id: string; title: string; /** What its mark opens, where that is no task's sheet. */ open?: () => void; className?: string; children: ReactNode }) => (
-  <div className={`with-more ${className}`}>
+  <div className={`with-more ${className}`} data-task={id || undefined}>
     {children}
     <button type="button" className="row-more" aria-label={`Details of ${title}`} onClick={() => { tap(); if (open) open(); else openTask(id) }}><NotePencil size={19} /></button>
   </div>

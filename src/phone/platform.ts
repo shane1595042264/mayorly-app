@@ -18,6 +18,7 @@ export const API_URL: string = __API_URL__
 export const web: boolean = typeof __WEB__ !== 'undefined' && __WEB__
 /** What a sentence calls the thing in front of you. */
 export const thisDevice = web ? 'this browser' : android ? 'this phone' : 'this iPhone'
+export const onThisDevice = web ? 'in this browser' : `on ${thisDevice}`
 
 /** A name may have a folder in front of it: `copies/day-2026-12-28.json`. */
 const folderOf = (name: string) => name.slice(0, name.lastIndexOf('/') + 1)

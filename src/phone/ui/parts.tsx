@@ -1,3 +1,4 @@
+import { web } from '../platform'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { animate, motion, useDragControls, useIsPresent, useMotionValue, useMotionValueEvent, useTransform, type HTMLMotionProps, type PanInfo } from 'motion/react'
@@ -215,11 +216,12 @@ export function Sheet({ title, label, onClose, onDone, short, action, className,
         onDragEnd={release}
       >
         <div className="sheet-head" onPointerDown={press} style={{ touchAction: 'none' }}>
+          {web && <div className="key-marks" style={{ position: 'absolute' }} aria-hidden />}
           <i className="sheet-grip" aria-hidden />
           <h2 ref={head}>{cut && label ? label : title}</h2>
           <h2 ref={measure} className="sheet-measure" aria-hidden>{title}</h2>
           {action}
-          <motion.button ref={doneRef} type="button" className="btn" onClick={onDone ?? onClose} whileTap={{ scale: 0.92 }}>{done}</motion.button>
+          <motion.button ref={doneRef} type="button" className="btn" data-field={!onDone ? 'close' : undefined} onClick={onDone ?? onClose} whileTap={{ scale: 0.92 }}>{done}</motion.button>
         </div>
         <div
           ref={body}
@@ -228,6 +230,7 @@ export function Sheet({ title, label, onClose, onDone, short, action, className,
           onScroll={(e) => pull(e.currentTarget.scrollTop)}
           style={{ touchAction: fits ? 'none' : undefined }}
         >
+          {web && <div className="key-marks" style={{ position: 'absolute' }} aria-hidden />}
           {cut && <p className="sheet-title-full">{title}</p>}
           {children}
         </div>
@@ -256,9 +259,9 @@ export function Stepper({ value, min, max, step = 1, unit, onChange, label }: { 
 }
 
 /** A choice of a few, side by side. */
-export function Seg<T extends string | number>({ label, options, value, onChange }: { label: string; options: [T, string][]; value: T; onChange: (v: T) => void }) {
+export function Seg<T extends string | number>({ label, options, value, onChange, 'data-field': field }: { 'data-field'?: string; label: string; options: [T, string][]; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="seg" role="radiogroup" aria-label={label}>
+    <div className="seg" data-field={field} role="radiogroup" aria-label={label}>
       {options.map(([v, text]) => (
         <button key={String(v)} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}>{text}</button>
       ))}
@@ -376,8 +379,8 @@ function useTall(box: { current: Box | null }, text: string) {
  * all it holds, and as it goes off the page with the cursor still in it. `onKeep` answers false to words it
  * will not take (a title of nothing), and the box shows what it had.
  */
-export function Kept({ value, onKeep, label, id, className = 'field', placeholder, lines = false, numeric = false, max }: {
-  value: string; onKeep: (text: string) => boolean | void; label?: string; id?: string; className?: string; placeholder?: string; lines?: boolean; numeric?: boolean; max?: number
+export function Kept({ 'data-field': field, value, onKeep, label, id, className = 'field', placeholder, lines = false, numeric = false, max }: {
+  'data-field'?: string; value: string; onKeep: (text: string) => boolean | void; label?: string; id?: string; className?: string; placeholder?: string; lines?: boolean; numeric?: boolean; max?: number
 }) {
   const [typed, setTyped] = useState<string | null>(null)
   // What is still to be kept, apart from what shows: a blur and the leaving that follows it keep it once.
@@ -394,7 +397,7 @@ export function Kept({ value, onKeep, label, id, className = 'field', placeholde
   }
   useLeave(keep)
   const props = {
-    id, className, placeholder, maxLength: max, 'aria-label': label, value: shown, autoComplete: 'off', onBlur: keep,
+    'data-field': field, id, className, placeholder, maxLength: max, 'aria-label': label, value: shown, autoComplete: 'off', onBlur: keep,
     onChange: (e: { target: { value: string } }) => {
       const v = numeric ? e.target.value.replace(/[^0-9]/g, '').slice(0, 4) : e.target.value
       owed.current = v
@@ -412,7 +415,7 @@ export function Kept({ value, onKeep, label, id, className = 'field', placeholde
 }
 
 /** The empty line at the foot of a list: Return adds what is in it and stays for the next one, and so does leaving it. */
-export function AddLine({ label, placeholder, onAdd, onPaste }: { label: string; placeholder: string; onAdd: (text: string) => void; onPaste?: (text: string) => boolean }) {
+export function AddLine({ label, placeholder, onAdd, onPaste, 'data-field': field }: { 'data-field'?: string; label: string; placeholder: string; onAdd: (text: string) => void; onPaste?: (text: string) => boolean }) {
   const [text, setText] = useState('')
   const owed = useRef('')
   const add = () => {
@@ -423,7 +426,7 @@ export function AddLine({ label, placeholder, onAdd, onPaste }: { label: string;
   }
   useLeave(add)
   return (
-    <label className="row add-line">
+    <label className="row add-line" data-field={field}>
       <Plus size={16} aria-hidden />
       <input
         value={text} aria-label={label} placeholder={placeholder} maxLength={160} enterKeyHint="next" autoComplete="off" onBlur={add}

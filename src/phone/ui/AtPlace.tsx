@@ -38,7 +38,7 @@ export function AtPlace({ s, e, set }: { s: MayorlyState; e: Entry; set: (place:
       <h3 className="section-title" id="task-at">At a place{p && <span>{placeTitle(p)}</span>}</h3>
       {p ? (
         <>
-          <Kept className="field is-line" label="What the place is called" value={p.name} max={80} onKeep={(name) => { if (!name.trim()) return false; set({ ...p, name }) }} />
+          <Kept className="field is-line" label="What the place is called" data-field="place" value={p.name} max={80} onKeep={(name) => { if (!name.trim()) return false; set({ ...p, name }) }} />
           <div className="cal-chips place-chips" role="group" aria-label="When it rings">
             {chip('As I arrive', p.on === 'arrive', () => set({ ...p, on: 'arrive' }))}
             {chip('As I leave', p.on === 'leave', () => set({ ...p, on: 'leave' }))}
@@ -54,7 +54,7 @@ export function AtPlace({ s, e, set }: { s: MayorlyState; e: Entry; set: (place:
           </div>
         </>
       ) : (
-        <div className="cal-chips" role="group" aria-labelledby="task-at">
+        <div className="cal-chips" role="group" aria-labelledby="task-at" data-field="place">
           {known.slice(0, 4).map((k) => <button key={k.name} type="button" className="cal-chip pick place-chip" aria-label={`Ring ${placeTitle({ ...k, on: 'arrive' }).toLowerCase()}`} onClick={() => { tap(); give({ ...k, on: 'arrive' }) }}><MapPin size={14} />{k.name}</button>)}
           {here && <button type="button" className="cal-chip pick" onClick={() => { tap(); show(true) }}>{known.length ? 'Another' : 'Pick a place'}</button>}
         </div>
@@ -122,7 +122,7 @@ function PlaceSheet({ known, onClose, onPick }: { known: TaskPlace[]; onClose: (
           <h3 className="section-title" id="place-here">Where I am now</h3>
           <input className="field" autoFocus value={name} maxLength={80} placeholder="Home, the office" aria-label="What this place is called" enterKeyHint="done" autoComplete="off" data-pull=""
             onChange={(ev) => setName(ev.target.value)} onKeyDown={(ev) => { if (isEnter(ev) && name.trim()) { ev.preventDefault(); pick({ name, ...at }) } }} />
-          <button type="button" className="btn white place-keep" disabled={!name.trim()} onClick={() => pick({ name, ...at })}><MapPin size={18} />Use this place</button>
+          <button type="button" data-field="go" className="btn white place-keep" disabled={!name.trim()} onClick={() => pick({ name, ...at })}><MapPin size={18} />Use this place</button>
         </>
       ) : (
         <>

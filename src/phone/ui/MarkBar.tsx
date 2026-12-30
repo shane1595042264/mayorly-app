@@ -111,7 +111,7 @@ function DaySheet({ onClose }: { onClose: () => void }) {
       </div>
       <label className="label" htmlFor="mark-day">Another day</label>
       <input id="mark-day" className="field num" type="date" min={dayKey(today + DAY / 2, tz)} value={typed} onChange={(e) => setTyped(e.target.value)} />
-      {good && <button type="button" className="btn white mark-go" onClick={pick(day)}>For {midDate(day, tz)}</button>}
+      {good && <button type="button" data-field="go" className="btn white mark-go" onClick={pick(day)}>For {midDate(day, tz)}</button>}
       <p className="help">They are planned from that day on, and a due that comes before it goes along.</p>
     </Sheet>
   )

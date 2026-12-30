@@ -3,7 +3,7 @@ import { android } from '../android'
 import { backTo } from '../back'
 import { marking, stopMarks } from '../marks'
 import { anySheet } from '../sheets'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useFeedback } from '../feedback'
 import { Feedback } from './Feedback'
 import { AnimatePresence, motion } from 'motion/react'
@@ -17,7 +17,8 @@ import { DayHost } from './DayRun'
 import { onOpened } from '../shared'
 import { onShowCalendar, openTask } from '../taskacts'
 import { taskById } from '../tasks'
-import { onWebKey, WEB_KEYS, type WebKey } from '../webkeys'
+import { web } from '../platform'
+import { onWebKey, type WebKey } from '../webkeys'
 import { Calendar, showDayOf } from './Calendar'
 import { Capture } from './Capture'
 import { Couch, showCouchSide } from './Couch'
@@ -48,6 +49,8 @@ import { Wobble } from '../../renderer/src/hud/Wobble'
 // or say a task. The picker, the capture and Settings (the gear on the Desk) are sheets over
 // whichever place is open. The bar keeps five spaces so the inbox stays in its middle: the calendar
 // came in beside it and the couch moved to the end, where Settings was (MAYOR-59).
+
+const Keys = web ? lazy(() => import('./Keys')) : null
 
 type Tab = 'desk' | 'ledgers' | 'calendar' | 'couch'
 const TABS = [
@@ -152,12 +155,13 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
     setTab(t)
   }
   // A browser's keyboard (webkeys.ts), at whatever the screen is now.
+  const [keys, showKeys, closeKeys] = useOpen<true>()
   const keyed = useRef<(k: WebKey) => void>(() => {})
   keyed.current = (k) => {
     if (k === 'new') { tap(); openCapture(true) }
     else if (k === 'find') openPicker()
     else if (k === 'settings') setSettingsOpen(true)
-    else if (k === 'keys') showToast(WEB_KEYS.map(([key, does]) => `${key}: ${does}`).join('. '), { ms: 9000 })
+    else if (k === 'keys') showKeys(true)
     else if (k !== 'go') { if (k !== tab) go(k) }
     else if (current().desk.status === 'idle') openPicker()
     else act({ type: current().desk.status === 'running' ? 'desk/pause' : 'desk/resume' })
@@ -234,11 +238,11 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
   return (
     <div className="app">
       {spread && <section className="stage stage-desk" aria-label="Desk"><div className="screen">{desk}</div></section>}
-      <div className="stage">
+      <div className="stage" data-place={place}>
       <AnimatePresence key={spread ? 'two' : 'one'} initial={false} custom={dir}>
         <motion.main
           className={`screen ${place === 'calendar' ? 'screen-cal' : ''}`}
-          key={place}
+          key={place} data-place={place}
           custom={dir}
           variants={{
             // The new screen slides across on its own ground, over the old one, which slips back
@@ -304,6 +308,7 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
       </AnimatePresence>
       {/* The welcome of a first run, and Help, over the sheet they were asked for in. */}
       <WelcomeHost />
+      {Keys && <Suspense fallback={null}><AnimatePresence>{keys && <Keys key={keys.n} onClose={closeKeys} />}</AnimatePresence></Suspense>}
       {/* Over any sheet, also the one it was asked for in. */}
       <AnimatePresence>{news && <WhatsNew key={`news-${news.n}`} card={news} close={closeNews} />}</AnimatePresence>
       {/* The eye break, over everything. */}

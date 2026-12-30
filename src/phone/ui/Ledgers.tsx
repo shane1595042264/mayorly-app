@@ -129,7 +129,7 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
   // it, and Back plays it in reverse. Both pages are drawn for the whole move, so no frame is empty.
   const dir = open ? 1 : -1
   return (
-    <div ref={wrap} className="push">
+    <div ref={wrap} className="push" data-current={key}>
       <AnimatePresence initial={false} custom={dir} mode="popLayout">
         {open ? (
           <motion.div key={key} data-page={key} className="push-page" style={{ zIndex: 2 }} custom={dir} variants={PUSH} initial="enter" animate="center" exit="leave">
@@ -250,7 +250,7 @@ function RecentlyAdded({ now, onShow }: { now: number; onShow?: ShowPlace }) {
             // Keyed by where it is, so a line the clerk moves out of the tray arrives in its new place.
             const key = `${r.kind}:${r.id}:${r.kind === 'entry' ? r.ledgerId ?? 'tray' : ''}`
             return go
-              ? <motion.button type="button" key={key} className="row" onClick={go} {...rowIn(i)}>{body}</motion.button>
+              ? <motion.button type="button" key={key} className="row" data-task={((r.kind === 'entry' && !r.done) || r.kind === 'couch') ? r.id : undefined} onClick={go} {...rowIn(i)}>{body}</motion.button>
               : <motion.div key={key} className="row" {...(rowIn(i) as HTMLMotionProps<'div'>)} whileTap={undefined}>{body}</motion.div>
           })}
         </AnimatePresence>
@@ -501,12 +501,12 @@ function LedgerForm({ ledger, onClose, share }: { ledger: Ledger | null; onClose
   return (
     <Sheet title={ledger ? 'Edit ledger' : 'New ledger'} onClose={close}>
       <label className="label" htmlFor="ln">Name</label>
-      <input id="ln" className="field" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} placeholder="Reading" />
+      <input id="ln" data-field="title" className="field" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} placeholder="Reading" />
       <label className="label" htmlFor="lc">Code</label>
       <input id="lc" className="field" value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4))} placeholder={codeHint} autoCapitalize="characters" />
       {taken && <p className="error">{code} is already on the shelf.</p>}
       <label className="label" htmlFor="lk">What belongs in it</label>
-      <textarea id="lk" className="field" value={criterion} onChange={(e) => setCriterion(e.target.value)} placeholder={EXAMPLES.belongs} />
+      <textarea id="lk" data-field="note" className="field" value={criterion} onChange={(e) => setCriterion(e.target.value)} placeholder={EXAMPLES.belongs} />
       <span className="label">Colour</span>
       <div className="swatches" role="radiogroup" aria-label="Colour">
         {LEDGER_THEMES.map((t) => (
