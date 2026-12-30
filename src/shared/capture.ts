@@ -1,4 +1,4 @@
-import { asMeant, asWritten, brief, filledSaid, fillsNow, isPhone, tagsOf, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, placeInShelf, prefixClerk, type Action, type Chore, type ClerkSettings, type Entry, type FileRef, type Filing, type MayorlyState, dueText, keptOf, readLine, titleSaid, usualLength, hourCycle } from '@core/index'
+import { asMeant, asWritten, brief, filledSaid, fillsNow, isPhone, tagsOf, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, placeInShelf, prefixClerk, type Action, type Chore, type ClerkSettings, type Entry, type FileRef, type Filing, type MayorlyState, dueText, keptOf, readLine, titleSaid, usualLength, hourCycle, workedOn } from '@core/index'
 import type { ClerkNotice } from './bridge'
 import { FREE_USED_UP, TRAY_BATCH, type AiClerk, type EventAsk, type FileOptions, type TrayFiling } from './ai/service'
 import { ProviderError } from './ai/providers'
@@ -103,8 +103,8 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
   const own = (): Pick<ClerkSettings, 'createLedgers' | 'consolidate' | 'minConfidence'> & Partial<ClerkSettings> => engine.state.settings?.clerk ?? { createLedgers: false, consolidate: false, minConfidence: null }
   /** How sure the clerk must be to start or fold a ledger. */
   const bar = () => own().minConfidence ?? clerk.tuned()?.threshold ?? DEFAULT_THRESHOLD
-  /** `files`: with pictures or files on it, which neither an event nor a chore holds, so it is a task and nothing else is asked about. */
-  const opts = (lines: string[] = [], files = false, asIs: string[] = []) => {
+  /** `task`: it is a task and can be nothing else (`onlyTask`), so the calendar and the chores are not asked about. */
+  const opts = (lines: string[] = [], task = false, asIs: string[] = []) => {
     const cal = engine.state.settings?.calendar
     const read = lines.map((l) => ({ line: l, ...readLine(l, engine.state.ledgers, Date.now(), tz(), morning(), asIs) }))
     // Its day is meant as it is written: then it is no event either, and nobody looks for another one.
@@ -116,14 +116,16 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       precedents: precedents(lines, engine.state.entries, engine.state.ledgers),
       // What the clerk reads "tomorrow at 3" by: a line at a set time goes on the calendar.
       // One that comes back is no single event: it is a task on its days. And an alarm is a task that rings.
-      calendar: files || meant || read.some((r) => r.repeat || r.alarm) ? undefined : { now: Date.now(), tz: tz() },
+      calendar: task || meant || read.some((r) => r.repeat || r.alarm) ? undefined : { now: Date.now(), tz: tz() },
       // The day of a line is asked only where nothing here could read one.
       days: cal && !meant && read.some((r) => !r.said) ? { now: Date.now(), tz: tz() } : undefined,
       usual,
       fill: fills(),
-      chores: files ? undefined : cal && { today: choreToday(engine.state, Date.now()), list: chores().slice(-CHORES_TOLD).map((c) => `${c.title}: ${oftenText(c)}`) },
+      chores: task ? undefined : cal && { today: choreToday(engine.state, Date.now()), list: chores().slice(-CHORES_TOLD).map((c) => `${c.title}: ${oftenText(c)}`) },
     }
   }
+  /** What neither an event nor a chore can hold: pictures and files, an alarm or a place it rings at, and time somebody has spent on it. Read as one of those all the same, it would wait in the tray for good. */
+  const onlyTask = (e: Entry) => !!e.files?.length || !!e.alarm || !!e.place || workedOn(engine.state, e.id)
   const fills = (): FileOptions['fill'] => ((what) => (what.length ? { what, tags: tagsOf(engine.state).map((t) => t.tag) } : undefined))(fillsNow(own()))
   const chores = (): Chore[] => (engine.state.chores ? choresOf(engine.state) : [])
   const choreCalled = (title: string) => choreNamed(chores(), choreTitle(title))
@@ -170,9 +172,8 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
    * begun, since every model has been asked by then. `landed` hears how many are through.
    */
   const readTray = async (tray: Entry[], landed?: (through: number) => void) => {
-    // What comes back is read by itself, since the calendar is no place for it, and so is what has a file on it.
-    const files = (e: Entry) => !!e.files?.length
-    const batches = [tray.filter(files), tray.filter((e) => e.repeat && !files(e)), tray.filter((e) => !e.repeat && !files(e))].flatMap((l) => Array.from({ length: Math.ceil(l.length / TRAY_BATCH) }, (_, i) => l.slice(i * TRAY_BATCH, (i + 1) * TRAY_BATCH)))
+    // What comes back is read by itself, since the calendar is no place for it, and so is what can only be a task.
+    const batches = [tray.filter(onlyTask), tray.filter((e) => e.repeat && !onlyTask(e)), tray.filter((e) => !e.repeat && !onlyTask(e))].flatMap((l) => Array.from({ length: Math.ceil(l.length / TRAY_BATCH) }, (_, i) => l.slice(i * TRAY_BATCH, (i + 1) * TRAY_BATCH)))
     const out = { moved: [] as Moved[], waiting: [] as Moved[], answered: 0, unsure: 0, unread: [] as string[], error: null as unknown }
     let [next, misses, through] = [0, 0, 0]
     const hand = async () => {
@@ -184,7 +185,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
           let filed: Awaited<ReturnType<typeof clerk.fileMany>>
           try {
             const said = open.map((e) => ({ id: e.id, title: titleSaid(e, Date.now(), tz()) }))
-            filed = await clerk.fileMany(said, engine.state.ledgers, rules(), opts(said.map((x) => x.title), files(open[0])))
+            filed = await clerk.fileMany(said, engine.state.ledgers, rules(), opts(said.map((x) => x.title), onlyTask(open[0])))
           } catch (err) {
             misses++
             out.error = err
@@ -341,11 +342,13 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
   // Captured and started (Cmd+Enter): the line lands by prefix and goes on the desk at once; the
   // clerk reads it afterwards and, if it names another ledger, the entry and the desk move there.
   // One said to Siri lands the same way when the clerk is slow, and is moved when it answers.
-  const fileLater = async (e: Entry, asked: ReturnType<typeof file>) => {
+  /** `asTask`: asks again about one that can be no chore and no event by then. */
+  const fileLater = async (e: Entry, asked: ReturnType<typeof file>, asTask: () => ReturnType<typeof file>) => {
     let filing: Awaited<typeof asked>
     const now = () => engine.state.entries.find((x) => x.id === e.id && x.doneAt === null)
     try {
       filing = await asked
+      if ((filing?.chore || filing?.event || filing?.eventAsk) && now() && onlyTask(now()!)) filing = await asTask()
     } catch (err) {
       console.warn('[clerk] could not file:', err instanceof Error ? err.message : String(err))
       // A line started from the tray waits there for the clerk's next try, like a captured one.
@@ -388,8 +391,8 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     say({ phase: 'done', text: ledger ? `'${short(e.title)}' went to ${placeInShelf(engine.state, now()!)}${filing?.confidence === 'unsure' ? ', best guess' : ''}${alsoSaid(now())}${dueSaid(now())}` : `'${short(e.title)}' stays in the tray${dueSaid(now())}` })
   }
   /** The clerk's answer for a line, any ledger it proposed started. */
-  const file = async (text: string, files = false, asIs: string[] = []) => {
-    const filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts([text], files, asIs))
+  const file = async (text: string, task = false, asIs: string[] = []) => {
+    const filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts([text], task, asIs))
     return filing && settle(asMeant(filing, text, asIs, engine.state.ledgers, Date.now(), tz(), morning()), filing.title)
   }
   /** Tasks somebody has just put into a ledger themselves: what else there is to say of each, filled in once the clerk answers. Nobody waits for it, and with nobody to ask nothing is said. */
@@ -461,7 +464,8 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       const added = engine.state.entries.find((x) => !before.has(x.id))
       if (added) {
         say({ phase: 'working', text: `Clerk is filing '${short(added.title)}'` })
-        void fileLater(added, file(text, !!more.files?.length, asIs))
+        const asTask = () => file(text, true, asIs)
+        void fileLater(added, asTask(), asTask)
       }
       return r
     }
@@ -474,7 +478,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
         const before = new Set(engine.state.entries.map((x) => x.id))
         const r = lands(action)
         const added = engine.state.entries.find((x) => !before.has(x.id))
-        if (added) void fileLater(added, asked)
+        if (added) void fileLater(added, asked, () => file(text, true, asIs))
         return r
       }
       filing = answer

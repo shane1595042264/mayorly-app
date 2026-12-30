@@ -1898,8 +1898,8 @@ function addChore(s: MayorlyState, ctx: Ctx, it: { title: string; repeat?: Chore
 /** A chore out of a line somebody wrote: when it comes up is what the line says, and otherwise it is done once. */
 const saidChore = (s: MayorlyState, line: string, now: number) => (({ title, when }) => ({ title, repeat: when?.repeat, due: when?.due }))(choreLine(line, choreToday(s, now)))
 
-/** Time on the desk stays with a task. */
-const workedOn = (s: MayorlyState, id: Id): boolean => deskHolds(s, id) || everOn(s, id)
+/** Time on the desk stays with a task: one like this can be no event and no chore any more. */
+export const workedOn = (s: MayorlyState, id: Id): boolean => deskHolds(s, id) || everOn(s, id)
 
 /** An entry that is something else from here on: in the trash, as a delete leaves it, so a merge keeps it out and Restore brings the task back. */
 function putAway(s: MayorlyState, e: Entry, now: number) {

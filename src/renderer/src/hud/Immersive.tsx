@@ -84,7 +84,7 @@ function faceOf(s: MayorlyState, now: number, here: string | null): Face {
   return {
     time,
     title: asked ? (asked.chore ? (asked.done ? `Done: ${asked.chore.title}` : asked.chore.title) : `Pick a chore: ${asked.others.slice(0, 3).map((c) => c.title).join(', ')}`) : title,
-    code: b.kind === 'focus' ? v.ledger?.code ?? 'FREE' : null,
+    code: b.kind === 'focus' ? v.ledger?.code ?? (v.entry ? 'TRAY' : 'FREE') : null,
     state,
     counts,
     gone: v.progress,

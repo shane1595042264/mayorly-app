@@ -8,7 +8,7 @@ import type { AiClerk } from './ai/service'
 afterEach(() => vi.useRealTimers())
 
 function world() {
-  const state = { entries: [] as { id: string; title: string; ledgerId: string | null; doneAt: number | null }[], ledgers: [{ id: 'l1', name: 'Applications', code: 'CAR' }], houseRules: [] } as unknown as MayorlyState
+  const state = { segments: [], desk: { block: null }, entries: [] as { id: string; title: string; ledgerId: string | null; doneAt: number | null }[], ledgers: [{ id: 'l1', name: 'Applications', code: 'CAR' }], houseRules: [] } as unknown as MayorlyState
   const run = (a: Action) => {
     if (a.type === 'entry/capture') state.entries.push({ id: `e${state.entries.length + 1}`, title: a.text, ledgerId: null, doneAt: null } as never)
     if (a.type === 'entry/file') state.entries.find((e) => e.id === a.id)!.ledgerId = a.ledgerId
@@ -306,12 +306,54 @@ describe('saying where a captured line went', () => {
       expect([engine.state.entries.some((e) => e.id === 'waiting'), list(engine)]).toEqual([false, [['Water the ferns', weekly.repeat, false, true]]])
     })
 
-    it('started as it was captured stays the task on the desk', async () => {
+    /** A clerk that calls it a chore wherever chores are offered, and has a ledger for it as a task. */
+    const either = (engine: ReturnType<typeof real>, name: string, rows: (ids: string[], o: { chores?: object }) => Map<string, object> = () => new Map()) => {
+      const asTask = { title: name, ledgerId: ledger(engine, 'LGL').id, estimateMin: null, log: 'x', model: 'm', confidence: 'sure' }
+      return {
+        enabled: () => true, canFile: () => true,
+        fileEntry: vi.fn(async (_t: string, _l: unknown, _r: unknown, o: { chores?: object }) => (o.chores ? chore(name, weekly) : asTask)),
+        fileMany: vi.fn(async (list: { id: string }[], _l: unknown, _r: unknown, o: { chores?: object }) => rows(list.map((x) => x.id), o)),
+      } as unknown as AiClerk
+    }
+
+    it('started as it was captured is a task on the desk, asked about as one and filed as one', async () => {
       const engine = real()
       const said: string[] = []
-      await makeCapture(engine, clerkFiling(chore('do the laundry', weekly)), (n) => said.push(n.text)).captureLine('do the laundry', true)
-      await vi.waitFor(() => expect(said.at(-1)).toMatch(/reads as a chore\. You started it, so it stays a task/))
-      expect([list(engine), engine.state.desk.status]).toEqual([[], 'running'])
+      const clerk = either(engine, 'do the laundry')
+      await makeCapture(engine, clerk, (n) => said.push(n.text)).captureLine('do the laundry', true)
+      await vi.waitFor(() => expect(said.at(-1)).toBe(`'do the laundry' went to ${ledger(engine, 'LGL').name}`))
+      const o = (clerk.fileEntry as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[3])
+      expect(o.map((x) => [x.chores, x.calendar])).toEqual([[undefined, undefined]])
+      const on = engine.state.desk.block!
+      expect([list(engine), engine.state.desk.status, on.ledgerId, engine.state.entries.find((e) => e.id === on.entryId)?.title]).toEqual([[], 'running', ledger(engine, 'LGL').id, 'do the laundry'])
+    })
+
+    it('that somebody started before the clerk had answered is asked about again, as a task', async () => {
+      const engine = real()
+      const said: string[] = []
+      const clerk = either(engine, 'do the laundry')
+      vi.useFakeTimers()
+      ;(clerk.fileEntry as ReturnType<typeof vi.fn>).mockImplementationOnce(() => new Promise((yes) => setTimeout(() => yes(chore('do the laundry', weekly)), 8000)))
+      const asked = makeCapture(engine, clerk, (n) => said.push(n.text)).captureLine('do the laundry', false, undefined, 5000)
+      await vi.advanceTimersByTimeAsync(5000)
+      await asked
+      engine.act({ type: 'desk/deploy', mode: 'pomodoro', entryId: engine.state.entries.at(-1)!.id })
+      await vi.advanceTimersByTimeAsync(4000)
+      expect(said.at(-1)).toBe(`'do the laundry' went to ${ledger(engine, 'LGL').name}`)
+      expect([list(engine), engine.state.entries.at(-1)!.ledgerId]).toEqual([[], ledger(engine, 'LGL').id])
+    })
+
+    it('in the tray with time on it is read as a task there too, so that it leaves the tray', async () => {
+      const engine = real((s) => s.entries.push({ ...s.entries[0], id: 'worked', title: 'do the laundry', ledgerId: null, doneAt: null, order: 99 }, { ...s.entries[0], id: 'waiting', title: 'water the ferns', ledgerId: null, doneAt: null, order: 100 }))
+      engine.act({ type: 'desk/deploy', mode: 'pomodoro', entryId: 'worked' })
+      const lgl = ledger(engine, 'LGL')
+      const clerk = either(engine, 'x', (ids, o) => new Map(ids.map((id) => [id, o.chores ? chore('Water the ferns', weekly) : { ledgerId: lgl.id, estimateMin: null, log: 'x', model: 'm', confidence: 'sure' }])))
+      const said: string[] = []
+      await makeCapture(engine, clerk, (n) => said.push(n.text)).sweepTray()
+      const asked = (clerk.fileMany as ReturnType<typeof vi.fn>).mock.calls.map((c) => [c[0].map((x: { id: string }) => x.id), !!c[3].chores])
+      expect(asked.sort()).toEqual([[['waiting'], true], [['worked'], false]])
+      expect(engine.state.entries.find((e) => e.id === 'worked')?.ledgerId).toBe(lgl.id)
+      expect([engine.state.entries.some((e) => e.id === 'waiting'), list(engine).map((c) => c[0])]).toEqual([false, ['Water the ferns']])
     })
 
     it('with no room on the list is a task', async () => {

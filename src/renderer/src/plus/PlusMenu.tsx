@@ -406,7 +406,7 @@ export function PlusMenu({ s, close, open, stage }: Props) {
                 {/* The slab leans, which would resample a drawing: line icons here, drawings on the flat arms. */}
                 {ledger && <Glyph name={ledger.glyph} size={30} line />}
                 {!ledger && onCouch && <Couch size={30} weight="light" />}
-                <Scramble text={v?.block.kind === 'rest' ? 'REST' : onCouch ? 'COUCH' : ledger?.code ?? 'FREE'} />
+                <Scramble text={v?.block.kind === 'rest' ? 'REST' : onCouch ? 'COUCH' : ledger?.code ?? (entry ? 'TRAY' : 'FREE')} />
               </div>
               <span className={`slab-status caps ${status === 'Live' ? 'live' : ''}`}>{status}</span>
             </div>
