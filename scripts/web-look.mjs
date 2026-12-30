@@ -32,7 +32,8 @@ const UPRIGHT = [669, 951, { top: 82, bottom: 34 }]
 const LOOKS = offline
   ? [['offline', PHONE, '/app/', /Ledgers|Capture a task/]]
   : [
-      ['home', COMPUTER, '/', /The only to-do app you will ever need/],
+      ['home', COMPUTER, '/', /The only to-do app\s+you will ever need[\s\S]*Put it on the timer/],
+      ['home-phone', PHONE, '/', /The only\s+to-do\s+app\s+you will ever need/],
       ['computer', COMPUTER, '/app/?demo&tab=calendar', /Calendar/],
       ['phone', PHONE, '/app/?demo', /Capture a task|Ledgers/],
       ['duo-closed', CLOSED, '/app/?demo', /Pause[\s\S]*Couch/],

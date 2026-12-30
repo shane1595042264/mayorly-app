@@ -53,6 +53,16 @@ describe('two addresses of one server', () => {
     expect((await app.request(`${PUBLIC_URL}/oauth/google/callback?${new URLSearchParams({ code: 'g', state: forged })}`)).headers.get('location')).toBe('/app/#signin=again')
   })
 
+  it('sends www on to the plain address with all that was asked for, and leaves any other alone', async () => {
+    process.env.WEB_URL = 'https://mayorly.test'
+    const to = await app.request('https://www.mayorly.test/app/?tab=calendar')
+    expect([to.status, to.headers.get('location')]).toEqual([308, 'https://mayorly.test/app/?tab=calendar'])
+    // Two slashes stay a path of ours, and are no way to somebody else's address.
+    expect((await app.request('https://www.mayorly.test//evil.test/x')).headers.get('location')).toBe('https://mayorly.test//evil.test/x')
+    expect((await app.request('https://mayorly.test/privacy')).status).toBe(200)
+    expect((await app.request(`${PUBLIC_URL}/privacy`)).status).toBe(200)
+  })
+
   it('knows its own pages at both', () => {
     process.env.WEB_URL = WEB
     expect([ourOrigin(WEB), ourOrigin(new URL(PUBLIC_URL).origin), ourOrigin('https://evil.test'), ourOrigin(undefined)]).toEqual([true, true, false, false])

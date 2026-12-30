@@ -48,14 +48,23 @@ It is the iPhone's page (`src/phone`), built with `MAYORLY_WEB=1` and served by 
 
 `mayorly.app`, beside the server's own address, which stays: the apps, the connector, Google and Stripe go by that one (`PUBLIC_URL`), and `WEB_URL` is the one people type (`server/src/hosts.ts`). A sign-in begun at either comes back to where it began, so nothing has to be changed at Google. A list shared by a link and the way back from paying carry the new address from then on, and links from before go on working. The home page is what somebody new sees, and it goes straight to the tasks where they are in that browser already (`/?about` shows it all the same).
 
-To put it there:
+How it is put there, since 2026-12-29:
 
-1. Register `mayorly.app` (some 15 dollars a year) wherever your other domains are.
-2. Railway, project **mayorly**, service **mayorly-api**, **Settings**, **Networking**, **Custom Domain**: `mayorly.app`. It shows two records.
-3. Where the domain's DNS is, add both as they are shown. For the one without a name in front some places call the type ALIAS or ANAME, not CNAME. An address in `.app` opens by https alone, and Railway gets the certificate by itself within the hour.
-4. Railway, **mayorly-api**, **Variables**: `WEB_URL` = `https://mayorly.app`, then **Deploy**.
-5. Open https://mayorly.app in a private window: the home page, **Open it in this browser**, then sign in with Google in Settings. It has to end at mayorly.app, signed in.
-6. In `src/shared/words.ts` let `BROWSER_AT` say the new address, and in the README, with the next release.
+- **The domain** is registered at Vercel, which is also where its DNS is. Four records are ours: the ALIAS without a name in front and `_railway-verify`, for `mayorly.app`, and the CNAME `www` and `_railway-verify.www`, for `www.mayorly.app`. Each pair is what Railway shows for that address.
+- **Railway**, project **mayorly**, service **mayorly-api**, **Settings**, **Networking**, has both as custom domains on port 8080 and keeps their certificates. An address in `.app` opens by https alone.
+- **`WEB_URL`** is `https://mayorly.app` among the service's variables. `www` goes on to it, whole (`withoutWww` in `server/src/hosts.ts`), or a browser would keep a second save there.
+- **The apps** say it from `src/shared/words.ts` (`SITE`, `BROWSER_AT`), and the README does.
+
+To look whether it stands: `curl -sI https://www.mayorly.app/app/` answers 308 with `https://mayorly.app/app/`, and `curl -s https://mayorly.app/health` answers `ok`.
+
+### The home page
+
+What `mayorly.app` shows to somebody new is `src/site`: one page, one style sheet and one script, with no framework. It is a house to walk down through, made of the founder's own drawings at whole scales, and each room does what it speaks of: the box reads a line as the app does, the day is planned by the app's planner, a tomato takes 25 seconds and pays its coin, `q` goes between two tasks, and `f` puts a letter on everything on the page. All of that is `src/core` and `src/shared` themselves, so the page cannot promise what the app does not do. Without its script it can still be read whole.
+
+- `npm run site` shows it at `localhost:5202/site/`. `npm run deploy` builds it into the image, and `server/src/site.ts` serves it at `/`, with a policy that lets nothing run but its own files. A server without it (`npm run dev` there) shows the plain page from before.
+- `/download/mac`, `mac-intel`, `windows`, `linux`, `linux-deb`, `linux-arm`, `linux-arm-deb` and `extension` go on to the newest release's file (`server/src/download.ts`, which asks GitHub every ten minutes at most), so no version is written on the page.
+- Its picture of the app is taken by `npx electron scripts/site-pictures.cjs` beside `npm run web`, unseen and on the sample data. Take it again when the app looks different.
+- What it says of prices, of platforms and of what is not there is a promise: a change to one of those changes the page in the same commit, and `docs/only-todo-app.md` with it.
 
 ## A pipeline for each
 

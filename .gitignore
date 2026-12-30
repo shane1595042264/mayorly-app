@@ -16,3 +16,6 @@ mobile/www/
 # Local Apple SDK checks and Swift package products
 .scratch/
 mobile/apple/.build/
+
+# Public home page, built by vite.site.config.ts
+server/home/

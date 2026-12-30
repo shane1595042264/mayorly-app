@@ -20,7 +20,7 @@ on:
   # On main a push that touches the app comes from the release (dist.yml), and one of the server alone from here. One of both
   # comes twice, and the second time finds it live.
   push:
-    paths: ['server/**', 'src/phone/**', 'vite.phone.config.ts', 'vite.icons.ts', 'build/web/**', 'scripts/web-open.sh', 'scripts/web-look.mjs', '.github/workflows/web.yml']
+    paths: ['server/**', 'src/phone/**', 'src/site/**', 'vite.phone.config.ts', 'vite.site.config.ts', 'vite.icons.ts', 'build/web/**', 'scripts/web-open.sh', 'scripts/web-look.mjs', '.github/workflows/web.yml']
 permissions:
   contents: read
 jobs:
@@ -104,4 +104,4 @@ jobs:
           npm ci --ignore-scripts
           cd server
           npm ci --ignore-scripts
-          MAYORLY_API_URL="$API" npm run deploy
+          MAYORLY_API_URL="$API" node ../scripts/aloud.mjs npm run deploy

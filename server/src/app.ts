@@ -6,7 +6,7 @@ import { dropFeed, feedOf, makeFeed, planAt } from './addresses.js'
 import { pool } from './db.js'
 import { b64, openEscrow, openWith, sealEscrow, VAULT_CHECK } from './escrow.js'
 import { buildFeed } from './feed.js'
-import { webUrl } from './hosts.js'
+import { webUrl, withoutWww } from './hosts.js'
 import { mountSite } from './site.js'
 import { mountFeedback } from './feedback.js'
 import { mountAi } from './ai.js'
@@ -54,6 +54,10 @@ const attempts: Counts = new Map()
 const FEED_MAX = 120
 const feedReads: Counts = new Map()
 
+app.use('*', (c, next) => {
+  const to = withoutWww(c)
+  return to ? Promise.resolve(c.redirect(to, 308)) : next()
+})
 mountSite(app, PUBLIC_URL, webUrl())
 mountFeedback(app)
 mountAi(app)

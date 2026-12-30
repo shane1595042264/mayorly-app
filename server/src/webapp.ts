@@ -1,8 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join, posix, sep } from 'node:path'
-import { promisify } from 'node:util'
-import { brotliCompress, constants, gzip } from 'node:zlib'
+import { join } from 'node:path'
 import type { Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
@@ -12,7 +9,14 @@ import { google, onGoogle, PUBLIC_URL } from './connector/oauth.js'
 import { atOf, homeward } from './hosts.js'
 import { addressOf, limited, type Counts } from './limits.js'
 import { keysFor, readSigned } from './secrets.js'
-import { page } from './site.js'
+import { page, readFiles, send } from './site.js'
+export { readFiles, type Files } from './site.js'
+
+/** Only what this server sends runs on the page, it talks to nobody else, and nobody puts it in a frame. */
+const POLICY = [
+  "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self' data:", "media-src 'self' data: blob:",
+  "connect-src 'self'", "worker-src 'self'", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+].join('; ')
 
 // Mayorly in a browser: the phone's page (src/phone, built with MAYORLY_WEB=1 by scripts/deploy.mjs into web/) at
 // /app/, for a computer of somebody else's, a Chromebook, Linux or an Android phone. It is a device like any other:
@@ -120,61 +124,6 @@ function mountPhone(app: Hono<any>) {
   })
 }
 
-// ---- The page's files ----
-
-const TYPES: Record<string, string> = {
-  html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', webmanifest: 'application/manifest+json',
-  png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', wav: 'audio/wav', mp3: 'audio/mpeg', txt: 'text/plain; charset=utf-8',
-}
-/** Worth packing; pictures, fonts and sounds are packed already. */
-const PACKS = new Set(['html', 'js', 'css', 'json', 'webmanifest', 'svg', 'txt'])
-const squeeze = { br: (b: Buffer) => promisify(brotliCompress)(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 7 } }), gzip: (b: Buffer) => promisify(gzip)(b) }
-
-interface File { body: Buffer; type: string; tag: string; packs: boolean; packed: Partial<Record<'br' | 'gzip', Promise<Buffer>>> }
-export type Files = Map<string, File>
-
-/** Everything in the folder by its path, read once at start; empty where there is none (a server run from the repository). */
-export function readFiles(dir: string): Files {
-  const files: Files = new Map()
-  let names: string[] = []
-  try {
-    names = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).slice(dir.length + 1).split(sep).join(posix.sep))
-  } catch {
-    return files
-  }
-  for (const name of names) {
-    const body = readFileSync(join(dir, name))
-    const ext = name.slice(name.lastIndexOf('.') + 1)
-    files.set(name, { body, type: TYPES[ext] ?? 'application/octet-stream', tag: `"${sha(body.toString('latin1')).slice(0, 20)}"`, packs: PACKS.has(ext), packed: {} })
-  }
-  return files
-}
-
-/** Only what this server sends runs on the page, it talks to nobody else, and nobody puts it in a frame. */
-const POLICY = [
-  "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self' data:", "media-src 'self' data: blob:",
-  "connect-src 'self'", "worker-src 'self'", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
-].join('; ')
-
-async function send(c: Context, name: string, f: File) {
-  c.header('Content-Type', f.type)
-  c.header('X-Content-Type-Options', 'nosniff')
-  c.header('Referrer-Policy', 'no-referrer')
-  c.header('Content-Security-Policy', POLICY)
-  c.header('Cross-Origin-Opener-Policy', 'same-origin')
-  c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()')
-  // Vite names what is under assets/ by what is in it, so that never changes; the rest is asked about each time.
-  c.header('Cache-Control', name.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache')
-  c.header('ETag', f.tag)
-  c.header('Vary', 'Accept-Encoding')
-  if (c.req.header('if-none-match')?.replace(/^W\//, '') === f.tag) return c.body(null, 304)
-  const takes = c.req.header('accept-encoding') ?? ''
-  const how = !f.packs ? null : /\bbr\b/.test(takes) ? 'br' : /\bgzip\b/.test(takes) ? 'gzip' : null
-  if (!how) return c.body(new Uint8Array(f.body))
-  c.header('Content-Encoding', how)
-  return c.body(new Uint8Array(await (f.packed[how] ??= squeeze[how](f.body))))
-}
-
 const nowhere = page('Mayorly', '<h1>Mayorly in a browser</h1><p class="lede">This server was started without it.</p><p><a href="/">Mayorly</a></p>')
 
 export function mountWebApp(app: Hono<any>, dir = process.env.MAYORLY_WEB_DIR ?? join(process.cwd(), 'web')) {
@@ -224,15 +173,15 @@ export function mountWebApp(app: Hono<any>, dir = process.env.MAYORLY_WEB_DIR ??
   })
 
   // Every page here has it, and a browser asks for it by this name wherever a page says nothing.
-  app.get('/favicon.ico', (c) => ((f) => (f ? send(c, 'icon-192.png', f) : c.notFound()))(files.get('icon-192.png')))
+  app.get('/favicon.ico', (c) => ((f) => (f ? send(c, 'icon-192.png', f, POLICY) : c.notFound()))(files.get('icon-192.png')))
   app.get('/app', (c) => c.redirect(`/app/${new URL(c.req.url).search}`, 301))
   app.get('/app/*', async (c) => {
     const name = c.req.path.slice('/app/'.length) || 'index.html'
     const f = files.get(name)
-    if (f) return send(c, name, f)
+    if (f) return send(c, name, f, POLICY)
     // A page asked for by an address there is none of is the app itself; a file that is gone says so.
     const home = files.get('index.html')
-    if (home && !/\.\w+$/.test(name)) return send(c, 'index.html', home)
+    if (home && !/\.\w+$/.test(name)) return send(c, 'index.html', home, POLICY)
     return home ? c.text('Not here', 404) : c.html(nowhere, 404)
   })
 }

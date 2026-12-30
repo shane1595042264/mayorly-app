@@ -31,7 +31,7 @@ Help in the app (`i` in the deck, or the tray menu) has all of them. These are e
 - **Coins.** One for each tomato, paid when the task is cleared. An hour on the couch costs what an hour at the desk earns, rests are free, and the market sells whatever treats you put a price on. No streaks, no penalties, nothing decays.
 - **Chores in the rests.** A rest can ask for a small job from a list of your own: the dishes, the ferns on Saturdays.
 - **Files by itself, if you like.** With an AI of yours the clerk picks the ledger, the length and the day, fills in how much it matters and where it belongs, and learns from every correction.
-- **In any browser too**, for a Chromebook, Android or a computer that is not yours: [open it](https://mayorly-api-production.up.railway.app/app/), or [try it with sample tasks](https://mayorly-api-production.up.railway.app/app/?demo).
+- **In any browser too**, for a Chromebook, Android or a computer that is not yours: [open it](https://mayorly.app/app/), or [try it with sample tasks](https://mayorly.app/app/?demo).
 - **Share a list by a link**: the groceries, seen and helped with by whoever you send it to, in any browser, with no account.
 - **Pictures and files on a task**, pasted, dropped or taken with the phone.
 - **Rings when it should**: at a time you say, before something is due, before an event, and again until you answer if you want it to, on every device you have.
@@ -68,6 +68,8 @@ From any app. On a Mac, Alt is the Option key, and the app shows it that way. Ea
 Help and the Keymap (`?` in the deck) list the rest, as they are bound on your computer.
 
 In the deck nothing needs a mouse. `1` to `7`, or `q` and `e`, change tabs and `Esc` closes. On a list `j` and `k` pick a row and the keys act on it: `Enter` starts it, `c` clears it, `x` deletes it, `r` renames it, `d` says when it is due, `D` how often it comes back, `z` puts it off to tomorrow, `[` and `]` file it to the ledger before or after, `J` and `K` move it, `v` marks several, and `u` takes back the last thing. `n` is a new task, `b` starts the flow, and `s` has the clerk go through what is in no ledger yet.
+
+It does not have to be one row at a time. While you use the keys every row has a number, how far it is from the one you are on: hold `j` and press `4`, and you are four rows down. Whoever has Vim in their fingers can turn that round, `4` and then `j`, in Settings, Hotkeys. `Space` opens a task, and each of its fields has a letter beside it that puts the cursor there: `t` is the title, `n` the notes, `d` the day it is due. `Esc` leaves the box, then the sheet, then the deck. Every form has such letters, and `f` puts one on everything there is to press on the screen.
 
 ![The swap menu, open over the screen](docs/screenshots/plus.jpg)
 
@@ -150,6 +152,7 @@ npm run dev
 | `npm run dev` | the desktop app with hot reload |
 | `npm run web` | the same in a browser at `localhost:5199`: `?demo` for sample data, `?fresh` for a first run, neither of which keeps anything |
 | `npm run phone` | the iPhone app in a browser at `localhost:5200`, with the same two |
+| `npm run site` | the home page of mayorly.app at `localhost:5202/site/` |
 | `npm test` | the tests |
 | `npm run typecheck` | the types |
 | `npm run dist:win` | the Windows installer and the portable exe, into `dist/` |

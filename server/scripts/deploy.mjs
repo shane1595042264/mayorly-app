@@ -47,7 +47,7 @@ const git = (...args) => {
 const { metafile } = await build({ entryPoints: [join(server, 'src/index.ts')], bundle: true, platform: 'node', format: 'esm', packages: 'external', write: false, metafile: true, absWorkingDir: server, logLevel: 'silent' })
 const outside = Object.keys(metafile.inputs).map((p) => resolve(server, p)).filter((p) => !p.startsWith(server + '/'))
 /** What Mayorly in a browser is made of (src/webapp.ts), beside the packages: built here, since the image has none of its sources. */
-const PAGE = ['src/phone', 'src/shared', 'src/core', 'src/renderer/src', 'build/web', 'NOTES.md', 'build-info.ts', 'vite.phone.config.ts', 'vite.icons.ts']
+const PAGE = ['src/site', 'vite.site.config.ts', 'src/phone', 'src/shared', 'src/core', 'src/renderer/src', 'build/web', 'NOTES.md', 'build-info.ts', 'vite.phone.config.ts', 'vite.icons.ts']
 const sent = ['package.json', 'package-lock.json', 'tsconfig.json', 'src', 'site']
 
 const commit = git('rev-parse', 'HEAD').trim()
@@ -71,6 +71,11 @@ const page = spawnSync('npx', ['vite', 'build', '--config', 'vite.phone.config.t
 if (page.status !== 0 || !existsSync(join(stage, 'server', 'web', 'index.html'))) {
   rmSync(stage, { recursive: true, force: true })
   refuse('Mayorly in a browser did not build, so nothing was uploaded')
+}
+const home = spawnSync('npx', ['vite', 'build', '--config', 'vite.site.config.ts', '--configLoader', 'runner', '--outDir', join(stage, 'server', 'home'), '--logLevel', 'warn'], { cwd: repo, stdio: 'inherit' })
+if (home.status !== 0 || !existsSync(join(stage, 'server', 'home', 'index.html'))) {
+  rmSync(stage, { recursive: true, force: true })
+  refuse('The home page did not build, so nothing was uploaded')
 }
 // In the image and not among the service's variables, so that one Railway goes back to says its own.
 appendFileSync(join(stage, 'Dockerfile'), `\nENV MAYORLY_COMMIT=${commit}\n`)
@@ -103,7 +108,9 @@ const stop = (code, why) => {
 // finds none writes a starter file of the CLI's own and plans that. Exit 0: nothing would change;
 // 2: something would; anything else: the plan failed.
 const file = join(server, '.railway', 'railway.ts')
-const planned = railway('config', 'plan', '--file', file, '--detailed-exit-code')
+/** Which project, said each time: only a folder somebody has linked by hand knows it, and a runner of GitHub's never is one. */
+const OF = ['--project', /\bid: '([0-9a-f-]{36})'/.exec(readFileSync(file, 'utf8'))?.[1] ?? 'mayorly', '--environment', 'production']
+const planned = railway('config', 'plan', '--file', file, '--detailed-exit-code', ...OF)
 if (dry) {
   say(`dry run: not uploading. Look at ${stage}`)
   process.exit(planned === 2 ? 0 : planned)
@@ -115,7 +122,7 @@ if (planned === 2 && !settings) {
 if (planned === 2) {
   // --yes answers the CLI's prompt. Deleting a resource still stops here, since that needs
   // --confirm-destructive, which this never passes; resetting a setting does not.
-  const applied = railway('config', 'apply', '--yes', '--file', file)
+  const applied = railway('config', 'apply', '--yes', '--file', file, ...OF)
   if (applied !== 0) stop(applied, 'the settings in .railway/railway.ts did not apply, so nothing was uploaded')
 }
 
@@ -136,7 +143,7 @@ const tells = readdirSync(code, { recursive: true }).some((f) => f.endsWith('.ts
 const short = commit.slice(0, 7)
 const before = await running()
 
-const r = railway('up', stage, '--path-as-root', '--detach', '-m', `mayorly-api ${short} ${new Date().toISOString()}`)
+const r = railway('up', stage, '--path-as-root', '--detach', ...OF, '--service', 'mayorly-api', '-m', `mayorly-api ${short} ${new Date().toISOString()}`)
 if (r !== 0) stop(r, 'the upload did not go through. What ran before still runs')
 rmSync(stage, { recursive: true, force: true })
 

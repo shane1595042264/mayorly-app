@@ -12,6 +12,7 @@
   "scripts": {
     "dev": "electron-vite dev",
     "web": "vite --config vite.web.config.ts",
+    "site": "vite --config vite.site.config.ts --configLoader runner",
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "test": "vitest run",

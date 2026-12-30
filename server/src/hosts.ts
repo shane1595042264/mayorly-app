@@ -25,3 +25,12 @@ export function homeward(c: Context, at: string): string | null {
   const u = new URL(c.req.url)
   return `${at}${u.pathname}${u.search}`
 }
+
+/**
+ * People type www in front of the address as often as not. It goes on to the plain one, whole: a browser keeps its save by
+ * address, so under www there would be a second, empty Mayorly. Null for a request that is where it belongs.
+ */
+export function withoutWww(c: Context): string | null {
+  const u = new URL(c.req.url), to = new URL(webUrl())
+  return u.host === `www.${to.host}` ? `${to.origin}${u.pathname}${u.search}` : null
+}

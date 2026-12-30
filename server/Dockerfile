@@ -21,6 +21,7 @@ COPY server/package.json ./
 COPY server/site ./site
 # Mayorly in a browser, built by scripts/deploy.mjs.
 COPY server/web ./web
+COPY server/home ./home
 USER node
 EXPOSE 8080
 CMD ["node", "--enable-source-maps", "dist/index.js"]

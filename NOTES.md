@@ -4,6 +4,16 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## 0.5 Everything by the keys
+
+- Go as far down a list as you like in one go. While you use the keys each row has a number, how far it is: hold J and press 4, and you are four rows down. It works in the flow, a ledger, the chores, the calendar, the shelf, the couch, the AI plans, the supersets and the settings.
+- Every field has a letter. Open a task with Space, and beside each field stands the key that takes you there: T for the title, N for the notes, D for the day it is due. An event, a ledger, a chore, a recipe, a superset and all of Settings have them too.
+- Press F in the deck and a letter comes up on everything there is to press, small buttons and tabs as well. Type it, and that is a click.
+- Esc goes back one step at a time: out of the box, then the sheet, then the deck.
+- Two keys gave way to F: in the calendar the clerk finds room for what is late with Shift+Z, and in an open ledger Shift+T starts the timer on the ledger itself.
+- If you would rather have 4 and then J, as in Vim, Settings, Hotkeys has it under Rows and fields. The tabs are Cmd+1 to Cmd+7 then, Ctrl on a PC, and those work at any time.
+- Mayorly has an address of its own, mayorly.app, with a home page you can try it on. <!-- phone: Mayorly has an address of its own, mayorly.app. Open it in any browser and sign in, and your tasks are there. -->
+
 ## 0.4 Bring your tasks along
 
 - Bring your tasks from another app: the first start asks, and Settings, Your data has it at any time. Sign in to Todoist or TickTick, choose the file that another app writes, or paste a list. You see what comes in before any of it is made, and Undo takes it back. <!-- phone: Bring your tasks from another app: Settings, Bring tasks in. Sign in to Todoist or TickTick, choose the file that another app writes, or paste a list. You see what comes in before any of it is made, and Undo takes it back. -->

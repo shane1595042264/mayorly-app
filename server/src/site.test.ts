@@ -28,3 +28,14 @@ it('the privacy policy says what the API keeps and tells', () => {
   const api = policy.slice(policy.indexOf('## If you make a token for the API'), policy.indexOf('## The AI clerk'))
   for (const x of ['a hash of it and never the token itself', 'when it was last used', 'its id, its title, its ledger and its days, and nothing else', 'Read only', 'Sign out everywhere']) expect(api).toContain(x)
 })
+
+it('a page that is only read runs nothing, and is in nobody else\'s frame', async () => {
+  for (const path of ['/privacy', '/terms']) {
+    const res = await app.request(path)
+    const rule = res.headers.get('content-security-policy')!
+    expect([res.status, res.headers.get('x-content-type-options')]).toEqual([200, 'nosniff'])
+    for (const x of ["default-src 'none'", "style-src 'self'", "font-src 'self'", "frame-ancestors 'none'"]) expect(rule).toContain(x)
+    expect(rule).not.toContain('script-src')
+    expect(await res.text()).not.toMatch(/<script|<style| style=/)
+  }
+})

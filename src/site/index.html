@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script>try { if (!location.search && localStorage.getItem('mayorly.welcome')) location.replace('/app/') } catch {}</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mayorly: the only to-do app you will ever need</title>
+  <meta name="description" content="Type what you have to do. Mayorly plans it into your day and runs it on one timer, with a tomato in the corner of your screen.">
+  <link rel="canonical" href="https://mayorly.app/">
+  <meta name="theme-color" content="#7a3045">
+  <meta property="og:title" content="Mayorly: the only to-do app you will ever need">
+  <meta property="og:description" content="Type what you have to do. Mayorly plans it into your day and runs it on one timer, with a tomato in the corner of your screen.">
+  <meta property="og:url" content="https://mayorly.app/">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://mayorly.app/site/study.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Mayorly’s capture box and tomato timer in the study">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" href="/art/icon.tomato.png">
+  <link rel="stylesheet" href="./home.css">
+  <script type="module" src="./home.ts"></script>
+</head>
+<body>
+<main>
+  <section class="study room">
+    <header class="wrap">
+      <a class="brand" href="?about"><img src="/art/icon.tomato.png" alt="">Mayorly</a>
+      <nav aria-label="On this page">
+        <a href="#how">How it works</a>
+        <a href="#what">What it has</a>
+        <a href="#questions">Questions</a>
+      </nav>
+      <a class="button" href="/app/">Open Mayorly</a>
+    </header>
+    <div class="wrap opening">
+      <h1>The only <span>to-do</span> app <span>you will ever need</span></h1>
+      <p>Type what you have to do. Mayorly plans it into your day and runs it on one timer, with a tomato in the corner of your screen.</p>
+      <form id="capture" data-ui>
+        <div class="panel">
+          <label for="line">What do you have to do?</label>
+          <input id="line" value="%example%" maxlength="300" autocomplete="off" required readonly>
+          <div id="parts" class="parts" aria-live="polite" aria-atomic="true"><!-- parts --></div>
+          <button class="button" type="submit" hidden><!-- icon play -->Put it on the timer</button>
+        </div>
+        <div class="examples" hidden><!-- examples --></div>
+        <p id="notice" role="status"></p>
+      </form>
+      <div class="actions">
+        <a class="button" href="/app/">Open Mayorly</a>
+        <a id="download" href="#downloads"><!-- icon download --><span>Downloads</span></a>
+        <span>Free, and no account needed.</span>
+      </div>
+      <p class="pace" hidden>Here a tomato takes 25 seconds. In the app it is 25 minutes.</p>
+    </div>
+    <div class="furniture wrap" aria-hidden="true">
+      <div class="shelf"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="desk"></div>
+    </div>
+  </section>
+
+  <section class="library room" id="how">
+    <div class="wrap split">
+      <div>
+        <h2>It files itself</h2>
+        <p>Every line goes to the ledger it belongs in: work, home, school, up to nine of them, each a book on the shelf. Write the day, the length, a reminder or how often the way you would say them.</p>
+        <div class="ledger" aria-hidden="true">
+          <div><strong>Home</strong>Book the dentist</div>
+          <div><strong>Friday</strong>15 min</div>
+        </div>
+      </div>
+      <div class="paper">
+        <table aria-label="How Mayorly reads a line">
+          <thead><tr><th scope="col">You write</th><th scope="col">It is</th></tr></thead>
+          <tbody id="sheet"><!-- sheet --></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="hall room">
+    <div class="wrap split">
+      <div>
+        <h2>The day plans itself</h2>
+        <p>Give it your hours. Every task gets a place in them, around your meetings, soonest due first. When the day goes another way, the rest of it is placed again.</p>
+      </div>
+      <div class="calendar panel" data-ui>
+        <input id="meeting" type="checkbox" class="sr" aria-controls="day">
+        <label class="button" for="meeting">A meeting comes in at 1</label>
+        <div class="day" id="day" aria-live="polite"><!-- calendar --></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="workroom room">
+    <div class="wrap">
+      <div class="split">
+        <div>
+          <h2>Two tasks, one key</h2>
+          <p>One key goes to the task before this one and back, as Alt+Tab does with windows. The clock runs on, and each task keeps its own time.</p>
+        </div>
+        <div class="swap panel" data-ui>
+          <div class="tasks">
+            <div data-code="STU" aria-current="true"><b>STU</b><span>Read chapter seven</span><time>00:00</time></div>
+            <div data-code="WRK"><b>WRK</b><span>Send the invoice</span><time>00:00</time></div>
+          </div>
+          <button id="swap" class="cap" aria-keyshortcuts="q" aria-label="Q, switch tasks" hidden>Q</button>
+          <span class="sr" role="status" id="active"></span>
+        </div>
+      </div>
+      <div class="keys">
+        <div class="wood frame"><img src="./pictures/flow.webp" width="1180" height="740" alt="A task open in Mayorly. Beside each of its fields stands the letter that goes there: T for the title, N for the notes, D for the day it is due." loading="lazy"></div>
+        <div>
+          <h3>Everything has a key</h3>
+          <p>Every list, every field, every setting. Hold J and type 4 to go four rows down. Press F, and each thing on the screen shows its letter.</p>
+          <p class="here" data-ui hidden><button id="letters" class="cap" aria-keyshortcuts="f" aria-pressed="false" aria-label="F, a letter on everything">F</button> It works on this page too.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="living room">
+    <div class="wrap">
+      <h2>Work pays for the couch</h2>
+      <p>A tomato is 25 minutes of work, and it pays one coin. The same 25 minutes on the couch cost one. Rests are free. There are no streaks, and a bad week costs nothing.</p>
+      <div class="lounge">
+        <img class="chair" src="/art/pet.tomato.couch.png" alt="The tomato on the couch" loading="lazy">
+        <div class="purse" hidden>
+          <div role="status"><span id="balance">0</span> <img class="coin" src="/art/icon.coin.png" alt="coins"></div>
+          <button class="button" id="sit" aria-describedby="cost">Sit down for a coin</button>
+          <p id="cost" role="status">Insert coin: only work pays them</p>
+        </div>
+        <dl class="market" aria-label="Market prices in coins">
+          <dt>Cinema</dt><dd>12</dd>
+          <dt>A new record</dt><dd>30</dd>
+          <dt>Pancakes</dt><dd>6</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="door room">
+    <div class="wrap">
+      <div class="intro">
+        <h2>Bring your tasks along</h2>
+        <p>Mayorly finds the to-do apps on your computer and, once you say yes, takes the tasks out of them. From others they come by signing in, by a file or by a pasted list. You see all of it before anything is made.</p>
+      </div>
+      <ul class="crates" aria-label="To-do apps"><!-- crates --></ul>
+    </div>
+  </section>
+
+  <section class="store room" id="what">
+    <div class="wrap">
+      <div class="intro">
+        <h2>Count it yourself</h2>
+        <p>We held Mayorly against nineteen other to-do apps, forty things people look for in one. It has 32 of them whole, six in part and two not at all.</p>
+      </div>
+      <div class="inventory paper">
+        <div>
+          <h3>Here</h3>
+          <ul>
+            <li>Dates, lengths, tags and repeats in plain words</li>
+            <li>Priorities p1 to p3 and Up next</li>
+            <li>One key from any app</li>
+            <li>Repeats by date or after completion</li>
+            <li>Due dates and times</li>
+            <li>Separate start dates</li>
+            <li>Reminders by time or place, repeats and alarms</li>
+            <li>Tags</li>
+            <li>Notes with links and pictures</li>
+            <li>Files</li>
+            <li>Templates</li>
+            <li>Saved views</li>
+            <li>Search everything</li>
+            <li>Change many tasks at once</li>
+            <li>Undo</li>
+            <li>Shortcuts for everything and a command box</li>
+            <li>Automatic scheduling</li>
+            <li>Time kept for each task</li>
+            <li>Pomodoro timer</li>
+            <li>Plan the day</li>
+            <li>Close the day and review the week</li>
+            <li>Statistics</li>
+            <li>Comments</li>
+            <li>Browser button</li>
+            <li>Share sheet</li>
+            <li>Widgets</li>
+            <li>Siri and voice</li>
+            <li>AI help on your own plans</li>
+            <li>Import from other apps</li>
+            <li>Export</li>
+            <li>Work offline</li>
+            <li>API and assistant connector</li>
+          </ul>
+          <p>Reminders at a place, the share sheet, widgets and Siri are in the iPhone app, which is in no store yet.</p>
+        </div>
+        <div>
+          <h3>In part</h3>
+          <ul>
+            <li><strong>Projects.</strong> Up to nine ledgers, with sections and as many tags as you like.</li>
+            <li><strong>Subtasks.</strong> A checklist, one level deep.</li>
+            <li><strong>Calendar sync.</strong> Both ways with the plan’s own Google calendar. Other calendars are read only.</li>
+            <li><strong>Habits.</strong> Chores and tasks that come back. No chart of how often.</li>
+            <li><strong>Sharing.</strong> By link, one ledger at a time. Visitors need no account and use a browser.</li>
+            <li><strong>Mail to a task.</strong> By a Gmail script or an app that can call an address. No address to forward to.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Not here</h3>
+          <ul>
+            <li>An Apple Watch app you can get. It is built, and in no store.</li>
+            <li>End to end encryption.</li>
+          </ul>
+          <a href="https://github.com/shane1595042264/mayorly-app/blob/main/docs/only-todo-app.md">How we counted</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="strong room">
+    <div class="wrap">
+      <h2>It stays yours</h2>
+      <div class="statements">
+        <p>One file on your own disk, with a copy for each of the last days beside it.</p>
+        <p>Everything works with no network.</p>
+        <p>No account. Sign in only to have the same list on every device.</p>
+        <p>Take it all out as CSV, Markdown or JSON, whenever you like.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="questions room" id="questions">
+    <div class="wrap">
+      <h2>Questions</h2>
+      <div class="answers">
+        <p><strong>What does it cost?</strong> Nothing today. The parts with an AI in them are to become Premium, about five dollars a month, and are not sold yet. The rest stays free.</p>
+        <p><strong>Which computers and phones?</strong> Mac, Windows and Linux have an app. Everything else opens it in a browser. On a phone, put it on the home screen from there, and it opens and rings like an app.</p>
+        <p><strong>Do I need an account?</strong> No. A Google sign-in is only for having the same list on every device.</p>
+        <p><strong>Where are my tasks?</strong> In one file on your computer. Signed in, there is a copy on our server, so that your other devices have it. The <a href="/privacy">privacy policy</a> says what is kept.</p>
+        <p><strong>What does the AI do?</strong> It files a line that names no ledger, fills in how long it takes and how much it matters, and learns when you correct it. It goes by the Claude or ChatGPT plan you have already. Without one, the day, the length and the ledger are read from what you write.</p>
+        <p><strong>Can I share a list?</strong> By a link, one ledger at a time. Whoever has it can tick things off and add to it, with no account.</p>
+        <p><strong>Can my assistant use it?</strong> Claude and ChatGPT <a href="/connector">can be connected</a>, and there is a plain API. Both are free.</p>
+        <p><strong>Windows says that it does not know the app.</strong> The installer is not signed yet. Choose More info, then Run anyway.</p>
+        <p><strong>Is it really the only one I need?</strong> For one person, on a computer and in a phone's browser, we think so. Not for a team that runs projects with boards and roles, and not if nobody but you may ever be able to read the list: there is no end to end encryption.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer id="downloads">
+  <div class="wrap">
+    <div class="garden paper">
+      <h2>Come in</h2>
+      <a class="button" href="/app/">Open Mayorly</a>
+      <nav aria-label="Downloads">
+        <a href="/download/mac">Mac (Apple silicon)</a>
+        <a href="/download/mac-intel">Mac (Intel)</a>
+        <a href="/download/windows">Windows</a>
+        <a href="/download/linux">Linux (AppImage)</a>
+        <a href="/download/linux-deb">Linux (deb)</a>
+        <a href="/download/extension">Chrome extension</a>
+      </nav>
+      <nav aria-label="More about Mayorly">
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/connector">Connect an assistant</a>
+        <a href="https://github.com/shane1595042264/mayorly-app/blob/main/docs/api.md">API</a>
+        <a href="https://github.com/shane1595042264/mayorly-app">GitHub</a>
+        <a href="https://github.com/shane1595042264/mayorly-app/issues">Support</a>
+      </nav>
+      <p>Made in the open. The code is on GitHub.</p>
+    </div>
+  </div>
+</footer>
+<aside id="hud" aria-label="Tomato timer" data-ui hidden>
+  <div id="sign" class="panel">
+    <button id="away" aria-label="Put away the tomato"><!-- icon close --></button>
+    <b data-code="STU">STU</b>
+    <span id="title">Read chapter seven</span>
+    <time role="timer">00:25</time>
+    <span class="coins"><img class="coin" src="/art/icon.coin.png" alt="coins"><span>0</span></span>
+  </div>
+  <button id="pet" aria-label="Move the tomato with the arrow keys or drag. Press to switch sides." aria-describedby="title"></button>
+</aside>
+<!-- icons -->
+</body>
+</html>
