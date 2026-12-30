@@ -2,7 +2,7 @@ import { android } from '../android'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { crashText } from '../../shared/crash'
 import type { SaveTrouble } from '../savefile'
-import { thisDevice } from '../platform'
+import { onThisDevice, thisDevice, web } from '../platform'
 import { reportOf, SENT_WORDS, sendReport, type SentWord } from '../report'
 import { canGoBack, goBack, restartIntoUpdate, useUpdates } from '../updater'
 import '../report.css'
@@ -90,7 +90,6 @@ export function Elsewhere({ here }: { here: () => void }) {
 
 /** There is a save that does not open (savefile.ts). Nothing is written until somebody goes on. */
 export function SaveStopped({ trouble, goOn }: { trouble: SaveTrouble; goOn: () => void }) {
-  const here = android ? 'this phone' : 'this iPhone'
   const { kind, account } = trouble
   useEffect(() => {
     // Started behind the lock, where iOS holds the files back: as it is looked at, they may well open.
@@ -102,19 +101,19 @@ export function SaveStopped({ trouble, goOn }: { trouble: SaveTrouble; goOn: () 
   const again = { label: 'Try again', go: reload }
   if (kind === 'closed') return (
     <Stopped title="Your save did not open" detail={trouble.message} ways={[again, { label: 'Go on with the last copy', go: goOn }]}>
-      <p>It is on {here}, but {android ? 'Android' : 'iOS'} did not hand it over just now. Nothing was changed. It mostly opens at the next try, or after the {android ? 'phone' : 'iPhone'} has been restarted.</p>
+      <p>It is {onThisDevice}, but {web ? 'the browser' : android ? 'Android' : 'iOS'} did not hand it over just now. Nothing was changed. It mostly opens at the next try, or after the {web ? 'browser' : android ? 'phone' : 'iPhone'} has been restarted.</p>
       <p>The last copy is from today or the day you last used Mayorly. The save stays here under another name.</p>
     </Stopped>
   )
   if (kind === 'stuck') return (
     <Stopped title="Your save is damaged" detail={trouble.message} ways={[again]}>
-      <p>It could not be read, and not be put aside either, so Mayorly leaves it alone. Make some room on {here}, or restart it, and try again.</p>
+      <p>It could not be read, and not be put aside either, so Mayorly leaves it alone. Make some room {web ? 'on the disk, or restart the browser,' : `${onThisDevice}, or restart it,`} and try again.</p>
     </Stopped>
   )
   return (
     <Stopped title="Your save is damaged" detail={trouble.message} ways={[again, { label: 'Go on without it', go: goOn }]}>
       <p>It could not be read, and there is no copy of it here that can. Nothing was changed.</p>
-      <p>{account ? 'You are signed in: go on, and your tasks come back from your account.' : 'You are not signed in, so you would go on with an empty list. An account you used here before still has its tasks: sign in again under Settings.'} The damaged save stays on {here} under another name.</p>
+      <p>{account ? 'You are signed in: go on, and your tasks come back from your account.' : 'You are not signed in, so you would go on with an empty list. An account you used here before still has its tasks: sign in again under Settings.'} The damaged save stays {onThisDevice} under another name.</p>
     </Stopped>
   )
 }

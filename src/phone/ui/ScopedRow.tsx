@@ -4,7 +4,7 @@ import { DeviceMobile, Devices } from '@phosphor-icons/react'
 import { SCOPES, scopeOf, settingOf, type Scope, type ScopedKey } from '@core/index'
 import { sameValue } from '@core/same'
 import { useAccount } from '../account'
-import { native, web } from '../platform'
+import { native, onThisDevice, web } from '../platform'
 import { act, useMayorly } from '../store'
 import { Seg, SettingRow } from './parts'
 
@@ -51,7 +51,7 @@ export function ScopedRow({ k, title, sub, also, children }: { k: ScopedKey; tit
         <div className="scope-choice">
           <Seg<Scope> label={`Where ${title} counts`} value={scope} options={[['universal', 'Universal'], ['device', 'This device']]} onChange={(to) => act({ type: 'settings/scope', key: k, scope: to })} />
           <p className="help">
-            {own ? `Kept on ${android ? 'this phone' : 'this iPhone'} only.${theirs ? ` Your other devices have ${theirs}.` : account === undefined ? ' Universal, all your devices take what is set here.' : ''}` : `The same on all your devices. A change on one is a change on all.${before}`}
+            {own ? `Kept ${onThisDevice} only.${theirs ? ` Your other devices have ${theirs}.` : account === undefined ? ' Universal, all your devices take what is set here.' : ''}` : `The same on all your devices. A change on one is a change on all.${before}`}
             {also && ` ${also}`}
           </p>
         </div>

@@ -16,6 +16,7 @@ import { captured, refuse, tap } from '../feel'
 import { comeUp } from '../focus'
 import { googleAvailable } from '../google'
 import { isTopSheet } from '../sheets'
+import { onThisDevice } from '../platform'
 import { act, current, useMayorly } from '../store'
 import { holdToast, showToast } from '../toast'
 import { closeHelp, endWelcome, iconFor, pickJob, pickOffer, pickOwn, signedHere, STEPS, toStep, useWelcome, type Step } from '../welcome'
@@ -345,7 +346,7 @@ function Hours() {
         : canSign && (
           <>
             <h2 className="section-title">On your other devices too</h2>
-            <p className="welc-note">Everything works without an account and stays on this phone. Signed in, the same list is on your computers, and a copy of the last thirty days is kept.</p>
+            <p className="welc-note">Everything works without an account and stays {onThisDevice}. Signed in, the same list is on your computers, and a copy of the last thirty days is kept.</p>
             <SignButtons />
           </>
         )}

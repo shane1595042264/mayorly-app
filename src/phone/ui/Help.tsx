@@ -1,9 +1,9 @@
-import { android } from '../android'
 import { useState, type ReactNode } from 'react'
 import { ArrowSquareOut, ChatCircleText, HandWaving, MagnifyingGlass, X } from '@phosphor-icons/react'
-import { HOW, lookUp, privacyAt, STORED, WORDS } from '../../shared/words'
+import { lookUp, privacyAt, WORDS } from '../../shared/words'
 import { openFeedback } from '../feedback'
 import { tap } from '../feel'
+import { howHere, keptHere } from '../helphere'
 import { API_URL } from '../platform'
 import { openWelcome } from '../welcome'
 import { Sheet } from './parts'
@@ -11,17 +11,6 @@ import '../welcome.css'
 
 // Help on the phone: how to do what is done most, what Mayorly's own words mean, and what is kept where, out of the
 // same words as the computer's (shared/words.ts). One search for all three.
-
-const androidHow: Record<string, string> = {
-  anywhere: 'Share text or a link to Mayorly. Check the words in Capture and tap Add.',
-  calendars: 'Choose outside calendars on a computer. Their events appear here after sync.',
-  alarm: 'Set a time on the task and turn on As an alarm. It repeats as a notification until answered, up to three more times.',
-  place: 'Place reminders ring only on iPhone.',
-  import: 'In Settings, open Bring tasks in and pick a file or paste a list.',
-  anything: 'Settings has a search at the top.',
-}
-const howHere = android ? HOW.map((h) => ({ ...h, phone: androidHow[h.id] ?? h.phone })) : HOW
-const keptHere = android ? STORED.map((x) => ({ ...x, phone: x.phone.replace("this iPhone's keychain", 'encrypted storage on this phone').replace('this iPhone', 'this phone') })) : STORED
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
   <section>

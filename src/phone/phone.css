@@ -261,6 +261,8 @@ textarea.field { height: auto; min-height: 88px; padding: 12px 16px; resize: non
 /* Four choices in a row are as wide as they get: the words stop growing where the longest just fits. */
 .seg button { height: 36px; border-radius: 999px; font-size: min(calc(14 * var(--px)), 18px); font-weight: 500; color: var(--muted); text-align: center; }
 .seg button[aria-checked='true'] { background: var(--text); color: var(--on); }
+/* At a row's end it is as wide as its words, which need room in the pill. */
+.row .seg button { padding: 0 10px; }
 
 .toggle { display: flex; justify-content: flex-start; align-items: center; width: 50px; height: 30px; padding: 3px; border-radius: 999px; background: var(--press); flex: none; transition: background 180ms; }
 .toggle[aria-checked='true'] { justify-content: flex-end; background: var(--text); }
