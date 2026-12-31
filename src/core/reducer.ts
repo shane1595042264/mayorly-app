@@ -2965,7 +2965,11 @@ const cleanSettings = (s: MayorlyState): MayorlyState => ({ ...s, settings: sani
 function teamOf(x: unknown): TeamSettings {
   const t = (x && typeof x === 'object' ? x : {}) as Partial<TeamSettings>
   const role = (id: keyof TeamSettings['roles']) => (typeof t.roles?.[id] === 'string' ? cut(t.roles[id], 200) : '')
-  return { on: t.on === true, lead: t.lead === 'chatgpt' ? 'chatgpt' : 'claude', roles: { claude: role('claude'), chatgpt: role('chatgpt'), gemini: role('gemini') } }
+  const work = (id: keyof TeamSettings['work']) => (t.work?.[id] === 'on' || t.work?.[id] === 'off' ? t.work[id] : 'auto')
+  return {
+    on: t.on === true, lead: t.lead === 'chatgpt' ? 'chatgpt' : 'claude',
+    roles: { claude: role('claude'), chatgpt: role('chatgpt'), gemini: role('gemini') }, work: { claude: work('claude'), chatgpt: work('chatgpt'), gemini: work('gemini') },
+  }
 }
 
 export function sanitiseSettings(x: Settings): Settings {

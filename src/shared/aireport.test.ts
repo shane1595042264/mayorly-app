@@ -50,9 +50,16 @@ describe("the AI plans on the phone", () => {
     expect(planBars(v, NOW).map((b) => b.id)).toEqual(['claude', 'chatgpt', 'skydive'])
   })
 
+  it('says who of the team is on vacation, and until when', () => {
+    const report = reportOf({ plans: [], spells: null, reading: [] }, null, [{ id: 'chatgpt', until: NOW + H }, { id: 'gemini', until: null }])
+    const [mac] = computersOf(JSON.parse(JSON.stringify({ computers: [{ device: 'mac', at: NOW, report }] })))
+    expect(mac.off).toEqual([{ id: 'chatgpt', until: NOW + H }, { id: 'gemini', until: null }])
+    expect(computersOf({ computers: [{ device: 'mac', at: NOW, report: { off: [{ id: 'grok' }, 4, { id: 'claude', until: 'soon' }] } }] })[0].off).toEqual([{ id: 'claude', until: null }])
+  })
+
   it('reads what a stranger or another build wrote without falling over it', () => {
     expect(computersOf(null)).toEqual([])
     expect(computersOf({ computers: [{ device: 'x' }, 4, { device: 'y', at: NOW, report: { plans: [{ id: 'grok', is: 'ready' }, { id: 'claude', is: 'odd' }, { id: 'gemini', is: 'ready', limits: [{ used: 400, windowMs: H, resetsAt: 'soon' }, null] }], spells: [[1], [1, 2]] } }] }))
-      .toEqual([{ device: 'y', name: 'A computer', at: NOW, plans: [{ id: 'gemini', is: 'ready', plan: null, key: null, at: null, limits: [{ id: '', name: '', used: 100, resetsAt: null, windowMs: H, main: false }] }], spells: [[1, 2]], jobs: [], sessions: [] }])
+      .toEqual([{ device: 'y', name: 'A computer', at: NOW, plans: [{ id: 'gemini', is: 'ready', plan: null, key: null, at: null, limits: [{ id: '', name: '', used: 100, resetsAt: null, windowMs: H, main: false }] }], spells: [[1, 2]], jobs: [], sessions: [], off: [] }])
   })
 })

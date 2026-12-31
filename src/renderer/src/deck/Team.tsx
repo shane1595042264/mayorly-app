@@ -1,9 +1,9 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { ArrowsClockwise, CaretRight, Check, Play, PushPin, Stop, Warning, X, type Icon } from '@phosphor-icons/react'
-import type { MayorlyState, TeamSettings } from '@core/index'
+import { ArrowsClockwise, CaretRight, Check, Hourglass, Island, Play, PushPin, Stop, Warning, X, type Icon } from '@phosphor-icons/react'
+import type { MayorlyState, TeamSettings, WorkMode } from '@core/index'
 import { PLAN_IDS, PLAN_NAME, type PlanId } from '../../../shared/ai/plans'
 import type { AskWho } from '../../../shared/ask'
-import { LEADS, mates, ROLE, wroteWords, type AiSession, type JobView, type LeadId, type TeamState, type TeamView } from '../../../shared/team'
+import { LEADS, mates, ROLE, wroteWords, type AiSession, type JobView, type LeadId, type Mate, type Stand, type TeamState, type TeamView } from '../../../shared/team'
 import { isEnter } from '../../../shared/ime'
 import { howLong, spentUntil, whenOf, type UsageView } from '../../../shared/usage'
 import { bridge } from '../bridge'
@@ -16,7 +16,7 @@ import { useLeave } from '../lib/useLeave'
 import { dispatch } from '../store'
 import { SetUp } from './AiOrder'
 import { AskerMark } from './Askers'
-import { Check as Box } from './SettingsParts'
+import { Check as Box, KeyMark } from './SettingsParts'
 
 // The AI tab's lower half (MAYOR-138): orchestrator mode, where one AI plans and hands the work to the others, each on the
 // plan the person pays for (shared/team.ts), what they are on now, and the conversations each has on this computer, a click
@@ -82,12 +82,14 @@ export function Team({ s, who, usage, v, now }: { s: MayorlyState; who: AskWho; 
                 <AskerMark id={m.id} size={18} />
                 <b>{PLAN_NAME[m.id]}</b>
                 <Role key={`${m.id}:${t.roles[m.id]}`} id={m.id} value={t.roles[m.id]} set={(role) => set({ roles: { ...t.roles, [m.id]: role } })} />
-                <span className="ai-one-is">{m.is}</span>
-                {who.plans.filter((p) => p.id === m.id).map((p) => <SetUp key={p.id} p={p} />)}
+                <Stands m={m} />
+                {m.stand === 'away' ? who.plans.filter((p) => p.id === m.id).map((p) => <SetUp key={p.id} p={p} />)
+                  : <Works m={m} set={(work) => set({ work: { ...t.work, [m.id]: work } })} />}
               </li>
             ))}
             {!all.length && <li className="dim">Nobody else is on in the list above, so it does all the work itself.</li>}
           </ul>
+          <p className="ai-order-foot dim">On Auto one works while its plan is under the flag, and is on vacation once it is past it, until the flag has caught up. {PLAN_NAME[t.lead]} leads up to its limit. Sessions that are open already hear of a change at once.</p>
           <p className="ai-order-foot dim">Work goes to the one whose role fits, else down this list, which is the order of your AIs above. One that reaches its limit hands on to the next.</p>
         </>
       )}
@@ -100,6 +102,28 @@ function Ready({ v, lead }: { v: TeamView; lead: LeadId }) {
   if (v.ready === 'on') return <span className="ai-one-is is-ready"><Check size={14} weight="bold" aria-hidden /> {lead === 'claude' ? 'Ready. New Claude Code sessions lead by themselves; in one that is open already, type /orchestrate.' : 'Ready. New chats in the ChatGPT app lead by themselves.'}</span>
   if (typeof v.ready === 'object') return <span className="ai-one-is" role="alert">{v.ready.not} <button type="button" className="btn small" onClick={() => bridge.team?.again()}>Try again</button></span>
   return <span className="ai-one-is" role="status"><ArrowsClockwise size={14} className="ai-turns" aria-hidden /> Setting it up</span>
+}
+
+const STANDS: Record<Stand, Icon> = { works: Check, vacation: Island, limit: Hourglass, away: Warning }
+/** Whether it is given work, and why not. */
+function Stands({ m }: { m: Mate }) {
+  const I = STANDS[m.stand]
+  const atIt = m.stand === 'works'
+  const [short, why] = atIt ? [m.mode === 'on' ? 'Works, whatever its pace' : 'Works', m.brief] : [m.brief, m.why]
+  return <span className={`ai-stand is-${m.stand}`}><I size={16} weight={atIt ? 'bold' : 'fill'} aria-hidden /><span><b>{short[0].toUpperCase()}{short.slice(1)}</b>{why && <span>{why}</span>}</span></span>
+}
+const MODES: [WorkMode, string, string][] = [['auto', 'Auto', 'by its pace'], ['on', 'Works', 'up to its limit, whatever its pace'], ['off', 'Vacation', 'until you say otherwise']]
+/** By its pace, or as somebody wants it now: one key goes from each to the next. */
+function Works({ m, set }: { m: Mate; set: (work: WorkMode) => void }) {
+  const name = PLAN_NAME[m.id]
+  return (
+    <span className="ai-works">
+      <span className="seg is-small" role="radiogroup" aria-label={`Whether ${name} is given work`} {...field('')}>
+        {MODES.map(([id, label, how]) => <button key={id} type="button" role="radio" aria-checked={m.mode === id} className={m.mode === id ? 'on' : ''} title={`${name}: ${label}, ${how}`} onClick={() => m.mode !== id && set(id)}>{label}</button>)}
+      </span>
+      <KeyMark knob={`team.work.${m.id}`} />
+    </span>
+  )
 }
 
 /** What one is for, in the person's words; kept as they leave it, or as it goes. */

@@ -1,4 +1,4 @@
-import { reportOf, type AiReport } from '../shared/aireport'
+import { reportOf, type AiReport, type Away } from '../shared/aireport'
 import type { TeamView } from '../shared/team'
 import type { UsageView } from '../shared/usage'
 import { log } from './log'
@@ -18,6 +18,8 @@ export interface AiReportDeps {
   view(): UsageView
   /** What they are at, beside what is left of them; null where nobody is to see it. */
   team?(): TeamView | null
+  /** Those of the team that are on vacation. */
+  off?(): Away[]
   now?(): number
 }
 
@@ -33,7 +35,7 @@ export function aiReporter(o: AiReportDeps): { changed(): void } {
     timer = undefined
     const token = o.token()
     if (!o.api || !token) return
-    const report: AiReport | null = o.on() ? reportOf(o.view(), o.team?.() ?? null) : null
+    const report: AiReport | null = o.on() ? reportOf(o.view(), o.team?.() ?? null, o.off?.()) : null
     const is = JSON.stringify([token.slice(-12), report])
     if (is === there || (report && !report.plans.length && !report.sessions.length && there === null)) return
     sentAt = now()

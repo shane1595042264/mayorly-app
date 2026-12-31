@@ -7,7 +7,10 @@ import { dirname, join, relative, sep } from 'node:path'
 import type { Asker, TeamSettings } from '../core/index'
 import { PLAN_IDS, PLAN_NAME, type PlanId, type PlanStatus } from '../shared/ai/plans'
 import { ProviderError } from '../shared/ai/providers'
-import { folderWhy, goesRound, jobModel, jobView, jobWords, mates, teamModels, workChoice, SKILL_MARK, TEAM_SERVER, TEAM_TOOLS, teamBrief, teamSkill, whoNext, workPrompt, type AiSession, type LeadId, type TeamJob, type TeamView, type Work, type WorkBit, type Wrote } from '../shared/team'
+import {
+  folderWhy, goesRound, jobModel, jobView, jobWords, mates, mateWords, standing, standToolOf, standTools, teamModels, teamNews, teamNow, workChoice, SKILL_MARK, TEAM_SERVER, TEAM_TOOLS, teamBrief, teamSkill, whoNext, workPrompt,
+  type AiSession, type LeadId, type TeamJob, type TeamView, type Work, type WorkBit, type Wrote,
+} from '../shared/team'
 import type { UsageView } from '../shared/usage'
 import { AGENT_DIR, AGENT_PORT } from './agents'
 import { findNode } from './claudehook'
@@ -18,6 +21,11 @@ import { log } from './log'
 // asks to this app (TEAM_SCRIPT, over the door in agents.ts). The work is done here: the makers' own programs, each on its
 // plan (plans.ts, `work`), in the person's order, and the next one where one is at its limit. What was handed over is kept
 // beside the save (team.json), on this computer alone.
+//
+// Who works changes on its own (shared/vacation.ts), and every conversation of the lead's is to know it at once, those that
+// were open before included. So the script holds a request at the door, and as that is answered its list of tools changes,
+// which Claude Code tells its model of there and then; whatever the lead asks is answered with what is new; and the hook at
+// each prompt (agents.ts), which is a file read anew each time, brings it to one whose script is older than all this.
 
 export const TEAM_FILE = join(AGENT_DIR, 'team.cjs')
 /** What the script shows at the door. Not the extension's token, which is given to any extension that asks for it: whoever has this one can put the person's AIs to work. */
@@ -29,6 +37,11 @@ const AT_ONCE = 6
 const NOTES = 6_000
 /** The lead waits no longer than this in one go: Codex gives up on a tool after a minute. */
 const WAIT_MS: Record<LeadId, number> = { claude: 240_000, chatgpt: 50_000 }
+/** So long a script's question who works is held open before it asks again. */
+const HOLD_MS = 240_000
+/** Somebody is picked by a reading no older than this, and waits so long for a new one at most. */
+const FRESH_MS = 2 * 60_000
+const READ_MS = 8_000
 
 export interface TeamDeps {
   dataDir: string
@@ -44,6 +57,8 @@ export interface TeamDeps {
   usage(): UsageView
   /** Read what is left again: a limit was met. */
   spent(): void
+  /** What is left of these, read again where that was longer ago than this. */
+  fresh(ids: PlanId[], after: number): Promise<unknown>
   sessions(): Promise<AiSession[]>
   changed(v: TeamView): void
   /** A word beside the pet. */
@@ -53,9 +68,10 @@ export interface TeamDeps {
 type Json = Record<string, unknown>
 
 /** What the lead starts: it says itself what the tools are, so a session begun while Mayorly is closed has them too, and asks Mayorly for the rest. */
-export const teamScript = (brief: string, port: number, secret: string): string => `// Mayorly: the tools the leading AI hands work to the others with. Written by Mayorly at every launch; nothing here to edit.
+export const teamScript = (brief: string, port: number, secret: string, lead: LeadId): string => `// Mayorly: the tools the leading AI hands work to the others with. Written by Mayorly at every launch; nothing here to edit.
 const http = require('node:http')
 const fs = require('node:fs')
+const LEAD = ${JSON.stringify(lead)}
 const BRIEF = ${JSON.stringify(brief)}
 const TOOLS = ${JSON.stringify(TEAM_TOOLS)}
 // One of the team never leads: it was started by Mayorly itself.
@@ -78,6 +94,23 @@ function ask(name, args) {
     req.on('error', () => done(closed))
     req.end(body)
   })
+}
+// Who works, held open at Mayorly's door until that changes: then the tools do, which is what the lead's program tells it of.
+// None at all while the mode is off or another one leads.
+let now = { sign: '', on: true, tools: [], says: '' }
+let listed = false
+const tools = () => (mate || !now.on ? [] : [...TOOLS, ...now.tools])
+const pause = (ms) => new Promise((done) => setTimeout(done, ms))
+async function stand() {
+  for (;;) {
+    const r = await ask('stand', { had: now.sign, lead: LEAD })
+    // Mayorly is closed, or is one that knows nothing of this.
+    if (typeof r.sign !== 'string' || !Array.isArray(r.tools)) { await pause(20000); continue }
+    const news = r.sign !== now.sign
+    now = r
+    if (!news) await pause(1000)
+    else if (listed) say({ method: 'notifications/tools/list_changed' })
+  }
 }
 // By hand, from a shell: the skill's way, for a conversation that has no tools of ours.
 async function typed(name, words) {
@@ -117,14 +150,22 @@ process.stdin.on('data', (c) => {
   }
 })
 process.stdin.on('end', () => process.exit(0))
+if (!mate) void stand()
 }
 async function hear(line) {
   let m
   try { m = JSON.parse(line) } catch { return }
   if (m.id === undefined || !m.method) return
-  if (m.method === 'initialize') return say({ id: m.id, result: { protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: ${JSON.stringify(TEAM_SERVER)}, title: "Mayorly's team", version: '1' }, ...(mate ? {} : { instructions: BRIEF }) } })
+  if (m.method === 'initialize') {
+    // A moment for who works, which is told along with the rest.
+    for (let i = 0; i < 20 && !mate && !now.sign; i++) await pause(50)
+    return say({ id: m.id, result: { protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: { listChanged: true } }, serverInfo: { name: ${JSON.stringify(TEAM_SERVER)}, title: "Mayorly's team", version: '1' }, ...(mate ? {} : { instructions: BRIEF + (now.says ? '\\n\\n' + now.says : '') }) } })
+  }
   if (m.method === 'ping') return say({ id: m.id, result: {} })
-  if (m.method === 'tools/list') return say({ id: m.id, result: { tools: mate ? [] : TOOLS } })
+  if (m.method === 'tools/list') {
+    listed = true
+    return say({ id: m.id, result: { tools: tools() } })
+  }
   if (m.method === 'tools/call' && !mate) {
     const r = await ask(String(m.params && m.params.name), (m.params && m.params.arguments) || {})
     return say({ id: m.id, result: { content: [{ type: 'text', text: String(r.text) }], ...(r.bad ? { isError: true } : {}) } })
@@ -177,6 +218,13 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
   /** What each that runs has done. */
   const done = new Map<string, Set<string>>()
   const waits = new Set<() => void>()
+  /** Who works, as it stood when it was looked at last; null before the first look. */
+  let stood: string | null = null
+  /** The scripts that wait for that to change. */
+  const held = new Set<() => void>()
+  /** What each conversation has heard of it, the last ones last. */
+  const heard = new Map<string, string>()
+  let back: NodeJS.Timeout | undefined
   let sessions: AiSession[] = []
   let ready: TeamView['ready'] = 'off'
   let telling: NodeJS.Timeout | undefined
@@ -212,7 +260,54 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     jobs = jobs.map((j) => (j.id === id ? { ...j, ...patch } : j))
   }
   const job = (id: unknown) => jobs.find((j) => j.id === id)
-  const team = () => mates({ team: o.team(), askers: o.askers(), plans: o.plans.status(), usage: o.usage() }, now())
+  const team = () => (o.team().on ? mates({ team: o.team(), askers: o.askers(), plans: o.plans.status(), usage: o.usage() }, now()) : [])
+  /** With whose the lead is: a script of the one that led before is to know as well. */
+  const sign = (all = team()) => (o.team().on ? `${o.team().lead} ${standing(all)}` : 'off')
+
+  /**
+   * Looked at whenever the settings, the plans or what is left of them change, and in the minute somebody's vacation or
+   * limit is over: then it is read again first, since it may have been used elsewhere meanwhile.
+   */
+  function stand() {
+    const all = team()
+    const is = sign(all)
+    clearTimeout(back)
+    const soon = all.flatMap((m) => (m.until === null ? [] : { id: m.id, at: m.until })).sort((a, b) => a.at - b.at)[0]
+    // A timer takes 24 days at most, and none that is over in a moment is looked at over and over.
+    if (soon && !closing) back = setTimeout(() => void o.fresh([soon.id], 60_000).catch(() => {}).then(stand), Math.min(2_000_000_000, Math.max(1_000, soon.at - now() + 1_000)))
+    if (is === stood) return
+    const before = stood
+    stood = is
+    if (before !== null && o.team().on) {
+      const news = teamNews(before, all)
+      if (news) log.info('[team]', news)
+    }
+    for (const f of [...held]) f()
+    tell(true)
+  }
+  /** What is new for this conversation since it heard last, which it has then heard. */
+  function news(who: string): string {
+    const all = team()
+    const is = standing(all)
+    const text = teamNews(heard.get(who) ?? '', all)
+    hears(who, is)
+    return text
+  }
+  function hears(who: string, is = standing(team())) {
+    if (!who) return
+    heard.delete(who)
+    heard.set(who, is)
+    if (heard.size > 200) heard.delete(heard.keys().next().value!)
+  }
+  /** Those who go by their pace, read again before one of them is picked; what was known has to do where that takes long. */
+  async function readAgain(): Promise<void> {
+    const ids = team().filter((m) => m.mode === 'auto' && m.stand !== 'away').map((m) => m.id)
+    if (!ids.length) return
+    let t: NodeJS.Timeout | undefined
+    await Promise.race([o.fresh(ids, FRESH_MS).catch(() => {}), new Promise((done) => { t = setTimeout(done, READ_MS) })])
+    clearTimeout(t)
+    stand()
+  }
 
   /** What it left in its folder, or has changed there so far. */
   async function wroteOf(j: TeamJob): Promise<Wrote | undefined> {
@@ -262,15 +357,19 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     log.info('[team]', `${j.id}: ${j.state}, ${PLAN_NAME[j.by]}, ${Math.round((j.endedAt! - j.at) / 1000)} s`)
     if (j.state !== 'done' && !closing) void left(j)
     for (const f of [...waits]) f()
+    // It has used some of its plan.
+    if (!closing) void o.fresh([j.by], 30_000).catch(() => {}).then(stand)
   }
 
   /** One piece of work, with the first of these that will have it; `session`: more said to whoever did it. */
-  async function carry(id: string, order: PlanId[], session: string | null) {
+  async function carry(id: string, first: PlanId, session: string | null) {
     const stop = new AbortController()
     running.set(id, stop)
     const { task, internet } = tasks.get(id)!
     let before: { by: PlanId; does: string } | null = null
-    for (const [n, by] of order.entries()) {
+    const had: PlanId[] = []
+    for (let by: PlanId | undefined = first; by; ) {
+      const n = had.push(by) - 1
       put(id, { by, does: '', steps: undefined, notes: undefined, circles: undefined, ...(n ? { model: undefined, modelName: undefined, effort: undefined } : {}) })
       done.delete(id)
       const j = job(id)!
@@ -287,20 +386,24 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
         if (stop.signal.aborted) return ended(id, { state: 'stopped', result: closing ? CLOSED : 'It was stopped.' })
         const why = err instanceof Error ? err.message : String(err)
         log.warn('[team]', `${id}: ${PLAN_NAME[by]}: ${why}`)
-        const next = order[n + 1]
         // Its plan is out, or it cannot be asked at all: the next one goes on. Whatever else went wrong is the lead's to see.
-        if (!(err instanceof ProviderError) || !['rate', 'auth'].includes(err.kind) || !next) return ended(id, { state: 'failed', result: why })
+        if (!(err instanceof ProviderError) || !['rate', 'auth'].includes(err.kind)) return ended(id, { state: 'failed', result: why })
         o.spent()
+        // Who works by now, which may be others than when it began.
+        const others = team().filter((m) => !had.includes(m.id))
+        const next: PlanId | undefined = whoNext(others, null)[0]
+        if (!next) return ended(id, { state: 'failed', result: `${why}${others.length ? ` Nobody else can go on with it: ${others.map((m) => `${PLAN_NAME[m.id]} is ${m.is}`).join(', ')}.` : ''}` })
         before = { by, does: job(id)!.does }
         put(id, { before: [...job(id)!.before, { by, why }], session: null })
         o.say(`${PLAN_NAME[by]} is out: ${PLAN_NAME[next]} goes on with "${j.title}"`)
+        by = next
       }
     }
   }
 
   const bad = (text: string) => ({ text, bad: true })
-  /** `more`: nothing has ended, and something still runs. */
-  type Answer = { text: string; bad?: boolean; more?: boolean }
+  /** `more`: nothing has ended, and something still runs. The rest is for the script that asks who works. */
+  type Answer = { text: string; bad?: boolean; more?: boolean; sign?: string; tools?: object[]; says?: string; on?: boolean }
   const str = (x: unknown, most: number) => (typeof x === 'string' ? x.trim().slice(0, most) : '')
 
   /** Why nobody works in this folder, also by where it leads: a link to the home folder is the home folder. */
@@ -319,23 +422,27 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     if (o.plans.status().some((p) => p.is === 'unknown')) await o.plans.look()
     const namedTo = PLAN_IDS.find((id) => id === a.to) ?? null
     if (a.to !== undefined && !namedTo) return bad(`Unknown AI. Available: ${PLAN_IDS.join(', ')}.`)
+    await readAgain()
     const all = team()
     const choice = workChoice(o.plans.status(), namedTo ?? (!a.model && a.effort ? whoNext(all, null)[0] ?? null : null), str(a.model, 200), str(a.effort, 40))
     if ('why' in choice) return bad(choice.why)
     const { to, ...picked } = choice
     if (to && to === o.team().lead) return bad('That is you. Name another one, or leave `to` out.')
     const order = whoNext(all, to)
-    if (!order.length) return bad(`Nobody is left to do it: ${all.map((m) => `${PLAN_NAME[m.id]} is ${m.is}`).join(', ') || 'no other AI is on in Mayorly'}. Do it yourself, or tell the person.`)
+    if (!order.length) return bad(nobody(all))
     const id = `w${(Math.max(0, ...jobs.map((j) => Number(j.id.slice(1)) || 0)) + 1)}`
     jobs = [{ id, title, ...(to === order[0] ? picked : {}), by: order[0], before: [], folder, changes, state: 'runs' as const, at: now(), endedAt: null, does: '', result: '', session: null, ...(from ? { from } : {}) }, ...jobs].slice(0, KEEP)
     tasks.set(id, { task, internet: a.internet === true })
     for (const k of tasks.keys()) if (!job(k)) tasks.delete(k)
     save()
     log.info('[team]', `${id}: to ${PLAN_NAME[order[0]]}, ${changes ? 'may change files' : 'only looks'}`)
-    void carry(id, order, null)
-    const named = to && order[0] !== to ? ` ${PLAN_NAME[to]} cannot just now: ${all.find((m) => m.id === to)?.is ?? 'it is off in Mayorly'}.` : ''
+    void carry(id, order[0], null)
+    const named = to && order[0] !== to ? ` Not ${PLAN_NAME[to]}, which is ${all.find((m) => m.id === to)?.is ?? 'off in Mayorly'}.` : ''
     return { text: `[${id}] ${PLAN_NAME[order[0]]}${jobModel(job(id)!)} has started on it.${named} Go on with something else, or wait with check.` }
   }
+
+  const nobody = (all: ReturnType<typeof team>): string =>
+    `Nobody is left to do it: ${all.map((m) => `${PLAN_NAME[m.id]} is ${m.is}`).join(', ') || 'no other AI is on in Mayorly'}. Do it yourself.${all.some((m) => m.stand === 'vacation') ? ' The person can put one to work all the same on Mayorly\'s AI tab.' : ''}`
 
   async function follow(a: Json): Promise<Answer> {
     const j = job(a.id)
@@ -350,12 +457,14 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     if (running.size >= AT_ONCE) return bad(`${AT_ONCE} pieces of work run already. Wait for one with check.`)
     if (o.plans.status().some((p) => p.is === 'unknown')) await o.plans.look()
     const model = a.model === undefined ? (a.effort !== undefined && j.by === 'gemini' ? j.model?.replace(/-(?:low|medium|high|xhigh)$/, '') : j.model) : str(a.model, 200)
+    await readAgain()
     const all = team()
-    const can = all.find((m) => m.id === j.by)?.can
+    const was = all.find((m) => m.id === j.by)
+    const can = was?.can
     const choice = !can && a.model === undefined && a.effort === undefined ? { to: j.by } : workChoice(o.plans.status(), j.by, model, a.effort === undefined ? j.effort : str(a.effort, 40))
     if ('why' in choice) return bad(choice.why)
     const order = whoNext(all, j.by)
-    if (!order.length) return bad('Nobody is left to do it.')
+    if (!order.length) return bad(nobody(all))
     // Whoever takes it from another has heard nothing of it.
     const asked = tasks.get(j.id)?.task ?? j.title
     const task = can && j.session ? message : `${message}\n\nWhat was asked before:\n${asked.slice(0, 20_000)}\n\nWhat came of it:\n${j.result.slice(0, 8_000)}${j.notes ? `\n${j.notes}` : ''}`
@@ -364,8 +473,8 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     seen.delete(j.id)
     told.delete(j.id)
     save()
-    void carry(j.id, order, can ? j.session : null)
-    return { text: `[${j.id}] ${PLAN_NAME[order[0]]}${jobModel(job(j.id)!)} is on it again.` }
+    void carry(j.id, order[0], can ? j.session : null)
+    return { text: `[${j.id}] ${PLAN_NAME[order[0]]}${jobModel(job(j.id)!)} is on it${can ? ' again' : `, since ${PLAN_NAME[was?.id ?? j.by]} is ${was?.is ?? 'off in Mayorly'}; it was given what was asked and what came of it`}.` }
   }
 
   async function check(a: Json, from: string): Promise<Answer> {
@@ -393,20 +502,54 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     return { ...(more ? { more } : {}), text: text.join('\n\n') || 'Nothing runs, and nothing has ended since you looked last.' }
   }
 
+  /** The script's question who works, answered once that is something else than it knows, or after a while, for it to ask again. */
+  async function whoWorks(a: Json, from: string): Promise<Answer> {
+    if (stood === null) stand()
+    const had = str(a.had, 300)
+    if (had === stood && !closing) {
+      await new Promise<void>((done) => {
+        const over = () => (clearTimeout(t), held.delete(over), done())
+        const t = setTimeout(over, HOLD_MS)
+        held.add(over)
+      })
+    }
+    const t = o.team()
+    const on = t.on && a.lead === t.lead
+    const all = on ? team() : []
+    // It is in what a conversation is told as it begins.
+    if (!had && on) hears(from)
+    return { text: '', on, sign: stood ?? 'off', tools: on ? standTools(all) : [], says: teamNow(all) }
+  }
+
   async function call(name: string, args: Json, from: string): Promise<Answer> {
+    if (name === 'stand') return whoWorks(args, from)
+    // The hook's, at a prompt to Claude Code: nothing to say is the rule.
+    if (name === 'news') {
+      const text = o.team().on && o.team().lead === 'claude' ? news(from) : ''
+      return { text: text && `Orchestrator mode in Mayorly: ${text}` }
+    }
     if (!o.team().on) return bad('Orchestrator mode is off in Mayorly (its AI tab). Do it yourself, or ask the person to turn it on.')
-    if (name === 'delegate') return delegate(args, from)
-    if (name === 'follow_up') return follow(args)
-    if (name === 'check') return check(args, from)
-    if (name === 'stop') return stop(str(args.id, 40)) ? { text: 'It is stopping.' } : bad('That does not run.')
-    if (name !== 'team') return bad('There is no such tool.')
+    const one = standToolOf(name)
+    if (name === 'team' || one) return who(one, from)
+    const is: Answer = name === 'delegate' ? await delegate(args, from) : name === 'follow_up' ? await follow(args) : name === 'check' ? await check(args, from)
+      : name === 'stop' ? (stop(str(args.id, 40)) ? { text: 'It is stopping.' } : bad('That does not run.')) : bad('There is no such tool.')
+    // One that goes on waiting in a shell reads no answer but the last.
+    const also = from && !is.more && news(from)
+    return also ? { ...is, text: `${is.text}\n\n${also}` } : is
+  }
+  /** The team as it stands, or one of it. */
+  async function who(one: PlanId | null, from: string): Promise<Answer> {
     if (o.plans.status().some((p) => p.is === 'unknown')) await o.plans.look()
-    const runs = jobs.filter((j) => j.state === 'runs')
+    await readAgain()
+    if (!one) hears(from)
+    const runs = jobs.filter((j) => j.state === 'runs' && (!one || j.by === one))
+    const all = team().filter((m) => !one || m.id === one)
+    if (one && !all.length) return { text: `${PLAN_NAME[one]} is not on the team: it leads, or it is off on Mayorly's AI tab.` }
     return { text: [
-      ...team().map((m) => {
+      ...all.map((m) => {
         const p = o.plans.status().find((p) => p.id === m.id)
         const models = m.can && p ? teamModels(p) : ''
-        return `${m.id} (${PLAN_NAME[m.id]}): ${m.can ? 'can be given work' : 'cannot just now'}, ${m.is}. ${m.role}${models ? `\n${models}` : ''}`
+        return `${mateWords(m)}${models ? `\n${models}` : ''}`
       }),
       runs.length ? `\nOn it now:\n${runs.map((j) => jobWords(j, now())).join('\n')}` : '\nNothing is handed over just now.',
     ].join('\n') || 'Nobody but you.' }
@@ -476,11 +619,18 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
   }
   let doing: Promise<void> = Promise.resolve()
   let is: string | null = null
+  /** The settings as they were looked at last: this is asked at every step of the desk. */
+  let by: [TeamSettings, readonly Asker[]] | null = null
   /** As the settings stand: the script says what the lead is told, and the lead has it only while the mode is on. */
   function settle(): Promise<void> {
     const t = o.team()
     const askers = o.askers()
-    const want = JSON.stringify([t, askers.map((a) => [a.id, a.on])])
+    if (by?.[0] !== t || by[1] !== askers) {
+      by = [t, askers]
+      stand()
+    }
+    // Who works is asked for at the door; what is written down here says only who leads, and what each is for.
+    const want = JSON.stringify([t.on, t.lead, t.roles, askers.map((a) => [a.id, a.on])])
     if (want === is) return doing
     const first = is === null
     is = want
@@ -492,7 +642,7 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
       if (t.on) {
         mkdirSync(AGENT_DIR, { recursive: true })
         if (!key()) writeFileSync(at.key, randomBytes(24).toString('hex'), { mode: 0o600 })
-        const text = teamScript(teamBrief(t, askers), at.port, at.key)
+        const text = teamScript(teamBrief(t, askers), at.port, at.key, t.lead)
         if (!existsSync(at.script) || readFileSync(at.script, 'utf8') !== text) writeFileSync(at.script, text, { mode: 0o600 })
         if (ready !== 'on') ready = 'setting'
         tell(true)
@@ -510,7 +660,7 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
   }
 
   return {
-    view, stop, settle,
+    view, stop, settle, stand,
     /** What the script asks; null for anybody who does not have the key. */
     async door(given: unknown, body: string): Promise<Answer | null> {
       const k = key()
@@ -537,6 +687,8 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     },
     end() {
       closing = true
+      clearTimeout(back)
+      for (const f of [...held]) f()
       for (const c of running.values()) c.abort()
       save()
     },

@@ -10,6 +10,7 @@ import type { Asker, TeamSettings } from '../core/index'
 import { agyModels, codexModels, geminiModels, planUnknown, type PlanId, type PlanStatus } from '../shared/ai/plans'
 import { ProviderError } from '../shared/ai/providers'
 import type { Work, WorkBit } from '../shared/team'
+import type { PlanUsage, UsageView } from '../shared/usage'
 
 // The team from the lead's side: its own small server, started as Claude Code starts it, asks at the door of a Mayorly whose
 // AIs are stand-ins. No program of the person's is run, and nothing is written in their home.
@@ -22,7 +23,7 @@ vi.mock('node:os', async (real) => ({ ...(await real<typeof import('node:os')>()
 const { changedIn, makeTeam } = await import('./team')
 
 type Do = (w: Work, prompt: string, tell: (b: WorkBit) => void, signal: AbortSignal) => Promise<{ result: string; session: string | null }>
-const settings = (over: Partial<TeamSettings> = {}): TeamSettings => ({ on: true, lead: 'claude', roles: { claude: '', chatgpt: '', gemini: '' }, ...over })
+const settings = (over: Partial<TeamSettings> = {}): TeamSettings => ({ on: true, lead: 'claude', roles: { claude: '', chatgpt: '', gemini: '' }, work: { claude: 'auto', chatgpt: 'auto', gemini: 'auto' }, ...over })
 const ALL: Asker[] = [{ id: 'gemini', on: true }, { id: 'chatgpt', on: true }, { id: 'claude', on: true }]
 const until = (signal: AbortSignal) => new Promise<never>((_y, no) => signal.addEventListener('abort', () => no(new Error('stopped'))))
 
@@ -36,7 +37,7 @@ beforeEach(() => {
 })
 afterEach(() => open.splice(0).forEach((f) => f()))
 
-function make(does: Partial<Record<PlanId, Do>>, o: { team?: () => TeamSettings; program?: (id: PlanId) => string | null; data?: string; plans?: () => PlanStatus[] } = {}) {
+function make(does: Partial<Record<PlanId, Do>>, o: { team?: () => TeamSettings; program?: (id: PlanId) => string | null; data?: string; plans?: () => PlanStatus[]; usage?: () => UsageView; fresh?: (ids: PlanId[]) => Promise<void> } = {}) {
   const got: { id: PlanId; w: Work; prompt: string }[] = []
   const said: string[] = []
   let spent = 0
@@ -48,7 +49,7 @@ function make(does: Partial<Record<PlanId, Do>>, o: { team?: () => TeamSettings;
       program: async (id) => o.program?.(id) ?? null,
       work: (id, w, prompt, tell, signal) => (got.push({ id, w, prompt }), (does[id] ?? (async () => ({ result: `${id} did it`, session: `${id}-1` })))(w, prompt, tell, signal)),
     },
-    usage: () => ({ plans: [], spells: null, reading: [] }), spent: () => void spent++, sessions: async () => [], changed: () => {}, say: (t) => void said.push(t),
+    usage: o.usage ?? (() => ({ plans: [], spells: null, reading: [] })), fresh: async (ids) => o.fresh?.(ids), spent: () => void spent++, sessions: async () => [], changed: () => {}, say: (t) => void said.push(t),
   }, at)
   open.push(() => team.end())
   return { team, got, said, at, spent: () => spent }
@@ -67,10 +68,15 @@ async function lead(t: ReturnType<typeof make>, env: Record<string, string> = {}
   const p: ChildProcess = spawn(process.execPath, [t.at.script], { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'inherit'] })
   open.push(() => (p.kill(), server.close()))
   const waits = new Map<number, (x: any) => void>()
+  /** What it says by itself, and who waits for the next of it. */
+  const notes: string[] = []
+  let noted: (() => void) | null = null
   createInterface({ input: p.stdout! }).on('line', (l) => {
-    const m = JSON.parse(l) as { id: number }
+    const m = JSON.parse(l) as { id?: number; method?: string }
+    if (m.id === undefined) return void (notes.push(m.method!), noted?.())
     waits.get(m.id)?.(m)
   })
+  const note = () => new Promise<void>((done) => { noted = done })
   let n = 0
   const call = (method: string, params: object = {}) => new Promise<any>((done) => {
     waits.set(++n, done)
@@ -80,7 +86,7 @@ async function lead(t: ReturnType<typeof make>, env: Record<string, string> = {}
     const { result } = await call('tools/call', { name, arguments: args })
     return { text: result.content[0].text as string, bad: result.isError === true }
   }
-  return { call, tool, server }
+  return { call, tool, server, notes, note }
 }
 
 const choices = (): PlanStatus[] => [
@@ -99,7 +105,7 @@ describe('the lead', () => {
     const hello = await l.call('initialize', { protocolVersion: '2025-06-18' })
     expect(hello.result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { name: 'mayorly-team' } })
     expect(hello.result.instructions).toContain('Orchestrator mode is on')
-    expect((await l.call('tools/list')).result.tools.map((x: { name: string }) => x.name)).toEqual(['team', 'delegate', 'check', 'follow_up', 'stop'])
+    expect((await l.call('tools/list')).result.tools.map((x: { name: string }) => x.name)).toEqual(['team', 'delegate', 'check', 'follow_up', 'stop', 'gemini_works', 'chatgpt_works'])
     expect((await l.tool('team')).text).toMatch(/^gemini \(Gemini\): can be given work[\s\S]*chatgpt \(ChatGPT\)[\s\S]*Nothing is handed over/)
     expect(await l.tool('delegate', { title: 'Frost dates', task: 'Find the last frost.', folder: project })).toEqual({ text: '[w1] Gemini has started on it. Go on with something else, or wait with check.', bad: false })
     expect((await l.tool('check', { wait_seconds: 5 })).text).toMatch(/^\[w1\] Frost dates: done by Gemini in .*\nIts report: Frost is on May 3\.$/)
@@ -254,6 +260,126 @@ describe('the lead', () => {
     l.server.close()
     l.server.closeAllConnections()
     expect(await l.tool('team')).toMatchObject({ bad: true, text: expect.stringContaining('Mayorly is not open') })
+  })
+})
+
+describe('who works', () => {
+  const WEEK = 168 * 3_600_000
+  /** So much used of a week of which so much is over. */
+  const plan = (id: PlanUsage['id'], used: number, over: number): PlanUsage => ({ id, is: 'ready', plan: 'Pro', key: 'pro', at: Date.now(), limits: [{ id: 'week', name: 'Week', used, resetsAt: Date.now() + WEEK * (1 - over / 100), windowMs: WEEK, main: true }] })
+  const view = (...plans: PlanUsage[]): UsageView => ({ plans, spells: null, reading: [] })
+  const names = async (l: Awaited<ReturnType<typeof lead>>) => ((await l.call('tools/list')).result.tools as { name: string }[]).map((x) => x.name).filter((x) => /_/.test(x) && x !== 'follow_up')
+  const door = async (t: ReturnType<typeof make>) => {
+    await t.team.settle()
+    return async (name: string, args: object = {}, who = '') => (await t.team.door(readFileSync(t.at.key, 'utf8'), JSON.stringify({ name, args, who })))!
+  }
+
+  it('one past its mark is given nothing: the next one is, and with nobody left the lead does it', async () => {
+    let gemini = 20
+    const t = make({}, { usage: () => view(plan('chatgpt', 80, 70), plan('gemini', gemini, 70)) })
+    const ask = await door(t)
+    const was = await ask('delegate', { title: 'Build', task: 'Build it.', folder: project, to: 'chatgpt' })
+    expect(was.text).toMatch(/^\[w1\] Gemini has started on it\. Not ChatGPT, which is on vacation until .*: 80% of its week is used, and its mark is at 70%\./)
+    await ask('check')
+    expect(t.got.map((g) => g.id)).toEqual(['gemini'])
+    gemini = 71
+    const none = await ask('delegate', { title: 'More', task: 'More.', folder: project })
+    expect(none).toMatchObject({ bad: true, text: expect.stringMatching(/^Nobody is left to do it: Gemini is on vacation until .*, ChatGPT is on vacation until .*\. Do it yourself\. The person can put one to work all the same on Mayorly's AI tab\.$/) })
+    expect((await ask('follow_up', { id: 'w1', message: 'Mend it.' })).bad).toBe(true)
+  })
+
+  it('goes by what is so now: read again before one is picked, and once it is through', async () => {
+    let used = 20
+    const read: string[] = []
+    const t = make({}, { usage: () => view(plan('chatgpt', used, 70), plan('gemini', 20, 70)), fresh: async (ids) => { read.push(ids.join()); if (ids.length > 1) used = 90 } })
+    const ask = await door(t)
+    expect((await ask('delegate', { title: 'Build', task: 'Build it.', folder: project, to: 'chatgpt' })).text).toMatch(/Gemini has started/)
+    await ask('check')
+    expect(read).toEqual(['gemini,chatgpt', 'gemini'])
+  })
+
+  it('by hand one works past its mark, or gets nothing at all', async () => {
+    let work: TeamSettings['work'] = { claude: 'auto', chatgpt: 'on', gemini: 'off' }
+    const t = make({}, { team: () => settings({ work }), usage: () => view(plan('chatgpt', 80, 70), plan('gemini', 1, 70)) })
+    const ask = await door(t)
+    expect((await ask('delegate', { title: 'Look', task: 'Look it up.', folder: project, to: 'gemini' })).text).toMatch(/^\[w1\] ChatGPT has started on it\. Not Gemini, which is on vacation until it is put to work again\./)
+    await ask('check')
+    work = { ...work, chatgpt: 'auto' }
+    expect((await ask('delegate', { title: 'More', task: 'More.', folder: project })).bad).toBe(true)
+  })
+
+  it('a conversation that is open hears of a change at once: its tools are other ones, and its program is told so', async () => {
+    let used = 20
+    let over: Partial<TeamSettings> = {}
+    const t = make({}, { team: () => settings(over), usage: () => view(plan('chatgpt', used, 70)) })
+    const l = await lead(t)
+    const hello = await l.call('initialize', { protocolVersion: '2025-06-18' })
+    expect(hello.result.capabilities).toEqual({ tools: { listChanged: true } })
+    expect(hello.result.instructions).toMatch(/\n\nJust now: gemini works; chatgpt works\.$/)
+    expect(await names(l)).toEqual(['gemini_works', 'chatgpt_works'])
+    used = 80
+    let heard = l.note()
+    t.team.stand()
+    await heard
+    expect(l.notes).toEqual(['notifications/tools/list_changed'])
+    expect(await names(l)).toEqual(['gemini_works', 'chatgpt_is_on_vacation'])
+    expect((await l.tool('chatgpt_is_on_vacation')).text).toMatch(/^chatgpt \(ChatGPT\): on vacation until .*Give it nothing meanwhile/)
+    // Nothing is said while it stands so, whatever its figures do.
+    used = 81
+    t.team.stand()
+    // Turned off, it has no tools of ours at all; nor where another one leads now.
+    for (const [change, tools] of [[{ on: false }, 0], [{}, 7], [{ lead: 'chatgpt' }, 0]] as const) {
+      heard = l.note()
+      over = change
+      t.team.stand()
+      await heard
+      expect((await l.call('tools/list')).result.tools).toHaveLength(tools)
+    }
+    expect(l.notes).toHaveLength(4)
+  })
+
+  it('one whose script is from before hears it with the next thing it asks, and with its next prompt, once', async () => {
+    let used = 80
+    const t = make({}, { usage: () => view(plan('chatgpt', used, 70)) })
+    const ask = await door(t)
+    const says = /\n\nChatGPT is on vacation until .*Give it nothing until then\. Gemini works\.$/
+    expect((await ask('check', { wait_seconds: 0 }, 'A')).text).toMatch(says)
+    expect((await ask('check', { wait_seconds: 0 }, 'A')).text).not.toMatch(/vacation/)
+    // Another conversation has heard nothing yet; the hook brings it there, and nothing where nothing is new.
+    expect((await ask('news', {}, 'B')).text).toMatch(/^Orchestrator mode in Mayorly: ChatGPT is on vacation until /)
+    expect((await ask('news', {}, 'B')).text).toBe('')
+    used = 60
+    expect((await ask('news', {}, 'B')).text).toBe('Orchestrator mode in Mayorly: ChatGPT is back to work. Gemini works.')
+    expect((await ask('stop', { id: 'w9' }, 'A')).text).toMatch(/back to work/)
+  })
+
+  it('a plan that runs out in the middle goes on with those who work by then, never with one on vacation', async () => {
+    let chatgpt = 20
+    const t = make({ gemini: async () => { chatgpt = 80; throw new ProviderError('rate', 429, 'its limit is reached') } }, { usage: () => view(plan('chatgpt', chatgpt, 70)) })
+    const ask = await door(t)
+    await ask('delegate', { title: 'Build', task: 'Build it.', folder: project, changes: true })
+    expect((await ask('check')).text).toMatch(/not done, Gemini had it\.\nWhy: its limit is reached Nobody else can go on with it: ChatGPT is on vacation until /)
+    expect(t.got.map((g) => g.id)).toEqual(['gemini'])
+  })
+
+  it('is looked at again in the minute a vacation ends, by a new reading', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 31, 18) })
+    try {
+      const chatgpt = plan('chatgpt', 80, 70)
+      let used = 80
+      const read: string[] = []
+      const t = make({}, { usage: () => view({ ...chatgpt, limits: [{ ...chatgpt.limits[0], used }] }), fresh: async (ids) => { read.push(ids.join()); if (read.length === 1) used = 82 } })
+      t.team.stand()
+      const stands = async () => (await door(t).then((ask) => ask('stand', { had: '', lead: 'claude' }))).sign
+      expect(await stands()).toBe('claude gemini:works chatgpt:vacation')
+      // A tenth of a week. Meanwhile it was used in its own app: another two points.
+      await vi.advanceTimersByTimeAsync(0.1 * WEEK + 2_000)
+      expect([read, await stands()]).toEqual([['chatgpt'], 'claude gemini:works chatgpt:vacation'])
+      await vi.advanceTimersByTimeAsync(0.02 * WEEK + 2_000)
+      expect([read, await stands()]).toEqual([['chatgpt', 'chatgpt'], 'claude gemini:works chatgpt:works'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

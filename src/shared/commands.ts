@@ -43,6 +43,8 @@ interface Knob {
   only?: 'mac' | 'app'
   /** Its shortcut has a place of its own already. */
   hotkey?: HotkeyAction
+  /** Somebody it is about, who is turned on and off by name: "turn off ChatGPT", "ChatGPT on vacation". */
+  who?: string
   get?: (s: Settings, on: On) => Value
   put?: (s: Settings, v: Value, now: number) => Partial<Settings>
 }
@@ -57,6 +59,8 @@ const lead = (now: string): Is => one([[-1, 'Never'], [0, now], ...([[5, '5 min 
 const leadOf = (k: 'eventMin' | 'dueMin'): Pick<Knob, 'get' | 'put'> => ({ get: (s) => s.reminders[k] ?? -1, put: (s, v) => ({ reminders: { ...s.reminders, [k]: Number(v) < 0 ? null : Number(v) } }) })
 const rule = (r: keyof AutoSwitchRules, words: string): Knob => ({ title: RULE_NAME[r], area: 'switch', is: on, words: `auto switch, rule, trigger, ${words}`, only: 'app', hotkey: RULE_HOTKEY[r] })
 const MODE_NAME = { focus: 'In focus', always: 'Any time' } as const
+/** Whether one of the team is given work (shared/vacation.ts). */
+const mate = (who: string): Knob => ({ title: `${who} on the team`, area: 'account', is: one([['auto', 'Auto'], ['on', 'Works'], ['off', 'On vacation']]), words: 'vacation, rest, pause, pace, stop using, use, work, teammate, orchestrator mode', only: 'app', who })
 
 /** Every setting with a value one can say, by its place in the settings. */
 export const KNOBS: Record<string, Knob> = {
@@ -198,6 +202,7 @@ export const KNOBS: Record<string, Knob> = {
   crashReports: { title: 'Send a report when Mayorly breaks', area: 'account', is: one([['ask', 'Ask me'], ['always', 'Always'], ['never', 'Never']]), words: 'crash, error, bug, privacy, diagnostics', only: 'app' },
   'team.on': { title: 'Orchestrator mode', area: 'account', is: on, words: 'one ai leads, team, agents, claude, chatgpt, gemini, delegate', only: 'app' },
   'team.lead': { title: 'Orchestrator mode: who leads', area: 'account', is: one([['claude', 'Claude'], ['chatgpt', 'ChatGPT']]), words: 'team, cto, agents, leader', only: 'app' },
+  'team.work.claude': mate('Claude'), 'team.work.chatgpt': mate('ChatGPT'), 'team.work.gemini': mate('Gemini'),
 }
 
 /** The settings that are no switch, choice or number, and where each is changed. A name covers what is under it. */
@@ -411,6 +416,7 @@ export interface Command {
   is?: Is
   /** The shortcut it has by nature. */
   hotkey?: HotkeyAction
+  who?: string
   sure?: string
 }
 
@@ -429,7 +435,7 @@ export function commandsOf(s: MayorlyState, o: On): Command[] {
       return { id: `key:${a}`, title, group: 'Anywhere', words: [rest.join(', '), HOTKEY_WORDS[a]].filter(Boolean).join(', '), hotkey: a }
     }),
     ...Object.entries(DEEDS).filter(([, d]) => here(d, o)).map(([id, d]): Command => ({ id, title: d.title, group: d.group, words: d.words, ...(d.sure ? { sure: d.sure } : {}) })),
-    ...Object.entries(KNOBS).filter(([path, k]) => knobHere(path, k, o)).map(([path, k]): Command => ({ id: `set:${path}`, title: k.title, group: AREA_NAME[k.area], words: k.words, is: k.is, ...(k.hotkey ? { hotkey: k.hotkey } : {}) })),
+    ...Object.entries(KNOBS).filter(([path, k]) => knobHere(path, k, o)).map(([path, k]): Command => ({ id: `set:${path}`, title: k.title, group: AREA_NAME[k.area], words: k.words, is: k.is, ...(k.hotkey ? { hotkey: k.hotkey } : {}), ...(k.who ? { who: k.who } : {}) })),
     ...s.ledgers.flatMap((l): Command[] => [
       { id: `start:l:${l.id}`, title: `Focus on ${l.name}`, group: 'Ledger', words: `${l.code}, ledger, start, pomodoro` },
       { id: `open:l:${l.id}`, title: `Open ${l.name}`, group: 'Ledger', words: `${l.code}, ledger, list, tasks` },
@@ -602,8 +608,14 @@ export interface Hit { command: Command; value?: Value; rank: number }
 const starts = (text: string, w: string) => text.startsWith(w) || text.includes(` ${w}`)
 const choicesOf = (c: Command): readonly Choice[] => (c.is?.kind === 'one' ? c.is.of : [])
 const bare = (text: string) => foldSearch(text).replace(/^the /, '')
-/** The choice a whole line names, "the tomato tells me", which Enter then makes it. One word alone may mean anything. */
-const named = (c: Command, line: string) => (line.trim().includes(' ') ? choicesOf(c).find(([, label]) => bare(label) === bare(line)) : undefined)
+const last = (text: string) => text.split(' ').at(-1)
+/** The choice a whole line names, "the tomato tells me", "ChatGPT on vacation", which Enter then makes it. One word alone may mean anything. */
+const named = (c: Command, line: string) => {
+  const q = bare(line)
+  if (!q.includes(' ')) return undefined
+  const of = c.who && q.startsWith(`${foldSearch(c.who)} `) ? last(q) : null
+  return choicesOf(c).find(([, label]) => bare(label) === q || (of !== null && last(bare(label)) === of))
+}
 /** How well a line fits the words: 0 the best, null not at all. Its name counts for more than what else it is called. */
 function fit(c: Command, words: string[], q: string): number | null {
   const title = foldSearch(c.title)
@@ -638,7 +650,7 @@ export function searchCommands(list: Command[], typed: string, uses: (id: string
   const knobs = list.filter((c) => c.is)
   const said = asked.n !== undefined
     ? by(beforeNumber(asked.words), knobs.filter((c) => c.is!.kind === 'number'), (c) => (c.is!.kind === 'number' && asked.n! >= c.is!.min && asked.n! <= c.is!.max ? valueFrom(c.is!, asked.n) : null))
-    : asked.on !== undefined ? by(asked.words, knobs.filter((c) => c.is!.kind === 'on'), () => asked.on!) : []
+    : asked.on !== undefined ? by(asked.words, knobs.filter((c) => c.is!.kind === 'on' || c.who), (c) => (c.who ? (asked.on ? 'on' : 'off') : asked.on!)) : []
   for (const command of knobs) {
     const choice = named(command, asked.words)
     if (choice) said.push({ command, rank: 1.5, value: choice[0] })

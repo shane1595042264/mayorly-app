@@ -44,11 +44,12 @@ const TOKEN_FILE = join(AGENT_DIR, 'token')
 
 /**
  * The hook script: `node ai-hook.cjs <app> prompt`, the hook's JSON on stdin. Prints nothing,
- * except `{}` for Gemini, which reads a hook's stdout as JSON. A `done` from a hook 0.1.69 set up
- * on an answer is written too, and ignored.
+ * except `{}` for Gemini, which reads a hook's stdout as JSON, and for Claude what is new of the team it
+ * leads (team.ts). A `done` from a hook 0.1.69 set up on an answer is written too, and ignored.
  */
 export const HOOK = `// Mayorly: one line when you send an AI a prompt, so the desk can switch to your recent task
-// meanwhile. Keeps the app and whether you typed it; never the prompt.
+// meanwhile. Keeps the app and whether you typed it; never the prompt. In Orchestrator mode it also
+// tells Claude which of the other AIs went on vacation or came back since this conversation heard.
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -77,6 +78,27 @@ const scripted = (file) => {
   } finally {
     if (fd >= 0) try { fs.closeSync(fd) } catch {}
   }
+}
+// Asked of Mayorly itself, by the conversation's id alone; with the mode off, or Mayorly closed, nothing is said.
+const news = (who) => {
+  let key = ''
+  try { key = fs.readFileSync(path.join(os.homedir(), '.mayorly', 'team.key'), 'utf8').trim() } catch {}
+  if (!key || typeof who !== 'string' || !who) return
+  const body = JSON.stringify({ name: 'news', args: {}, who })
+  const req = require('http').request({ host: '127.0.0.1', port: ${AGENT_PORT}, path: '/team', method: 'POST', timeout: 1500, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'X-Mayorly-Team': key } }, (res) => {
+    let out = ''
+    res.setEncoding('utf8')
+    res.on('data', (c) => { out += c })
+    res.on('end', () => {
+      try {
+        const text = JSON.parse(out).text
+        if (text) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } }))
+      } catch {}
+    })
+  })
+  req.on('error', () => {})
+  req.on('timeout', () => req.destroy())
+  req.end(body)
 }
 let data = ''
 let done = false
@@ -108,6 +130,7 @@ const finish = () => {
     const dir = path.join(os.homedir(), '.mayorly')
     fs.mkdirSync(dir, { recursive: true })
     fs.appendFileSync(path.join(dir, 'ai.jsonl'), JSON.stringify({ at: Date.now(), app, event, manual }) + '\\n')
+    if (app === 'claude' && manual) news(j.session_id)
   } catch {}
   if (app === 'gemini') process.stdout.write('{}')
 }

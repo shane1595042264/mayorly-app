@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowSquareOut, ArrowsClockwise, Check, FlagPennant, Hourglass, TrendDown, TrendUp, type Icon } from '@phosphor-icons/react'
-import type { MayorlyState } from '@core/index'
+import { ArrowSquareOut, ArrowsClockwise, Check, FlagPennant, Hourglass, Island, TrendDown, TrendUp, type Icon } from '@phosphor-icons/react'
+import type { MayorlyState, WorkMode } from '@core/index'
 import type { PlanId } from '../../../shared/ai/plans'
 import { somebody, type AskWho } from '../../../shared/ask'
 import { APART, appApart, earlyWords, howLong, paceOf, paceWords, resetWords, skydiveOf, USAGE_NAME, whenOf, type Limit, type Pace, type PlanUsage, type UsageId, type UsageView } from '../../../shared/usage'
+import { vacationIn, vacationSaid, type Vacation } from '../../../shared/vacation'
 import { bridge } from '../bridge'
 import { IS_MAC } from '../lib/keys'
 import { lettered } from '../lib/letters'
@@ -11,9 +12,11 @@ import { useListKeys } from '../lib/listkeys'
 import { PLAN_LOOK } from '../lib/planLook'
 import { sfx } from '../lib/sound'
 import { tip } from '../lib/tips'
+import { usePremium } from '../lib/premium'
 import { useWho } from '../lib/useWho'
-import { dispatch, useNow } from '../store'
+import { current, dispatch, useAi, useNow } from '../store'
 import { AiOrder, askerRow, moveAsker, SetUp, turnAsker } from './AiOrder'
+import { HouseKey, openHouseBilling, useHouseCosts } from './HouseKey'
 import { Check as Box } from './SettingsParts'
 import { openSession, sessionRow, Sessions, SessionsOf, sessionsShown, Team, useTeam } from './Team'
 
@@ -45,9 +48,13 @@ export function AiTab({ s }: { s: MayorlyState }) {
   const again = () => {
     sfx.tick()
     void b?.look(true)
+    if (admin) void house.read()
   }
+  const admin = !!useAi().free?.admin
+  const house = useHouseCosts(admin)
   const who = useWho(bridge.answers, s.settings.voice.askers)
   const team = useTeam()
+  const { locked } = usePremium()
   const [whose, setWhose] = useState<PlanId | null>(null)
   /** All of the sessions, and not only the first few. */
   const [more, setMore] = useState(false)
@@ -65,7 +72,7 @@ export function AiTab({ s }: { s: MayorlyState }) {
   // The cards, the AIs in their order, and the sessions, as they stand on the page.
   const askers = who ? s.settings.voice.askers.map((a) => a.id) : []
   const sessions = team ? sessionsShown(team, whose, more).some : []
-  const { sel } = useListKeys(['claude', 'chatgpt', ...(gpt?.is === 'missing' ? [] : ['skydive']), 'gemini', ...askers.map(askerRow), ...sessions.map(sessionRow)], ({ action, id }) => {
+  const { sel } = useListKeys(['claude', 'chatgpt', ...(gpt?.is === 'missing' ? [] : ['skydive']), 'gemini', ...(admin ? ['house'] : []), ...askers.map(askerRow), ...sessions.map(sessionRow)], ({ action, id }) => {
     const asker = askers.find((x) => askerRow(x) === id)
     const session = sessions.find((x) => sessionRow(x) === id)
     if (action === 'list.refresh') again()
@@ -74,6 +81,7 @@ export function AiTab({ s }: { s: MayorlyState }) {
     // Whatever it takes for this one to answer: its program, or the sign-in.
     else if (asker && action === 'list.go') { const p = who?.plans.find((x) => x.id === asker); if (p && p.is !== 'ready' && p.is !== 'unknown') bridge.answers?.setUp(p.id) }
     else if (session && action === 'list.go') openSession(session)
+    else if (id === 'house' && action === 'list.go') return openHouseBilling(house.costs)
     else if (action === 'list.go' && id) b?.open(id === 'skydive' ? 'chatgpt' : (id as UsageId))
     else return false
     return true
@@ -82,7 +90,7 @@ export function AiTab({ s }: { s: MayorlyState }) {
 
   const card = (id: UsageId) => {
     const p = plan(id)!
-    return <PlanCard key={id} p={p} now={now} busy={v.reading.includes(id)} selected={sel === id} again={again} open={() => b?.open(id)} who={who} sessions={<SessionsOf v={team} id={id} go={() => sessionsOf(id)} />} />
+    return <PlanCard key={id} p={p} off={locked ? null : vacationIn(s.settings, id, v, now)} now={now} busy={v.reading.includes(id)} selected={sel === id} again={again} open={() => b?.open(id)} who={who} sessions={<SessionsOf v={team} id={id} go={() => sessionsOf(id)} />} />
   }
   // Nobody to ask yet: that comes first.
   const none = !!who && !somebody(who) && !who.round.some((r) => r.is === 'ready')
@@ -95,11 +103,14 @@ export function AiTab({ s }: { s: MayorlyState }) {
         </button>
       </header>
       {none && <AiOrder s={s} who={who} sel={sel} />}
-      <div className="ai-grid" data-no-letters>
-        {card('claude')}
-        {card('chatgpt')}
-        {gpt && gpt.is !== 'missing' && <SkydiveCard gpt={gpt} v={v} now={now} selected={sel === 'skydive'} />}
-        {card('gemini')}
+      <div className="ai-grid-wrap">
+        <div className={`ai-grid ${admin ? 'has-house' : ''}`}>
+          {card('claude')}
+          {card('chatgpt')}
+          {gpt && gpt.is !== 'missing' && <SkydiveCard gpt={gpt} v={v} now={now} selected={sel === 'skydive'} />}
+          {card('gemini')}
+          {admin && <HouseKey state={house} now={now} selected={sel === 'house'} />}
+        </div>
       </div>
       <footer className="ai-foot">
         <span className="ai-means"><FlagPennant size={16} weight="fill" aria-hidden /> Where you should be by now to use all of it before the reset</span>
@@ -117,6 +128,12 @@ export function AiTab({ s }: { s: MayorlyState }) {
 }
 
 const weekOf = (p: PlanUsage) => p.limits.find((l) => l.main)
+function setWork(id: PlanId, mode: WorkMode) {
+  const team = current()?.settings.team
+  if (!team) return
+  sfx.tick()
+  dispatch({ type: 'settings/update', patch: { team: { ...team, work: { ...team.work, [id]: mode } } } })
+}
 
 /** What to use first: the plan whose own limit resets next with something left in it. */
 function Next({ plans, now }: { plans: PlanUsage[]; now: number }) {
@@ -150,7 +167,8 @@ function Frame({ id, name, sub, state, selected, children }: { id: keyof typeof 
   )
 }
 
-function PlanCard({ p, now, busy, selected, again, open, who, sessions }: { p: PlanUsage; now: number; busy: boolean; selected: boolean; again: () => void; open: () => void; who: AskWho | null; sessions: ReactNode }) {
+/** `off`: it is in the team and gets no work just now. */
+function PlanCard({ p, off, now, busy, selected, again, open, who, sessions }: { p: PlanUsage; off: Vacation | null; now: number; busy: boolean; selected: boolean; again: () => void; open: () => void; who: AskWho | null; sessions: ReactNode }) {
   const l = weekOf(p)
   const pace = l && paceOf(l, now)
   const old = p.at !== null && now - p.at > 45 * 60_000
@@ -161,6 +179,7 @@ function PlanCard({ p, now, busy, selected, again, open, who, sessions }: { p: P
           <Big value={pct(pace.left)} unit={`left of the ${l.name.toLowerCase()}`} aside={resetWords(pace, now)} />
           <Meter l={l} p={pace} now={now} what={`${USAGE_NAME[p.id]}, ${l.name}`} />
           {l.early && <p className="ai-early">{earlyWords(p.id, l, now)}</p>}
+          {off && <p className="ai-off"><Island size={18} weight="fill" aria-hidden /> {vacationSaid(off, now)} <button type="button" className="btn small" onClick={() => setWork(p.id as PlanId, off.by === 'pace' ? 'on' : 'auto')}>{off.by === 'pace' ? 'Work anyway' : 'Back to auto'}</button></p>}
           <p className="ai-say">{paceWords(pace, now).long}.</p>
           {p.limits.length > 1 && <ul className="ai-more">{p.limits.filter((x) => x !== l).map((x) => <Small key={x.id} l={x} now={now} of={p.id} />)}</ul>}
           {appApart(p) && <p className="ai-old dim">{APART}</p>}

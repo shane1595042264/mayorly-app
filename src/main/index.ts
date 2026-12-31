@@ -63,7 +63,7 @@ import { muter } from './mute'
 import { SwitchLog } from './switchlog'
 import { deskEnd, endLabel, type SwitchWhy } from '../shared/switchlog'
 import { addAddress, addRequest, type AddOp } from '../shared/adding'
-import { AGENT_NAME, HOOK_OF, PAIR_WAIT_MS, aiOf, askedForYou, hookSaidUntyped, pairedHook, promptStep, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
+import { AGENT_NAME, HOOK_OF, PAIR_WAIT_MS, aiOf, askedForYou, hookSaidUntyped, pairedHook, planOfApp, promptStep, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
 import { awayLine, LATE_MS } from '../shared/away'
 import { lockedNow, watchLock } from './locked'
 import { LINUX, linuxKey, readAction, restartX11, wayland } from '../shared/linux'
@@ -83,7 +83,7 @@ import { Seal } from './seal'
 import { SessionStore } from './session'
 import { screenshotWatch } from './screenshots'
 import { feedbackHistory, sendFeedback, type FeedbackDraft } from '../shared/feedback'
-import { adminAdd, adminPeople, adminRemove } from '../shared/admin'
+import { adminAdd, adminCosts, adminPeople, adminRemove } from '../shared/admin'
 import { Sync } from './sync'
 import { KeySync } from '../shared/ai/keysync'
 import { dropHotkeys, hearAlso, holdTwins, refusedAsOptionOnly, registerHotkeys, shortcutFor } from './hotkeys'
@@ -111,13 +111,14 @@ import { FileSync } from '../shared/filesync'
 import { FILES_ELSEWHERE, KEEP_MAX, safeName, type FileStands } from '../shared/files'
 import { makeAnswers } from './answer'
 import { askWhoever, makePlans } from './plans'
-import { PLAN_NAME, type PlanId } from '../shared/ai/plans'
+import { PLAN_IDS, PLAN_NAME, type PlanId } from '../shared/ai/plans'
 import { sessionLink } from '../shared/team'
 import { addedIn, shareRequest, shareSaid, tellAdded, type ShareAsk, type ShareSaid } from '../shared/share'
 import { apiRequest, apiSaid, type ApiAsk, type ApiSaid } from '../shared/api'
 import { geminiHere, geminiInAside, makeUsage, SKYDIVE_MS, skydiveHere } from './usage'
 import { withNames } from '../shared/ai/round'
 import { USAGE_PAGE, planBars, type UsageId } from '../shared/usage'
+import { vacationIn } from '../shared/vacation'
 import { makeAis } from './ais'
 import { aiReporter } from './aireport'
 import { sentTitles } from '../shared/aireport'
@@ -659,7 +660,7 @@ function boot() {
   // Ask AI (shared/ask.ts): asked by voice or typed in its own window, and answered in that.
   // The plans the person pays for come first, through the makers' own programs (plans.ts), their AI keys where there is none.
   const plans = makePlans({
-    dir: join(dataDir, 'ask'), changed: () => (answers.look(), clerk.plansChanged()), version: BUILD.version,
+    dir: join(dataDir, 'ask'), changed: () => (answers.look(), clerk.plansChanged(), team.stand()), version: BUILD.version,
     open: (what) => void (/^https:/.test(what) ? shell.openExternal(what) : shell.openPath(what)),
   })
   // They read for the clerk as well, before any key, in the order the person's AIs stand in (MAYOR-131). Not Gemini's: Google's
@@ -671,13 +672,23 @@ function boot() {
   }))
   const pictures = screenShots({ dataDir, changed: () => answers.look() })
   // How much of those plans is left, for the deck's AI tab (usage.ts), and a word before a week resets unused.
+  // When somebody last typed a prompt that a plan paid for: one of the team left to its pace is read more often then, since
+  // that is what sends it on vacation.
+  const typedTo = new Map<PlanId, number>()
   const usage = makeUsage({
     dataDir,
     ask: (id) => plans.usage(id),
     gemini: geminiInAside,
     // Looked at once more after the last of it, or the bars would say for half an hour what was so in the middle.
-    busy: () => team.view().jobs.filter((j) => j.state === 'runs' || Date.now() - (j.endedAt ?? 0) < 6 * 60_000).map((j) => j.by),
+    busy: () => {
+      const { on, lead, work } = engine.state.settings.team
+      return [
+        ...team.view().jobs.filter((j) => j.state === 'runs' || Date.now() - (j.endedAt ?? 0) < 6 * 60_000).map((j) => j.by),
+        ...(on ? [...typedTo].filter(([id, at]) => id !== lead && work[id] === 'auto' && Date.now() - at < 10 * 60_000).map(([id]) => id) : []),
+      ]
+    },
     changed: (v) => {
+      team.stand()
       send(IPC.usage, v)
       wearBars()
       plansOnPhone.changed()
@@ -709,7 +720,10 @@ function boot() {
     return phones.any
   }
   // The same, for the phone, which can run none of those programs.
-  const plansOnPhone = aiReporter({ api: config.apiUrl, device: deviceId, name: device.name, token: () => session?.token ?? null, on: () => engine.state.settings.plansOnPhone, view: () => usage.view(), team: () => (engine.state.settings.titlesOnPhone && onPhone() ? team.view() : null) })
+  const plansOnPhone = aiReporter({ api: config.apiUrl, device: deviceId, name: device.name, token: () => session?.token ?? null, on: () => engine.state.settings.plansOnPhone, view: () => usage.view(), team: () => (engine.state.settings.titlesOnPhone && onPhone() ? team.view() : null), off: () => (clerk.locked ? [] : PLAN_IDS.flatMap((id) => {
+    const v = vacationIn(engine.state.settings, id, usage.view(), Date.now())
+    return v ? [{ id, until: v.until }] : []
+  })) })
   // One of the AIs leads the others (team.ts), and the sessions they all have on this computer.
   const team = makeTeam({
     dataDir,
@@ -718,6 +732,7 @@ function boot() {
     plans,
     usage: () => usage.view(),
     spent: () => void usage.look('plans'),
+    fresh: (ids, after) => usage.fresh(ids, after),
     sessions: () => allSessions({ codex: () => plans.threads() }),
     changed: (v) => {
       send(IPC.team, v)
@@ -727,7 +742,10 @@ function boot() {
     },
     say: (text) => sayOut({ phase: 'done', text, stay: 6000 }),
   })
-  lockChanged = () => app.isPackaged && void team.settle()
+  lockChanged = () => {
+    if (app.isPackaged) void team.settle()
+    team.stand()
+  }
   // Nobody looks at them here while somebody may on a phone: they are read with the plans, now and then.
   let sessionsAt = 0
   const sessionsForPhone = () => {
@@ -1216,6 +1234,7 @@ function boot() {
   })
   // The admin page: the server checks the session is an admin's; a change is logged, never the email.
   ipcMain.handle(IPC.adminPeople, () => adminPeople(config.apiUrl, session?.token ?? null))
+  ipcMain.handle(IPC.adminCosts, () => adminCosts(config.apiUrl, session?.token ?? null))
   ipcMain.handle(IPC.adminAdd, async (_e, email: string) => {
     await adminAdd(config.apiUrl, session?.token ?? null, String(email ?? ''))
     log.info('[admin] added a member')
@@ -2111,7 +2130,9 @@ function boot() {
   type Tried = { claude: ClaudeHookStatus | null; codex: CodexHookStatus | null }
   let connecting: Promise<Tried> | null = null
   const autoConnect = (why: string, fresh = false): Promise<Tried> => {
-    if (!engine.state.settings.autoSwitch.aiPrompt) return Promise.resolve({ claude: null, codex: null })
+    const { autoSwitch, team: t } = engine.state.settings
+    // Claude leading the others hears through the same hook who of them went on vacation or came back (team.ts).
+    if (!autoSwitch.aiPrompt && !(t.on && t.lead === 'claude')) return Promise.resolve({ claude: null, codex: null })
     if (fresh) failed.claude = failed.codex = null
     connecting ??= (async () => {
       const tried: Tried = { claude: null, codex: null }
@@ -2121,7 +2142,7 @@ function boot() {
         failed.claude = st.connected || st.absent ? null : st.error
         log.info('[agents]', `Claude Code's hook: ${st.connected ? `added ${why}` : (st.error ?? 'not added')}`)
       }
-      const codex = codexHookStatus()
+      const codex = autoSwitch.aiPrompt ? codexHookStatus() : null
       if (codex && !codex.connected && !codex.error && !failed.codex) {
         const c = (tried.codex = await connectCodexHook())
         failed.codex = c && !c.connected ? c.error : null
@@ -2186,6 +2207,8 @@ function boot() {
    */
   const hearPrompt = (e: AgentPrompt, pair = true) => {
     heard.push(e)
+    const plan = planOfApp(e.app)
+    if (plan) typedTo.set(plan, Date.now())
     while (heard.length && Date.now() - heard[0].at > 30_000) heard.shift()
     if (hookSaidUntyped(e, heard)) return log.info('[agents]', `${e.app} prompt: left to its hook (not typed)`)
     if (!pair || !HOOK_OF[e.app]) return onPrompt(e)
@@ -2279,8 +2302,13 @@ function boot() {
   }
   // The rule turned on reads the apps and connects the hooks; turned off, the watcher stops.
   let aiRule = engine.state.settings.autoSwitch.aiPrompt
+  let leads = engine.state.settings.team.on
   macWatchOn(aiRule)
   engine.onAction((action) => {
+    if (engine.state.settings.team.on !== leads) {
+      leads = !leads
+      if (leads) void autoConnect('as Orchestrator mode was turned on', true)
+    }
     if (engine.state.settings.autoSwitch.aiPrompt === aiRule) return
     aiRule = !aiRule
     aiRuleHeard = aiRule && action.type.startsWith('sync/')

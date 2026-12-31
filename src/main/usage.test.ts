@@ -130,6 +130,21 @@ describe('what is left of the plans', () => {
   })
 })
 
+describe('for whoever has to pick one now', () => {
+  it('those are read again that were read too long ago, once for all who ask, and no tab opens for it', async () => {
+    const s = shell()
+    await s.u.look()
+    s.answers.chatgpt = chatgpt(44, 100 * HOUR)
+    await s.u.fresh(['chatgpt', 'gemini'], 2 * 60_000)
+    expect(s.ask).toHaveBeenCalledTimes(3)
+    await pass(3 * 60_000)
+    await Promise.all([s.u.fresh(['chatgpt', 'gemini'], 2 * 60_000), s.u.fresh(['chatgpt'], 2 * 60_000)])
+    expect(s.ask.mock.calls.slice(3).map(([id]) => id)).toEqual(['chatgpt', 'gemini'])
+    expect(s.u.view().plans[1].limits[0].used).toBe(44)
+    expect(s.gemini).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('by itself', () => {
   it('reads oftener who works for another one, and nobody else for it', async () => {
     let busy: ('chatgpt' | 'gemini')[] = ['chatgpt', 'gemini']

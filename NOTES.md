@@ -4,6 +4,15 @@ Write what changed in plain words, newest section first. Each device shows each 
 
 Add `<!-- iphone, android: Other words. -->` to give those devices their own wording. A line of just these comments goes only to those named. You can combine comments on a line or a section title. An unmarked title goes with its lines.
 
+## 0.7 Your AIs pace themselves <!-- web: Mayorly for your computer -->
+
+- Where one of your AIs leads the others, the others pace themselves now. One that is ahead of its week goes on vacation, and works again once the flag has caught up with it. The one that leads goes on up to its limit. The AI tab says who works, and until when the others are away.
+- Have it your way at any time: Auto, Works or Vacation beside each AI, or "turn off chatgpt" typed in Do anything, Alt+K. Each can have a shortcut of its own. <!-- mac: Have it your way at any time: Auto, Works or Vacation beside each AI, or "turn off chatgpt" typed in Do anything, Option+K. Each can have a shortcut of its own. -->
+- Claude sessions that are open already hear of it there and then, in the middle of their work: who went on vacation, who is back, and who came to a limit.
+- The market has a letter on everything: N for something new, P for its price, one on each card and each idea. The card you are on shows R, X and Enter, and only Enter buys. The couch, the flow, a ledger, the chores, the record and the history have them now too.
+- <!-- iphone, android, web: The AI plans say when one of your AIs is on vacation, and until when. -->
+- <!-- web: On a computer, Download beside the gear gets you Mayorly as an app: for Mac, Windows or Linux. -->
+
 ## 0.6 Room for your job, and for a pause
 
 - Nothing is planned while you are at work any more. The hours of your job are blocked hours now, and your tasks go around them, into the evening too. Settings, Calendar has them, and can put the tasks of your job in them if you plan your job here. <!-- iphone, android, web: Nothing is planned while you are at work any more. The hours of your job are blocked hours now, and your tasks go around them, into the evening too. The sliders button on the calendar has them. -->

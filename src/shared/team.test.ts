@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { emptyState } from '../core/index'
 import { agyModels, codexModels, geminiModels, planUnknown, type PlanStatus } from './ai/plans'
-import { acpWork, claudeSession, claudeWork, claudeWorkArgs, codexSessions, codexWork, codexWorkArgs, folderWhy, goesRound, jobView, jobWords, teamModels, workChoice, teamSkill, mates, roleOf, sessionLink, sortSessions, teamBrief, TEAM_TOOLS, whoNext, workMay, workPrompt, type TeamJob } from './team'
+import {
+  acpWork, claudeSession, claudeWork, claudeWorkArgs, codexSessions, codexWork, codexWorkArgs, folderWhy, goesRound, jobView, jobWords, teamModels, workChoice, teamSkill, mates, mateWords, roleOf, sessionLink, sortSessions, standing, standToolOf, standTools,
+  teamBrief, teamNews, teamNow, TEAM_TOOLS, whoNext, workMay, workPrompt, type TeamJob,
+} from './team'
 import type { PlanUsage, UsageView } from './usage'
 
 const NOW = Date.UTC(2026, 11, 26, 20)
@@ -9,6 +12,7 @@ const H = 3_600_000
 const settings = emptyState().settings
 const team = { ...settings.team, on: true }
 const plans = (over: Partial<Record<PlanStatus['id'], PlanStatus['is']>> = {}): PlanStatus[] => (['claude', 'chatgpt', 'gemini'] as const).map((id) => ({ id, is: over[id] ?? 'ready' }) as PlanStatus)
+/** A week that is 70% over. */
 const used = (id: PlanUsage['id'], n: number): PlanUsage => ({ id, is: 'ready', plan: 'Pro', key: 'pro', at: NOW, limits: [{ id: 'week', name: 'Week', used: n, resetsAt: NOW + 50 * H, windowMs: 168 * H, main: true }] })
 const usage = (...p: PlanUsage[]): UsageView => ({ plans: p, spells: null, reading: [] })
 
@@ -43,6 +47,54 @@ describe('who does it', () => {
     // Claude Code cuts what a server says of itself at 2 kB.
     expect(b.length).toBeLessThan(2_000)
     expect(TEAM_TOOLS.map((x) => x.name)).toEqual(['team', 'delegate', 'check', 'follow_up', 'stop'])
+  })
+})
+
+describe('who is on vacation', () => {
+  const askers = [{ id: 'gemini', on: true }, { id: 'chatgpt', on: true }, { id: 'claude', on: true }]
+  const all = (work: Partial<typeof team.work>, ...u: PlanUsage[]) => mates({ team: { ...team, work: { ...team.work, ...work } }, askers, plans: plans(), usage: usage(...u) }, NOW, 'America/Chicago')
+
+  it('one past its mark gets nothing, and the next one does', () => {
+    const [gemini, chatgpt] = all({}, used('gemini', 20), used('chatgpt', 81))
+    expect(gemini).toMatchObject({ stand: 'works', can: true, until: null })
+    expect(chatgpt).toMatchObject({ stand: 'vacation', can: false, is: 'on vacation until tomorrow 8:04 AM: 81% of its week is used, and its mark is at 70%', brief: 'on vacation until tomorrow 8:04 AM' })
+    expect(whoNext([gemini, chatgpt], 'chatgpt')).toEqual(['gemini'])
+  })
+
+  it('put to work by hand it goes on past its mark, up to its limit; sent on vacation it stays there', () => {
+    expect(all({ chatgpt: 'on' }, used('chatgpt', 81))[1]).toMatchObject({ stand: 'works', can: true })
+    expect(all({ chatgpt: 'on' }, used('chatgpt', 100))[1]).toMatchObject({ stand: 'limit', can: false })
+    expect(all({}, used('chatgpt', 100))[1]).toMatchObject({ stand: 'limit' })
+    for (const n of [1, 100]) expect(all({ chatgpt: 'off' }, used('chatgpt', n))[1]).toMatchObject({ stand: 'vacation', can: false, until: null, is: 'on vacation until it is put to work again' })
+  })
+
+  it('a conversation hears once of who stopped or began, and at its start only of who does not work', () => {
+    const before = all({}, used('gemini', 20), used('chatgpt', 20))
+    const after = all({}, used('gemini', 20), used('chatgpt', 81))
+    expect(teamNews('', before)).toBe('')
+    expect(teamNews(standing(before), before)).toBe('')
+    const says = 'ChatGPT is on vacation until tomorrow 8:04 AM: 81% of its week is used, and its mark is at 70%. Give it nothing until then. Gemini works.'
+    expect(teamNews(standing(before), after)).toBe(says)
+    expect(teamNews('', after)).toBe(says)
+    // Its figures moved on, which is no news.
+    expect(teamNews(standing(after), all({}, used('gemini', 24), used('chatgpt', 83)))).toBe('')
+    expect(teamNews(standing(after), before)).toBe('ChatGPT is back to work. Gemini works.')
+    expect(teamNews(standing(before), all({ gemini: 'off', chatgpt: 'off' }))).toMatch(/Nobody is left to hand work to, so do it yourself\.$/)
+    expect(teamNews(standing([before[0]]), before)).toBe('ChatGPT is on the team now. Gemini works.')
+    expect(teamNow(after)).toBe('Just now: gemini works; chatgpt is on vacation until tomorrow 8:04 AM: 81% of its week is used, and its mark is at 70%.')
+    expect(teamNow([])).toBe('')
+    expect(mateWords(after[1])).toMatch(/^chatgpt \(ChatGPT\): on vacation until .*Give it nothing meanwhile\. Builds/)
+  })
+
+  it('a tool each says it by its name, the same for as long as it stands so', () => {
+    const names = (x: ReturnType<typeof all>) => standTools(x).map((t) => t.name)
+    const after = all({}, used('gemini', 20), used('chatgpt', 81))
+    expect(names(after)).toEqual(['gemini_works', 'chatgpt_is_on_vacation'])
+    expect(standTools(after)).toEqual(standTools(all({}, used('gemini', 25), used('chatgpt', 84))))
+    expect(names(all({}, used('chatgpt', 100)))).toEqual(['gemini_works', 'chatgpt_is_at_its_limit'])
+    // With what Claude Code puts in front of it, a tool's name has 64 letters.
+    for (const { name } of standTools(after)) expect(`mcp__mayorly-team__${name}`.length).toBeLessThanOrEqual(64)
+    expect(['chatgpt_is_on_vacation', 'chatgpt_works', 'gemini_is_away', 'team', 'chatgpt_sleeps'].map(standToolOf)).toEqual(['chatgpt', 'chatgpt', 'gemini', null, null])
   })
 })
 

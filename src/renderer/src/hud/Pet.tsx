@@ -6,13 +6,14 @@ import type { UiMode, VoiceLight } from '../../../shared/bridge'
 import type { EyeRing } from '../../../shared/eyes'
 import { INSET, anchorInBox, captionBox, dragScale, lineBox, petBox, petFoot, type Point, type Rect } from '../../../shared/pet'
 import { barWords, planBars, type PlanBar, type UsageView } from '../../../shared/usage'
+import { vacationIn, vacationSaid } from '../../../shared/vacation'
 import { art } from '../lib/art'
 import { PixelZoom } from '../lib/Pixel'
 import { PixelNumber } from '../lib/PixelNumber'
 import { bridge } from '../bridge'
 import { IS_MAC, hotkeyLabel } from '../lib/keys'
 import { ledgerVars } from '../lib/themes'
-import { useHudEvents, useNow, useSecond } from '../store'
+import { useAi, useHudEvents, useNow, useSecond } from '../store'
 import { requestDeckTab } from '../lib/deckTab'
 import { EyeMeter } from './EyeMeter'
 import { useEyeTells } from './eyeTells'
@@ -127,6 +128,7 @@ function wholePixels(t: TransformProperties, scaled = true): string {
 
 export function Pet({ s, away, moving, open, side, dragging, compact, notice: noticed, must: mustRead, oops, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice, eye, tells, plans }: Props) {
   const now = useSecond(s)
+  const { locked } = useAi()
   const reduce = useReducedMotion()
   const [hover, setHover] = useState(false)
   /** The pointer is on the tomato itself, which a click opens the deck by. */
@@ -233,8 +235,10 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice: no
   const click = onTomato && (!compact || !!carryPet)
   // How one starts something: by its key, by a click on the tomato, or by the sign, which is always there.
   const starts = click ? `Click for the deck${key('plus') ? `, ${key('plus')} to start something` : ''}.` : key('plus') ? `${key('plus')} to start something.` : 'The sign starts something.'
+  // In the team it may get no work just now, which is not for lack of any left.
+  const off = bar && bar.id !== 'skydive' && !locked ? vacationIn(s.settings, bar.id, plans ?? null, minute) : null
   const hint = bar
-    ? barWords(bar, minute)
+    ? `${barWords(bar, minute)}${off ? ` ${vacationSaid(off, minute)}.` : ''}`
     : gaming
     ? eye?.waits && !s.settings.eyes.force
       ? `Gaming mode: the eye break waits. ${leave} ends it.`

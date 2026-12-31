@@ -1,11 +1,17 @@
-import type { CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { PushPin } from '@phosphor-icons/react'
-import type { AiJob } from '../../shared/aireport'
+import { adminCosts, dollars, sampleAdminCosts, shortDay, type AdminCosts } from '../../shared/admin'
+import { PROVIDER_LABEL } from '../../shared/ai/detect'
+import type { AiJob, Away } from '../../shared/aireport'
 import { PLAN_NAME } from '../../shared/ai/plans'
+import { vacationSaid } from '../../shared/vacation'
 import type { AiSession } from '../../shared/team'
 import { APART, appApart, barWords, howLong, paceOf, paceWords, planBars, resetWords, USAGE_NAME, type Limit, type PlanBar, type PlanUsage } from '../../shared/usage'
-import { PLAN_LOOK } from '../../renderer/src/lib/planLook'
+import { HOUSE_LOOK, PLAN_LOOK } from '../../renderer/src/lib/planLook'
+import { sessionToken } from '../account'
+import { useClerk } from '../ai'
 import { useAis } from '../ais'
+import { API_URL, native } from '../platform'
 import { useNow } from '../store'
 import { Sheet } from './parts'
 
@@ -58,13 +64,13 @@ export function AiBars({ open, now }: { open: () => void; now: number }) {
 }
 
 export function Ais({ onClose }: { onClose: () => void }) {
-  const { view, from, asked, jobs, sessions } = useAis()
+  const { view, from, asked, jobs, sessions, off } = useAis()
   const now = useNow(15_000)
   const bars = planBars(view, now)
   return (
     <Sheet title="AI plans" onClose={onClose}>
       <div className="ais">
-        {bars.map((b) => <Card key={b.id} b={b} plan={view.plans.find((p) => p.id === (b.id === 'skydive' ? 'chatgpt' : b.id))!} now={now} />)}
+        {bars.map((b) => <Card key={b.id} b={b} plan={view.plans.find((p) => p.id === (b.id === 'skydive' ? 'chatgpt' : b.id))!} off={off.find((x) => x.id === b.id && (x.until === null || x.until > now))} now={now} />)}
         {view.plans.filter((p) => p.is === 'out' || (p.is === 'failed' && !p.limits.length)).map((p) => <p key={p.id} className="help">{USAGE_NAME[p.id]} {p.is === 'out' ? 'is signed out on the computer' : 'could not be read'}.</p>)}
         <p className="help">
           {from ? `Read on ${from.name}${now - from.at < 60_000 ? ' just now' : `, ${howLong(now - from.at)} ago`}. White is where you should be by now to use all of it, and each mark is a day.`
@@ -73,12 +79,55 @@ export function Ais({ onClose }: { onClose: () => void }) {
         </p>
         {jobs.length > 0 && <><h3 className="section-title">Handed over</h3><ul className="ais-list">{jobs.map((j) => <Job key={`${j.id}:${j.at}`} j={j} now={now} />)}</ul></>}
         {sessions.length > 0 && <><h3 className="section-title">Sessions</h3><ul className="ais-list">{sessions.map((x) => <Session key={`${x.by}:${x.id}`} x={x} now={now} />)}</ul></>}
+        <HouseKeyCard />
       </div>
     </Sheet>
   )
 }
 
-function Card({ b, plan, now }: { b: PlanBar; plan: PlanUsage; now: number }) {
+function HouseKeyCard() {
+  const admin = !!useClerk().ai?.free?.admin
+  const [costs, setCosts] = useState<AdminCosts | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    if (!admin) return
+    const params = !native ? new URLSearchParams(location.search) : null
+    if (params?.has('demo') && params.has('admin')) {
+      setCosts(sampleAdminCosts())
+      setFailed(false)
+      return
+    }
+    const token = sessionToken()
+    if (!API_URL || !token) return
+    let alive = true
+    void adminCosts(API_URL, token).then(
+      (c) => { if (alive) { setCosts(c); setFailed(false) } },
+      () => { if (alive) setFailed(true) },
+    )
+    return () => { alive = false }
+  }, [admin])
+
+  if (!admin || (!costs && !failed)) return null
+  const { icon: Mark, color } = HOUSE_LOOK
+  return (
+    <section className="ais-card" style={{ '--plan': color } as CSSProperties} aria-label="Mayorly's AI key">
+      <h3><Mark size={20} weight="fill" aria-hidden />Mayorly's AI key{costs?.provider && <span>{PROVIDER_LABEL[costs.provider]}</span>}</h3>
+      {failed && !costs && <p className="ais-say dim">Could not be read just now.</p>}
+      {costs && costs.provider === null && <p className="ais-say">Mayorly has no AI of its own on this server.</p>}
+      {costs && costs.provider !== null && (
+        <>
+          <p className="ais-big num"><b>{dollars(costs.month.micro)}</b> this month</p>
+          <p className="ais-small num"><span>Today</span><span>{dollars(costs.today.micro)}</span></p>
+          <p className="ais-small num"><span>So far{costs.since ? `, since ${shortDay(costs.since)}` : ''}</span><span>{dollars(costs.total.micro)}</span></p>
+        </>
+      )}
+    </section>
+  )
+}
+
+/** `off`: in the team on that computer it is given no work just now. */
+function Card({ b, plan, off, now }: { b: PlanBar; plan: PlanUsage; off?: Away; now: number }) {
   const { icon: Mark } = PLAN_LOOK[b.id]
   const words = paceWords(b.pace, now)
   const main = plan.limits.find((l) => l.main)
@@ -88,6 +137,7 @@ function Card({ b, plan, now }: { b: PlanBar; plan: PlanUsage; now: number }) {
       <p className="ais-big num"><b>{leftOf(b)}</b> {b.sky ? 'left to talk' : `left of the ${main?.name.toLowerCase() ?? 'week'}`}</p>
       <Bar bar={b} />
       <p className="ais-say">{(!b.sky || b.sky.onMs >= 60_000) && <b>{words.short}. </b>}{whole(resetWords(b.pace, now))}.</p>
+      {off && <p className="ais-say">{vacationSaid(off, now)}.</p>}
       {!b.sky && <p className="ais-say dim">{words.long}.</p>}
       {b.sky && <p className="ais-say dim">{barWords(b, now).split('. ').slice(1).join('. ')}</p>}
       {!b.sky && plan.limits.filter((l) => !l.main).map((l) => <Small key={l.id} l={l} now={now} />)}

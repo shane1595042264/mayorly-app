@@ -15,7 +15,11 @@ export interface AiReport {
   /** What the AIs are at on that computer (shared/team.ts); none in a report of before MAYOR-138. */
   jobs: AiJob[]
   sessions: AiSession[]
+  /** Those of its team that are on vacation there (vacation.ts); none in a report of before MAYOR-197. */
+  off: Away[]
 }
+/** One of the team that is given no work, and until when, where that can be told. */
+export interface Away { id: PlanId; until: number | null }
 /** One computer's, as the server gives it back. */
 export interface AiComputer extends AiReport {
   device: string
@@ -26,9 +30,9 @@ export interface AiComputer extends AiReport {
 
 const jobOf = (j: JobView): AiJob => ({ id: j.id, title: j.title, by: j.by, state: j.state, at: j.at, endedAt: j.endedAt, says: cut(j.state === 'runs' ? j.does : j.result.replace(/\s+/g, ' '), 240) })
 /** The latest of it: the phone is for a look, not for the whole of a report. */
-export const reportOf = (v: UsageView, t: TeamView | null = null): AiReport => ({
+export const reportOf = (v: UsageView, t: TeamView | null = null, off: Away[] = []): AiReport => ({
   plans: v.plans.filter((p) => p.is !== 'missing' && p.is !== 'unknown').map(({ why: _why, ...p }) => p), spells: v.spells,
-  jobs: (t?.jobs ?? []).slice(0, 10).map(jobOf), sessions: (t?.sessions ?? []).slice(0, 20),
+  jobs: (t?.jobs ?? []).slice(0, 10).map(jobOf), sessions: (t?.sessions ?? []).slice(0, 20), off,
 })
 
 /**
@@ -66,6 +70,11 @@ function sessionFrom(x: unknown): AiSession[] {
   return isRaw(x) && by && num(x.at) && text(x.id) ? [{ id: text(x.id)!, by, title: text(x.title, 120) ?? '', folder: text(x.folder, 80) ?? '', at: x.at, pinned: x.pinned === true, running: x.running === true }] : []
 }
 
+function awayFrom(x: unknown): Away[] {
+  const id = isRaw(x) && BY.find((i) => i === x.id)
+  return isRaw(x) && id ? [{ id, until: num(x.until) ? x.until : null }] : []
+}
+
 /** What the server answered, whatever a computer newer or older than this one wrote. */
 export function computersOf(answer: unknown): AiComputer[] {
   const all = isRaw(answer) && Array.isArray(answer.computers) ? answer.computers : []
@@ -77,6 +86,7 @@ export function computersOf(answer: unknown): AiComputer[] {
       plans: Array.isArray(r.plans) ? r.plans.flatMap(planOf) : [],
       spells: Array.isArray(r.spells) ? r.spells.filter((x): x is Spell => Array.isArray(x) && x.length === 2 && x.every(num)) : null,
       jobs: Array.isArray(r.jobs) ? r.jobs.slice(0, 20).flatMap(jobFrom) : [], sessions: Array.isArray(r.sessions) ? r.sessions.slice(0, 40).flatMap(sessionFrom) : [],
+      off: Array.isArray(r.off) ? r.off.slice(0, 3).flatMap(awayFrom) : [],
     }]
   }).sort((a, b) => b.at - a.at)
 }

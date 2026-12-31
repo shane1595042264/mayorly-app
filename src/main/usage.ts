@@ -53,6 +53,8 @@ export interface Usage {
   view(): UsageView
   /** The tab shows it: what is no longer fresh is read again. `anew`: all of it; 'plans': but for the page, which opens a tab. */
   look(anew?: boolean | 'plans'): Promise<UsageView>
+  /** These, read again where that was tried longer ago than this: something is decided by them now. Never the page. */
+  fresh(ids: UsageId[], after: number): Promise<void>
   start(): void
   stop(): void
 }
@@ -164,6 +166,8 @@ export function makeUsage(o: UsageDeps): Usage {
       await some(stale((id) => (anew ? PRESSED_MS : OPEN_MS[id])), anew === true ? PRESSED_MS : anew ? byItself() : PAGE_MS.open)
       return view()
     },
+    // One that is being read already is waited for.
+    fresh: (ids, after) => Promise.all(ids.map((id) => (now() - tried[id] >= after ? one(id, Infinity) : reading.get(id)))).then(() => {}),
     start() {
       timer = setInterval(again, LOOK_MS)
       again()

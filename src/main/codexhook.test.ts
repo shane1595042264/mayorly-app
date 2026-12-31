@@ -1,9 +1,11 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { HOOK } from './agents'
+import { AGENT_PORT, HOOK } from './agents'
 import { codexCommand, codexHash, codexHookAt, codexHookKey, codexHookStatus, codexTrust, connectCodexHook, lastHeard, withCodexHook } from './codexhook'
 
 const SCRIPT = '/Users/me/.mayorly/ai-hook.cjs'
@@ -219,6 +221,48 @@ describe('the hook script', () => {
     return f
   }
   const codex = (transcript_path: string | null) => ({ session_id: 's', turn_id: 't', transcript_path, cwd: '/x', hook_event_name: 'UserPromptSubmit', model: 'm', permission_mode: 'default' })
+
+  it('tells a conversation of Claude what is new of the team it leads, and nobody else anything', async () => {
+    const asked: { key: unknown; body: { name: string; who: string } }[] = []
+    let text = 'Orchestrator mode in Mayorly: ChatGPT is on vacation until tomorrow 10:20 AM.'
+    const door = createServer((req, res) => {
+      let body = ''
+      req.on('data', (c) => (body += c)).on('end', () => (asked.push({ key: req.headers['x-mayorly-team'], body: JSON.parse(body) }), res.end(JSON.stringify({ text }))))
+    })
+    await new Promise<void>((done) => door.listen(0, '127.0.0.1', done))
+    const script = HOOK.replace(`port: ${AGENT_PORT}`, `port: ${(door.address() as AddressInfo).port}`)
+    writeFileSync(join(home, 'ai-hook.cjs'), script)
+    // The door is in this very process, so it may not wait for the hook as the others do.
+    const says = (app: string, payload: object, env: Record<string, string> = {}) => new Promise<string>((done) => {
+      const p = spawn(process.execPath, [join(home, 'ai-hook.cjs'), app, 'prompt'], { env: { PATH: process.env.PATH ?? '', HOME: home, USERPROFILE: home, ...env } })
+      let out = ''
+      p.stdout.on('data', (c) => (out += c))
+      p.on('close', () => done(out))
+      p.stdin.end(JSON.stringify(payload))
+    })
+    const typed = { session_id: 'S1', prompt: 'and now the footer' }
+    try {
+      // Orchestrator mode was never on here: there is no key, and nobody is asked.
+      expect(await says('claude', typed)).toBe('')
+      mkdirSync(join(home, '.mayorly'), { recursive: true })
+      writeFileSync(join(home, '.mayorly', 'team.key'), 'KEY\n')
+      expect(JSON.parse(await says('claude', typed))).toEqual({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } })
+      expect(asked).toEqual([{ key: 'KEY', body: { name: 'news', args: {}, who: 'S1' } }])
+      // Nothing is new; nobody typed it; one that Mayorly itself has work.
+      text = ''
+      expect(await says('claude', typed)).toBe('')
+      text = 'x'
+      expect(await says('claude', typed, { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' })).toBe('')
+      expect(await says('claude', typed, { MAYORLY_ASKS: '1' })).toBe('')
+      expect(await says('codex', { ...codex(null), prompt: 'hi' })).toBe('')
+      expect(await says('gemini', { prompt: 'hi' })).toBe('{}')
+      expect(asked).toHaveLength(2)
+    } finally {
+      door.close()
+    }
+    // Mayorly is closed: the prompt goes on as ever.
+    expect(await says('claude', typed)).toBe('')
+  })
 
   it("takes a prompt typed into ChatGPT's app or Codex's terminal as typed", () => {
     expect(run('codex', { ...codex(transcript('"originator":"codex_work_desktop","source":"vscode","thread_source":"avatar_quick_chat"')), prompt: 'what does spleenish mean' })).toMatchObject({ app: 'codex', manual: true })

@@ -1,3 +1,4 @@
+import type { PlanId } from './ai/plans'
 import { inBrowser } from './weboff'
 import { reduce, switchBack, switchSession, type Action, type Block, type Ctx, type MayorlyState } from '../core/index'
 
@@ -84,6 +85,8 @@ export interface PromptStep {
  * chat's button, Stop response, and never the Code tab's, Stop: shared/screenwatch.ts.)
  */
 export const HOOK_OF: Partial<Record<AgentApp, AgentApp>> = { 'claude-app': 'claude' }
+/** Whose plan a prompt there uses; null for a browser's own AI, and where nobody can tell. */
+export const planOfApp = (app: AgentApp): PlanId | null => (/^claude/.test(app) ? 'claude' : /^(?:chatgpt|codex|skydive)/.test(app) ? 'chatgpt' : /^gemini/.test(app) ? 'gemini' : null)
 export const PAIR_MS = 3000
 export const PAIR_WAIT_MS = 2000
 

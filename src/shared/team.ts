@@ -1,12 +1,14 @@
-import type { Asker, TeamSettings } from '../core/index'
+import type { Asker, TeamSettings, WorkMode } from '../core/index'
 import { PLAN_IDS, PLAN_NAME, type Named, type PlanId, type PlanStatus } from './ai/plans'
 import { howLong, paceOf, spentUntil, whenOf, type UsageView } from './usage'
+import { vacationOf, vacationWhy, vacationWords } from './vacation'
 
 // One AI leads and the others do the work (MAYOR-138). The person tells the lead what they want, in its own app as ever;
 // it plans, and hands each piece to another of their AIs on the plan they pay for, so that its own usage goes into planning
 // and checking. The lead gets five tools for that from Mayorly (main/team.ts, over MCP), and Mayorly runs the makers' own
-// programs, in the person's own order (the AI tab's), and goes on with the next one where one is at its limit. Here is what
-// the lead is told, what it may ask, and how a piece of work is told of. Pure.
+// programs, in the person's own order (the AI tab's), and goes on with the next one where one is at its limit. Who is given
+// work at all goes by the pace of each plan or by hand (vacation.ts), and a conversation that is open hears as that changes.
+// Here is what the lead is told, what it may ask, and how a piece of work is told of. Pure.
 
 export type TeamState = 'runs' | 'done' | 'failed' | 'stopped'
 export interface TeamJob {
@@ -61,7 +63,22 @@ export const ROLE: Record<PlanId, string> = {
 export const roleOf = (t: TeamSettings, id: PlanId): string => t.roles[id].trim() || ROLE[id]
 
 export interface TeamStands { team: TeamSettings; askers: readonly Asker[]; plans: PlanStatus[]; usage: UsageView | null }
-export interface Mate { id: PlanId; role: string; /** Can be given something now. */ can: boolean; /** How much of its plan is left, or why it cannot. */ is: string }
+/** It is given work; it is on vacation; its plan is at a limit; or it cannot be asked here at all. */
+export type Stand = 'works' | 'vacation' | 'limit' | 'away'
+export interface Mate {
+  id: PlanId
+  role: string
+  /** Can be given something now. */
+  can: boolean
+  stand: Stand
+  /** How much of its plan is left, or why it gets nothing: `brief`, and `why` that is, where there is more to say. */
+  is: string
+  brief: string
+  why: string
+  mode: WorkMode
+  /** When its vacation or its limit is over, where that can be told. */
+  until: number | null
+}
 
 /** Everybody but the lead, in the person's own order; one that is off on the AI tab is not in it. */
 export function mates(s: TeamStands, now: number, tz?: string): Mate[] {
@@ -74,12 +91,64 @@ export function mates(s: TeamStands, now: number, tz?: string): Mate[] {
     const l = u?.limits.find((x) => x.main)
     const p = l && paceOf(l, now)
     const left = p ? `${Math.round(p.left)}% of its ${l.name.toLowerCase()} left${p.resetsAt === null ? '' : `, resets in ${howLong(p.resetsAt - now)}`}` : 'what is left of its plan is not known'
-    return {
-      id, role: roleOf(s.team, id), can: plan !== 'out' && plan !== 'missing' && until === null,
-      is: at?.verify ? 'Google wants your account verified first' : plan === 'out' ? 'not signed in' : plan === 'missing' ? 'its program is not on this computer' : until !== null ? `at its limit until ${whenOf(until, now, tz)}` : left,
-    }
+    const mode = s.team.work[id]
+    const away = at?.verify ? 'Google wants your account verified first' : plan === 'out' ? 'not signed in' : plan === 'missing' ? 'its program is not on this computer' : null
+    const off = vacationOf(mode, u, now)
+    // Sent on vacation by hand it stays there after its limit is over; by its pace, the limit is what counts.
+    const stand: Stand = away ? 'away' : off?.by === 'hand' ? 'vacation' : until !== null ? 'limit' : off ? 'vacation' : 'works'
+    const brief = away ?? (stand === 'limit' ? `at its limit until ${whenOf(until!, now, tz)}` : stand === 'vacation' ? vacationWords(off!, now, tz) : left)
+    const why = stand === 'vacation' ? vacationWhy(off!) : ''
+    return { id, role: roleOf(s.team, id), mode, stand, can: stand === 'works', until: stand === 'limit' ? until : stand === 'vacation' ? off!.until : null, brief, why, is: why ? `${brief}: ${why}` : brief }
   })
 }
+
+// ---- telling the lead who works ----
+
+/** Who works, to compare by: the words change with the clock, this only as somebody stops or begins. */
+export const standing = (all: readonly Mate[]): string => all.map((m) => `${m.id}:${m.stand}`).join(' ')
+const standIn = (had: string, id: PlanId): string | undefined => had.split(' ').find((x) => x.startsWith(`${id}:`))?.slice(id.length + 1)
+
+/** One of them as the lead reads it. */
+export const mateWords = (m: Mate): string =>
+  `${m.id} (${PLAN_NAME[m.id]}): ${m.stand === 'works' ? `can be given work, ${m.is}` : m.stand === 'vacation' ? `${m.is}. Give it nothing meanwhile` : `cannot just now, ${m.is}`}. ${m.role}`
+
+/**
+ * What a conversation has not heard yet of who works; `had` is what it knew, '' for one that was told nothing: then only
+ * who does not. Everybody else in a word, or it would have to ask.
+ */
+export function teamNews(had: string, all: readonly Mate[]): string {
+  const news = all.filter((m) => (standIn(had, m.id) ?? 'works') !== m.stand || (had !== '' && standIn(had, m.id) === undefined))
+  if (!news.length) return ''
+  const works = all.filter((m) => m.can && !news.includes(m)).map((m) => PLAN_NAME[m.id])
+  return [
+    ...news.map((m) => {
+      const name = PLAN_NAME[m.id]
+      if (m.stand === 'works') return standIn(had, m.id) === undefined ? `${name} is on the team now.` : `${name} is back to work.`
+      return m.stand === 'away' ? `${name} cannot be given work just now: ${m.is}.` : `${name} is ${m.is}. Give it nothing until then.`
+    }),
+    works.length ? `${works.join(' and ')} ${works.length > 1 ? 'work' : 'works'}.` : all.some((m) => m.can) ? '' : 'Nobody is left to hand work to, so do it yourself.',
+  ].filter(Boolean).join(' ')
+}
+/** The same in one go, for a conversation that begins. */
+export const teamNow = (all: readonly Mate[]): string => (all.length ? `Just now: ${all.map((m) => `${m.id} ${m.stand === 'works' ? 'works' : m.stand === 'away' ? `cannot (${m.is})` : `is ${m.is}`}`).join('; ')}.` : '')
+
+/**
+ * Who works, as a tool each, named by it. Claude Code tells its model of tools that come and go in the middle of its work,
+ * and of nothing else that a server like ours could change (tried with 2.1.312, 31 December 2026): so a conversation that
+ * is open hears that one went on vacation there and then. What each says of itself is the same for as long as its name is,
+ * or the list would be news all day.
+ */
+const STANDS: Record<Stand, { name: string; says: (who: string) => string }> = {
+  works: { name: 'works', says: (who) => `${who} works: it can be given pieces of work. This says how much of its plan is left and which models it has.` },
+  vacation: { name: 'is_on_vacation', says: (who) => `${who} is on vacation: give it no work. This says until when, and why.` },
+  limit: { name: 'is_at_its_limit', says: (who) => `${who} is at the limit of its plan: give it no work. This says until when.` },
+  away: { name: 'is_away', says: (who) => `${who} cannot be asked on this computer just now. This says why.` },
+}
+export const standTools = (all: readonly Mate[]) => all.map((m) => ({
+  name: `${m.id}_${STANDS[m.stand].name}`, description: STANDS[m.stand].says(PLAN_NAME[m.id]), inputSchema: obj({}), annotations: { title: `How ${PLAN_NAME[m.id]} stands`, readOnlyHint: true },
+}))
+/** Whom such a tool is about, also one whose name has changed since. */
+export const standToolOf = (name: string): PlanId | null => PLAN_IDS.find((id) => Object.values(STANDS).some((x) => name === `${id}_${x.name}`)) ?? null
 
 /** Who gets it, first to last: the one the lead named, where it can, then the others in the person's order. */
 export function whoNext(all: Mate[], to: PlanId | null, had: PlanId[] = []): PlanId[] {
@@ -155,7 +224,7 @@ How:
 - They see nothing of this conversation. Give each the goal, what it has to know, the files and what done looks like, and what to leave alone.
 - Hand over pieces that do not need each other at the same time, and never two that write in the same files.
 - \`check\` waits until one of them is through. Look at what came back yourself before you build on it; \`follow_up\` has the same one mend it.
-- When a plan is at its limit Mayorly goes on with the next one by itself.
+- Mayorly sends one on vacation while its plan is ahead of its week, and has the next one go on when a plan runs out. The names of this server's other tools say who works, and change as that does: give nothing to one on vacation.
 - The order and the roles are where the person would start. Who does it (\`to\`), with which \`model\` and how much \`effort\`, is your call each time: the strongest for what is hard or costly to get wrong, a quick one for small things. \`team\` lists them.
 - Nobody left: do it yourself, and say so.
 - Tell the person in a line who is on what, and at the end what came of it.`

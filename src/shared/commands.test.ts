@@ -247,6 +247,20 @@ describe('finding it', () => {
     for (const w of ['random', 'never', 'system']) expect(searchCommands(commandsOf(state(), MAC), w).every((h) => h.value === undefined), w).toBe(true)
   })
 
+  it('turns one of the team on and off by its name', () => {
+    const says = (typed: string) => { const h = top(typed); return [h.command.id, h.value] }
+    expect(says('turn off chatgpt')).toEqual(['set:team.work.chatgpt', 'off'])
+    expect(says('chatgpt on')).toEqual(['set:team.work.chatgpt', 'on'])
+    expect(says('ChatGPT on vacation')).toEqual(['set:team.work.chatgpt', 'off'])
+    expect(says('gemini vacation')).toEqual(['set:team.work.gemini', 'off'])
+    expect(says('claude works')).toEqual(['set:team.work.claude', 'on'])
+    expect(says('gemini on auto')).toEqual(['set:team.work.gemini', 'auto'])
+    expect(says('chatgpt')[1]).toBeUndefined()
+    const s = state()
+    const step = stepOf(s, 'set:team.work.chatgpt', MAC, 0, 'off')
+    expect(step).toMatchObject({ do: 'act', says: 'ChatGPT on the team: On vacation', action: { type: 'settings/update', patch: { team: { ...s.settings.team, work: { ...s.settings.team.work, chatgpt: 'off' } } } } })
+  })
+
   it('puts what is done often first among equals', () => {
     const uses = (x: string) => (x === 'set:text.plus' ? 20 : 0)
     expect(searchCommands(commandsOf(state(), MAC), 'text size', uses)[0].command.id).toBe('set:text.plus')
