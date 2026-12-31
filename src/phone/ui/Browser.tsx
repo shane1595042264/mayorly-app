@@ -25,7 +25,7 @@ export function ThisBrowser() {
     account ? 'While Mayorly is open here' : 'While Mayorly is open here. Signed in, also with it closed'
   return (
     <section>
-      <h2 className="section-title" data-setting="This browser, notifications, ring, web, install, home screen, dock, app, keys, shortcuts, keyboard, save, backup, copy">This browser</h2>
+      <h2 className="section-title" data-setting="This browser, notifications, push, alerts, ring, web, install, home screen, dock, app, keys, shortcuts, keyboard, offline, no network, save, backup, copy">This browser</h2>
       <div className="list">
         <div className="row">
           <span className="row-main"><span className="row-title">Ring here</span><span className="row-sub wrap">{says}</span></span>

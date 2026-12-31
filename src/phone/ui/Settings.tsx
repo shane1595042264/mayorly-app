@@ -58,13 +58,13 @@ export function Settings({ inSheet = false, openChores }: { inSheet?: boolean; o
       <section>
       <h2 className="section-title" data-setting="Timer, focus, rest, pomodoro, cadence, auto start, sound, mute, universal, this device, sync">Timer</h2>
       <div className="list">
-        <ScopedRow k="focusMin" title="Focus"><Stepper label="focus minutes" value={s.settings.focusMin} min={5} max={120} step={5} unit="min" onChange={(n) => set({ focusMin: n })} /></ScopedRow>
-        <ScopedRow k="shortRestMin" title="Short rest"><Stepper label="short rest minutes" value={s.settings.shortRestMin} min={1} max={30} unit="min" onChange={(n) => set({ shortRestMin: n })} /></ScopedRow>
-        <ScopedRow k="longRestMin" title="Long rest"><Stepper label="long rest minutes" value={s.settings.longRestMin} min={5} max={60} step={5} unit="min" onChange={(n) => set({ longRestMin: n })} /></ScopedRow>
+        <ScopedRow k="focusMin" title="Focus" words="pomodoro, tomato, work block, how long, length, duration, session"><Stepper label="focus minutes" value={s.settings.focusMin} min={5} max={120} step={5} unit="min" onChange={(n) => set({ focusMin: n })} /></ScopedRow>
+        <ScopedRow k="shortRestMin" title="Short rest" words="break, pause, how long"><Stepper label="short rest minutes" value={s.settings.shortRestMin} min={1} max={30} unit="min" onChange={(n) => set({ shortRestMin: n })} /></ScopedRow>
+        <ScopedRow k="longRestMin" title="Long rest" words="long break, how long"><Stepper label="long rest minutes" value={s.settings.longRestMin} min={5} max={60} step={5} unit="min" onChange={(n) => set({ longRestMin: n })} /></ScopedRow>
         <ScopedRow k="longRestEvery" title="Long rest every"><Stepper label="focus blocks between long rests" value={s.settings.longRestEvery} min={2} max={8} unit="blocks" onChange={(n) => set({ longRestEvery: n })} /></ScopedRow>
         <ScopedRow k="autoStartFocus" title="Start focus on its own" sub="After a rest ends"><Toggle label="Start focus on its own" on={s.settings.autoStartFocus} onChange={(on) => set({ autoStartFocus: on })} /></ScopedRow>
         <ScopedRow k="autoStartRest" title="Start rests on its own" sub="After a focus block ends"><Toggle label="Start rests on its own" on={s.settings.autoStartRest} onChange={(on) => set({ autoStartRest: on })} /></ScopedRow>
-        <ScopedRow k="sound" title="Sound cues" sub="Start, pause, clear and ripe tomatoes" also="On a computer it is every sound, its alarms too."><Toggle label="Sound cues" on={s.settings.sound} onChange={(on) => set({ sound: on })} /></ScopedRow>
+        <ScopedRow k="sound" title="Sound cues" words="sounds, chime, bell, beep, ding, noise, mute, silent, quiet, volume" sub="Start, pause, clear and ripe tomatoes" also="On a computer it is every sound, its alarms too."><Toggle label="Sound cues" on={s.settings.sound} onChange={(on) => set({ sound: on })} /></ScopedRow>
       </div>
       <p className="help">{scopes && 'Universal is the same on all your devices. Tap a setting to keep it ' + (web ? 'in this browser only. ' : `on ${thisDevice} only. `)}{!web && !silent && 'The phone rings at the end of each block, also when locked.'}</p>
       <SilentRow what="Nothing rings at the end of a block while the phone is locked." />
@@ -90,12 +90,12 @@ function TextSize() {
   const look = useLook()
   return (
     <section>
-      <h2 className="section-title" data-setting="Text size, bigger letters, larger words, font size, dynamic type, 200, zoom, hard to read, small print, accessibility, eyesight, light mode, dark mode, theme, bright, white, colours, appearance, clock, 24 hour, 12 hour, am, pm, time format">Look and text</h2>
+      <h2 className="section-title" data-setting="Look and text, light mode, dark mode, night mode, theme, bright, white, black, colors, colours, appearance, accessibility">Look and text</h2>
       <div className="seg" role="radiogroup" aria-label="Look">
         {LOOKS.map(([v, text]) => <button key={v} type="button" role="radio" aria-checked={look === v} onClick={() => { tap(); setLook(v) }}>{text}</button>)}
       </div>
       <div className="list" style={{ marginTop: 10 }}>
-        <SettingRow title="Text size" sub={own ? 'Set here' : `As ${thisDevice} has it`}><Stepper label="text size" value={size} min={TEXT_MIN} max={TEXT_MAX} step={TEXT_STEP} unit="%" onChange={setTextSize} /></SettingRow>
+        <SettingRow title="Text size" words="bigger letters, larger words, font size, dynamic type, zoom, hard to read, small print, eyesight" sub={own ? 'Set here' : `As ${thisDevice} has it`}><Stepper label="text size" value={size} min={TEXT_MIN} max={TEXT_MAX} step={TEXT_STEP} unit="%" onChange={setTextSize} /></SettingRow>
         {own && <button type="button" className="row" data-setting="automatic text size, dynamic type" onClick={() => { tap(); setTextSize(null) }}><span className="row-main"><span className="row-title">Go with {thisDevice}'s own size</span></span><ArrowCounterClockwise size={18} /></button>}
         <ClockRow />
       </div>
@@ -152,7 +152,7 @@ function Account() {
   if (sync.bytes && sync.limit) line += `, ${mb(sync.bytes)} of ${mb(sync.limit)}`
   return (
     <section>
-      <h2 className="section-title" data-setting="Account, Apple, Google, sign in, sign out, sync, code">Account</h2>
+      <h2 className="section-title" data-setting="Account, Apple, Google, sign in, sign out, log in, log out, login, logout, password, email, devices, sync, code">Account</h2>
       {signedInDemo && !account && <div className="list" style={{ marginBottom: 12 }}><SignedIn /></div>}
       {account ? (
         <div className="list">
@@ -424,7 +424,7 @@ function Reminders() {
   const hours = [...new Set([360, 420, 480, 540, 600, ...(r.morningMin === null ? [] : [r.morningMin])])].sort((a, b) => a - b)
   return (
     <section>
-      <h2 className="section-title" data-setting="Reminders, remind me, notification, alarm, ring, event, due, morning, before">Reminders</h2>
+      <h2 className="section-title" data-setting="Reminders, remind me, notification, alarm, ring, event, meeting, due, morning, before, ahead of time, heads up">Reminders</h2>
       <div className="list">
         <ScopedRow k="reminders" title="Ring for reminders, events and what is due" sub="Type it as you add a task: remind me to call the plumber at 5pm"><Toggle label="Ring for reminders" on={r.on} onChange={(on) => set({ on })} /></ScopedRow>
         {r.on && <>
@@ -436,7 +436,7 @@ function Reminders() {
               <option value="never">Never</option>
             </select>
           </label>
-          <label className="row"><span className="row-main"><span className="row-title">Ring again until I answer</span><span className="row-sub wrap">A task's reminder, three times more at most</span></span>
+          <label className="row" data-setting="Ring again until I answer, snooze, nag, repeat, keep ringing"><span className="row-main"><span className="row-title">Ring again until I answer</span><span className="row-sub wrap">A task's reminder, three times more at most</span></span>
             <select className="field lead" aria-label="Ring again until I answer" value={r.again ?? 'never'} onChange={(ev) => set({ again: ev.target.value === 'never' ? null : Number(ev.target.value) })}>
               <option value="never">No</option>
               {againsWith(r.again).map((min) => <option key={min} value={min}>After {min} min</option>)}

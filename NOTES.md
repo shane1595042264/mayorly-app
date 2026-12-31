@@ -15,6 +15,7 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - The browser version has the same keys now: a number beside each row, a letter on each field, F for everything on the page, and ? for the whole list. <!-- phone: On a computer, the browser version at mayorly.app works without a mouse: hold J and press 4 to go four rows down, F puts a letter on everything on the page, and ? shows every key. -->
 - Mayorly has an address of its own, mayorly.app, with a home page you can try it on. <!-- phone: Mayorly has an address of its own, mayorly.app. Open it in any browser and sign in, and your tasks are there. -->
 - <!-- phone: Done on the keyboard adds an event, and that is that. An empty form used to come up right after it. -->
+- <!-- phone: The search in Settings knows more of your words: dark mode, log out, bell and snooze find what they should. -->
 
 ## 0.4 Bring your tasks along
 

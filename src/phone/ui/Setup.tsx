@@ -31,15 +31,15 @@ export function SetUp() {
         <h2 className="section-title" data-setting="What runs by itself, automation, set up">What runs by itself</h2>
         <div className="list">
           <OpenRow title="Recipes" sub={recipesLine(s)} words="recurring, daily, weekly, monthly, every day, template, checklist, repeat, automatic tasks" onOpen={() => show('recipes')} />
-          <OpenRow title="Supersets" sub={setsLine(s)} words="rotation, rounds, slots, circuit, alternate ledgers" onOpen={() => show('sets')} />
+          <OpenRow title="Supersets" sub={setsLine(s)} words="rotation, rounds, slots, circuit, sequence, playlist, alternate ledgers, alternate between tasks" onOpen={() => show('sets')} />
           <OpenRow title="House rules" sub={rulesLine(s)} words="clerk, corrections, learned, permissions, instructions, what the clerk may do, ask first, new ledgers, fold" onOpen={() => show('rules')} />
         </div>
       </section>
       <section>
         <h2 className="section-title" data-setting="Your data, files, move">In and out</h2>
         <div className="list">
-          <OpenRow title="Bring tasks in" sub="From another app, a file or a list" words="import, move in, todoist, ticktick, things, google tasks, microsoft to do, outlook, reminders, csv, paste, file" onOpen={() => show('in')} />
-          <OpenRow title="Take your data out" sub="Take everything out again as JSON, or take tasks as CSV and Markdown." words="export, backup, copy, json, csv, markdown, excel, time log, timesheet" onOpen={() => show('out')} />
+          <OpenRow title="Bring tasks in" sub="From another app, a file or a list" words="import, move in, switch from another app, todoist, ticktick, things, google tasks, microsoft to do, outlook, reminders, csv, paste, file" onOpen={() => show('in')} />
+          <OpenRow title="Take your data out" sub="Take everything out again as JSON, or take tasks as CSV and Markdown." words="export, download, backup, copy, json, csv, markdown, excel, time log, timesheet" onOpen={() => show('out')} />
           <OpenRow title="Your plan in another calendar" sub="Google's, Apple's or any other" words="feed, subscribe, google calendar, apple calendar, ical, share the plan, address" onOpen={() => show('calendar')} />
           <OpenRow title="Add from anywhere" sub="An address that adds a task, for mail and shortcuts" words="email to task, mail, gmail, api, webhook, zapier, ifttt, shortcuts, form, script, curl, integration, automation, address" onOpen={() => show('add')} />
           <OpenRow title="API" sub="Tokens for a script or Zapier to read and change it" words="api, token, developer, rest, json, script, zapier, n8n, make, webhook, curl, automation, integration, key" onOpen={() => show('api')} />

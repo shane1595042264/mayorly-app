@@ -24,11 +24,11 @@ export function useScopes(): boolean {
  * so nothing turns under a finger that only meant to scroll. `also`: what more it is on a computer than its row here
  * says.
  */
-export function ScopedRow({ k, title, sub, also, children }: { k: ScopedKey; title: string; sub?: string; also?: string; children: ReactNode }) {
+export function ScopedRow({ k, title, sub, also, words, children }: { k: ScopedKey; title: string; sub?: string; also?: string; words?: string; children: ReactNode }) {
   const s = useMayorly()
   const [open, setOpen] = useState(false)
   const more = useId()
-  if (!useScopes()) return <SettingRow title={title} sub={sub}>{children}</SettingRow>
+  if (!useScopes()) return <SettingRow title={title} sub={sub} words={words}>{children}</SettingRow>
   const scope = scopeOf(s, k)
   const own = scope === 'device'
   const account = SCOPES[k] === 'universal' ? s.here?.account[k] : s.common?.[k]
@@ -37,7 +37,7 @@ export function ScopedRow({ k, title, sub, also, children }: { k: ScopedKey; tit
   const had = own ? undefined : s.here?.own[k]
   const before = had === undefined || sameValue(had, settingOf(s.settings, k)) ? '' : ` ${web ? 'This browser' : android ? 'This phone' : 'This iPhone'} had ${said(had) ?? 'its own'} before, and has it again as This device.`
   return (
-    <div className="row scoped-row">
+    <div className="row scoped-row" data-setting={words && `${title}, ${words}`}>
       <button type="button" className="row-main" aria-expanded={open} aria-describedby={sub ? more : undefined} aria-label={`${title}: ${own ? 'on this device only' : 'the same on all your devices'}. Choose`} onClick={() => setOpen(!open)}>
         <span className="row-title">{title}</span>
         {sub && <span id={more} className="row-sub wrap">{sub}</span>}

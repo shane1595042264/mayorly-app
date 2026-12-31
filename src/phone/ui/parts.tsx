@@ -285,10 +285,10 @@ export function pulse(el: HTMLElement | null) {
 }
 
 /** A row with a label on the left and a control on the right, for settings. */
-export function SettingRow({ title, sub, knob, children }: { title: string; sub?: string; /** Its place, where it may be part of Premium. */ knob?: string; children: ReactNode }) {
+export function SettingRow({ title, sub, knob, words, children }: { title: string; sub?: string; /** Its place, where it may be part of Premium. */ knob?: string; /** What somebody may search Settings for, beside its own name. */ words?: string; children: ReactNode }) {
   const { part, locked } = usePremium(knob)
   return (
-    <div className="row">
+    <div className="row" data-setting={words && `${title}, ${words}`}>
       <div className="row-main">
         <span className="row-title">{title}{part && !locked && <PremiumTag />}</span>
         {sub && <span className="row-sub wrap">{sub}</span>}
