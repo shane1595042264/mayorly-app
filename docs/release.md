@@ -27,7 +27,7 @@ node scripts/news.mjs --version 0.6.1 --commit abc > mayorly-news.json
 node scripts/news.mjs --text > release.md
 ```
 
-Attach `mayorly-news.json` to that version's GitHub release. Use the text for the release description. The text groups the newest section by audience, with one bullet per wording. The file carries the newest eight nonempty sections for all audiences. Each app bundle counts eight sections that have news for at least one device it serves.
+Attach `mayorly-news.json` to that version's GitHub release. Use the text for the release description. It is the newest section under its title, grouped by audience, with one bullet per wording. The workflow puts the first line of the pushed commit under it, as `This build:`, since that is for whoever builds Mayorly. The file carries the newest eight nonempty sections for all audiences. Each app bundle counts eight sections that have news for at least one device it serves.
 
 Closing the card remembers each line by its wording on this device. A changed line counts as new. Computers keep marks in `notes.json` beside the save and the phone page keeps them in `mayorly.news` in local storage. A first run counts its news as read. An older copy without marks sees only the newest section for this device. Settings brings back the newest three.
 

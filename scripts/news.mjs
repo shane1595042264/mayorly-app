@@ -44,7 +44,8 @@ function text(section) {
     if (!groups.has(label)) groups.set(label, [])
     groups.get(label).push(`- ${words}`)
   }
-  return [...groups].map(([label, lines]) => [`### ${label}`, '', ...lines].join('\n')).join('\n\n')
+  const under = [...groups].map(([label, lines]) => [`### ${label}`, '', ...lines].join('\n'))
+  return [section?.title.text && `## ${section.title.text}`, ...under].filter(Boolean).join('\n\n')
 }
 
 const { values } = parseArgs({ options: { version: { type: 'string' }, commit: { type: 'string' }, text: { type: 'boolean' } } })

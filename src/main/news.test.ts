@@ -26,6 +26,7 @@ it('lists each wording once in the newest section only, including shared audienc
   const text = run([...args, '--text'], dir)
   const labels = ['On a Mac', 'On Windows', 'On Linux', 'On an iPhone', 'On an iPhone Duo', 'On Android', 'In a browser', 'On Apple Watch', 'On Vision Pro']
   EVERYONE.forEach((name, i) => expect(text).toContain(`### ${labels[i]}\n\n- Only ${name}.`))
+  expect(text.startsWith('## Title\n\n### On ')).toBe(true)
   expect(text).toContain('### Everywhere\n\n- Common.')
   expect(text).toContain('### On a computer\n\n- Desktops.')
   expect(text).toContain('### On a Mac and on Windows\n\n- Both.')

@@ -219,8 +219,9 @@ jobs:
           # push that touches the app cancels this run: the tag goes there. An earlier commit's always may be so.
           moved=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE...main" --jq '[.files[]?.filename | select(startswith(".github/workflows/"))] | length')
           target=$([ "$moved" = 0 ] && [ "$SOURCE" = "$GITHUB_SHA" ] && echo "$SOURCE" || echo main)
-          # What this push is about, then the newest section's lines, each under whom it is for.
-          { printf '%s\n\n' "${PUSHED:-The app as it was at $SOURCE.}" | head -1; echo; cat news.md 2>/dev/null || true; } > release.md
+          # The news first, each line under whom it is for, since whoever reads this came for that; what this very push is
+          # about is for whoever builds Mayorly, so it comes last.
+          { cat news.md 2>/dev/null || true; printf '\nThis build: %s\n' "$(printf '%s\n' "${PUSHED:-the app as it was at $SOURCE.}" | head -1)"; } > release.md
           gh release create "v$MAYORLY_VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$target" --title "Mayorly $MAYORLY_VERSION" --notes-file release.md --draft
           gh release edit "v$MAYORLY_VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
       # A new extension version goes to the Chrome Web Store for review, and from there to everyone who

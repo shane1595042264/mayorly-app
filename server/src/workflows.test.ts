@@ -105,6 +105,8 @@ describe('the workflows', () => {
     // Under the name the apps ask for (src/main/updatenews.ts).
     expect(readFileSync(new URL('../../src/main/updatenews.ts', import.meta.url), 'utf8')).toContain('/mayorly-news.json`')
     for (const file of ['NOTES.md', 'scripts/news.mjs', 'src/shared/notes.ts']) expect(before).toContain(`            ${file}\n`)
+    // Who opens a release came for the news. What the push was about is for whoever builds Mayorly, and comes last.
+    expect(of('dist.yml')).toMatch(/\{ cat news\.md [^\n]*This build: [^\n]*PUSHED[^\n]*\} > release\.md/)
   })
 
   it('put the server up from main alone, once its commit has passed, one after the other', () => {
