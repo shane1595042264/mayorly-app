@@ -5,6 +5,7 @@ import { dropOldReports } from './ais.js'
 import { dropUnusedClients } from './connector/oauth.js'
 import { dropOldCrashes } from './crash.js'
 import { migrateWithRetry, pool } from './db.js'
+import { startDownloads } from './download.js'
 import { watchFaults } from './faults.js'
 import { startFeedback } from './feedback.js'
 import { dropUnnamedFiles } from './files.js'
@@ -45,6 +46,7 @@ void startPocket()
 void startHooks()
 startSale()
 startHouse()
+void startDownloads()
 
 const DAY_MS = 86_400_000
 const sweep = () => {
