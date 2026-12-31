@@ -40,7 +40,7 @@ It is the one for on the go: a computer that is not yours, a Chromebook, a phone
 
 **On a computer** it shows two pages, as an open iPhone Duo does: the desk with its timer on the left, the ledgers, the calendar or the couch on the right.
 
-**Without a mouse** too, by the keys the deck has: J and K with a number go that many rows, each row says how far it is, every field of a sheet wears the letter that goes there, F puts one on everything in sight, Enter is a sheet's main button and Esc a step back. `?` shows them all. On the phone's browser nothing of it is there until a key is pressed; Settings, This browser turns it off (`src/phone/keylayer.ts`).
+**Without a mouse** too, by the keys the deck has: J and K with a number go that many rows, each row says how far it is, every field of a sheet wears the letter that goes there, F puts one on everything in sight, Enter is a sheet's main button and Esc a step back. `?` shows them all. On the phone's browser nothing of it is there until a key is pressed; Settings, This browser turns it off (`src/phone/keylayer.ts`). The pipeline presses these keys for real, in Chrome, before a page goes live (`scripts/web-look.mjs`).
 
 **Light**: a first visit is about 610 KB in all, and nothing after that but what is new. What is not needed to open comes when it is asked for: the layer that understands sentences (`src/phone/told.ts`), Siri (`src/phone/siri.ts`), Anthropic's library, the words the search in Settings goes by. Of the icons only the weights Mayorly draws are in a build (`vite.icons.ts`). `src/phone/weight.test.ts` names whoever brings a heavy part back into the first script, and the pipeline stops at 720 KB (`scripts/web-look.mjs`).
 

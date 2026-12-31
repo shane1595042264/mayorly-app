@@ -2,7 +2,8 @@
 /**
  * Opens Mayorly's pages in a browser that is running with --remote-debugging-port and has a window, waits for what has to be
  * on them, takes a picture of each, and fails for anything a page itself says is wrong, and for anything to press that lies
- * where an iPhone Duo has its clock, its camera or its fold. No package: Node's own fetch and WebSocket speak Chrome's
+ * where an iPhone Duo has its clock, its camera or its fold. Then it works the app by keys alone, as a keyboard presses them:
+ * what the browser itself makes of a key is in no test of ours. No package: Node's own fetch and WebSocket speak Chrome's
  * protocol. scripts/web-open.sh runs it on GitHub, beside the server's own image.
  *
  *   node scripts/web-look.mjs <port> <address> <folder for the pictures>
@@ -120,6 +121,53 @@ for (const [name, [width, height, insets], path, words] of LOOKS) {
     console.log(`a first visit takes ${kb} KB`)
   }
   console.log(`${name} opens`)
+}
+
+/** The key goes down, and up again unless it is held. What a letter writes goes with it, as from a keyboard. */
+const VK = { Enter: 13, Escape: 27 }
+const send = (type, key) => {
+  const code = /^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key
+  const text = key === 'Enter' ? '\r' : key.length === 1 ? key : undefined
+  return ask('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: VK[key] ?? key.toUpperCase().charCodeAt(0), ...(type === 'keyDown' && text ? { text } : {}) })
+}
+const down = (key) => send('keyDown', key)
+const up = (key) => send('keyUp', key)
+const press = async (key) => { await down(key); await up(key) }
+/** Until the page says yes to it, or `no` is what went wrong. */
+async function until(expression, no) {
+  for (const end = Date.now() + 10_000; !(await value(`!!(${expression})`).catch(() => false)); await sleep(100)) if (Date.now() > end) throw new Error(`by keys: ${no}`)
+}
+
+if (!offline) {
+  wrong = []
+  await ask('Emulation.setFocusEmulationEnabled', { enabled: true })
+  await ask('Emulation.setDeviceMetricsOverride', { width: COMPUTER[0], height: COMPUTER[1], deviceScaleFactor: 1, mobile: false })
+  await ask('Emulation.setSafeAreaInsetsOverride', { insets: {} })
+  await ask('Page.navigate', { url: `${at}/app/?demo` })
+  await until(`/Recently added/.test(document.body?.innerText ?? '')`, 'the page did not come')
+  // J held and a number: so many rows down.
+  await down('j')
+  await until(`document.querySelector('.key-number')`, 'no numbers beside the rows')
+  await press('4')
+  await up('j')
+  await until(`[...document.querySelectorAll('.stage:not(.stage-desk) .row')].indexOf(document.querySelector('[data-key-row]')) === 3`, 'J held and 4 is not the fourth row')
+  // A letter on everything, a field by its cursor, and Enter: the event is there once, and its form is gone for good.
+  await press('3')
+  await until(`document.querySelector('.stage[data-place=calendar] .cal')`, '3 is not the calendar')
+  await sleep(800)
+  await press('f')
+  const letters = `[...document.querySelectorAll('button')].find((b) => /New event/.test(b.ariaLabel ?? b.textContent) && b.ariaKeyShortcuts)?.ariaKeyShortcuts`
+  await until(letters, 'F puts no letter on New event')
+  for (const k of (await value(letters)).split(' ')) await press(k)
+  await until(`document.activeElement?.id === 'cal-title'`, 'the form of a new event has no cursor in its title')
+  await ask('Input.insertText', { text: 'Call the lamp shop' })
+  await press('Enter')
+  await until(`/Added Call the lamp shop/.test(document.querySelector('.toast')?.textContent ?? '')`, 'Enter did not add the event')
+  await sleep(800)
+  writeFileSync(join(out, 'keys.png'), Buffer.from((await ask('Page.captureScreenshot', { format: 'png' })).data, 'base64'))
+  if (await value(`!!document.querySelector('#cal-title')`)) throw new Error('by keys: the Enter that added the event opened the form again')
+  if (wrong.length) throw new Error(`by keys: the page says that something is wrong:\n${wrong.join('\n')}`)
+  console.log('it goes by keys')
 }
 
 if (!offline) {

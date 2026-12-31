@@ -10,12 +10,21 @@ let pressed: HTMLElement | null = null
 let pressedAt = 0
 /** The last input was a key, so the ring that shows where one is belongs on the screen. */
 let byKeys = false
+/** What had the focus as the key that is down now went down. */
+let downOn: EventTarget | null = null
 if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
     pressed = (e.target as Element | null)?.closest?.<HTMLElement>(PRESSED) ?? null
     pressedAt = performance.now()
   }, true)
-  document.addEventListener('keydown', () => { byKeys = true }, true)
+  document.addEventListener('keydown', (e) => {
+    byKeys = true
+    if (!e.repeat) downOn = e.target
+  }, true)
+  // An Enter that keeps a form closes its sheet while the key is still on its way, and the focus is back on what had opened
+  // it: the browser would take that same Enter for a press there, and the form came up again, empty (MAYOR-186). So it
+  // counts only where it went down, held down included.
+  document.addEventListener('keypress', (e) => { if (e.key === 'Enter' && e.target !== downOn) e.preventDefault() }, true)
   document.addEventListener('pointerdown', () => { byKeys = false }, true)
 }
 
