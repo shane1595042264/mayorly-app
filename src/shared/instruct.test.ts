@@ -16,7 +16,7 @@ const apply = (s: MayorlyState, actions: unknown[]) => actions.reduce<MayorlySta
 describe('an instruction', () => {
   it('is told apart from a task by its first words, or by a leading !', () => {
     expect(looksLikeInstruction('set work schedule to workdays 7am to 4pm')).toBe(true)
-    expect(looksLikeInstruction('auto create task everyday PRO: CWILL {date}')).toBe(true)
+    expect(looksLikeInstruction('auto create task everyday PRO: REPORT {date}')).toBe(true)
     expect(looksLikeInstruction('in the future i want to press alt+H to create a task')).toBe(true)
     expect(looksLikeInstruction('! file taxes reminder rule')).toBe(true)
     expect(looksLikeInstruction('legal: reply to the landlord ~20')).toBe(false)
@@ -25,7 +25,7 @@ describe('an instruction', () => {
     for (const task of ['make an app for twitch chat overlay', 'switch phone plans', 'change the oil', 'set up the new monitor', 'block the drain before painting', 'block 3 of the quilt', 'unblock the sink', 'i work on the boat', 'stop planning the party by mail', "don't plan the menu yet", 'no more sugar', 'daily standup notes', 'block out the garage', 'every day is leg day video', 'turn in the essay']) {
       expect(looksLikeInstruction(task), task).toBe(false)
     }
-    for (const order of ['set my work hours to 9 to 5', 'change sessions to 45 minutes', 'make a shortcut alt+H for a 16 tomato task', 'every workday create PRO: CWILL {date}', 'automatically create a task every morning', 'take friday off', 'switch my work schedule to 8 to 4', 'block my work hours', 'block 9am to 6pm on weekdays', 'block off 8:30-4 monday to friday', 'i work 9 to 5', 'I work from 7am until 3:30pm on tuesdays', 'no more blocked hours', 'unblock my hours', "don't schedule anything while i'm at work", 'stop planning tasks during work']) {
+    for (const order of ['set my work hours to 9 to 5', 'change sessions to 45 minutes', 'make a shortcut alt+H for a 16 tomato task', 'every workday create PRO: REPORT {date}', 'automatically create a task every morning', 'take friday off', 'switch my work schedule to 8 to 4', 'block my work hours', 'block 9am to 6pm on weekdays', 'block off 8:30-4 monday to friday', 'i work 9 to 5', 'I work from 7am until 3:30pm on tuesdays', 'no more blocked hours', 'unblock my hours', "don't schedule anything while i'm at work", 'stop planning tasks during work']) {
       expect(looksLikeInstruction(order), order).toBe(true)
     }
   })
@@ -62,11 +62,11 @@ describe('an instruction', () => {
     const s = base()
     const ids = ['r1', 'r2']
     const plan = resolveInstruction({ kind: 'ops', ops: [
-      { op: 'recipe', name: 'CWILL every workday', when: { kind: 'daily', days: 'workdays', at: '06:00', holidays: false }, line: 'PRO: CWILL {date}', estimateMin: null, start: false },
-      { op: 'recipe', name: 'CWILL on a key', when: { kind: 'key', key: 'alt+h' }, line: 'PRO: CWILL {date}', estimateMin: 400 },
+      { op: 'recipe', name: 'REPORT every workday', when: { kind: 'daily', days: 'workdays', at: '06:00', holidays: false }, line: 'PRO: REPORT {date}', estimateMin: null, start: false },
+      { op: 'recipe', name: 'REPORT on a key', when: { kind: 'key', key: 'alt+h' }, line: 'PRO: REPORT {date}', estimateMin: 400 },
     ] }, s, now, () => ids.shift()!)
     expect(plan.steps.map((x) => x.scope)).toEqual(['recipes', 'recipes'])
-    expect(plan.steps[0].says).toBe('Every workday, not on holidays, at 6 AM: add "PRO: CWILL {date}"')
+    expect(plan.steps[0].says).toBe('Every workday, not on holidays, at 6 AM: add "PRO: REPORT {date}"')
     expect(plan.steps[1].says).toContain('Alt+H is Hide the tomato on this computer now')
     expect(plan.steps[1].actions[0]).toMatchObject({ type: 'recipe/add', recipe: { id: 'r2', when: { kind: 'key', key: 'Alt+H' }, start: true, estimateMin: 400 } })
     const after = apply(s, plan.steps.flatMap((x) => x.actions))
@@ -371,7 +371,7 @@ complete the superset at the gym`.split('\n')
   })
   it('what the clerk knows goes to the clerk, and all else that is said to Mayorly the other way', () => {
     const s = full()
-    for (const line of ['set my work hours to 9 to 5', 'take friday off', 'change sessions to 45 minutes', 'every workday create PRO: CWILL {date}', '! make a shortcut alt+H for a task']) expect([line, orderWay(line, s, HERE, true)]).toEqual([line, { way: 'clerk' }])
+    for (const line of ['set my work hours to 9 to 5', 'take friday off', 'change sessions to 45 minutes', 'every workday create PRO: REPORT {date}', '! make a shortcut alt+H for a task']) expect([line, orderWay(line, s, HERE, true)]).toEqual([line, { way: 'clerk' }])
     for (const line of ['delete the dentist task', 'move the dentist task to friday', 'rename the garage task to clean the shed', 'mark the tax report task as done', 'put the kitchen tap task off until monday', 'remove the dishes chore', 'move the swimming event to 5 pm', 'delete the chess couch item', 'rename the dance ledger to moves', '! how many coins do i have', 'do: switch to the ferns']) expect([line, orderWay(line, s, HERE, true)]).toEqual([line, { way: 'tell' }])
     // By a name nothing here has, it is something to do.
     expect(orderWay('delete the plumber task', s, HERE, true)).toBeNull()
@@ -400,15 +400,15 @@ describe('a recipe', () => {
   it('makes its entry once a day, with the month and day, and the year only when the title is taken', () => {
     let s = base()
     s = reduce(s, { type: 'ledger/create', name: 'Professional', code: 'PRO', criterion: 'work' } as never, ctx).state
-    s = reduce(s, { type: 'recipe/add', recipe: { id: 'cw', name: 'CWILL', when: { kind: 'daily', days: 'workdays', at: 360, holidays: false }, line: 'PRO: CWILL {date}', estimateMin: 480, start: false, enabled: true, createdAt: now } }, ctx).state
+    s = reduce(s, { type: 'recipe/add', recipe: { id: 'cw', name: 'REPORT', when: { kind: 'daily', days: 'workdays', at: 360, holidays: false }, line: 'PRO: REPORT {date}', estimateMin: 480, start: false, enabled: true, createdAt: now } }, ctx).state
     s = reduce(s, { type: 'recipe/run', id: 'cw', day: '2026-11-17' }, ctx).state
     s = reduce(s, { type: 'recipe/run', id: 'cw', day: '2026-11-17' }, ctx).state
     const made = s.entries.filter((e) => e.id === 'recipe:cw:2026-11-17')
     expect(made).toHaveLength(1)
-    expect(made[0]).toMatchObject({ title: 'CWILL 11/17', estimateMin: 480, ledgerId: s.ledgers.find((l) => l.code === 'PRO')!.id })
+    expect(made[0]).toMatchObject({ title: 'REPORT 11/17', estimateMin: 480, ledgerId: s.ledgers.find((l) => l.code === 'PRO')!.id })
     // A year later the same month and day is taken: the year is added.
     s = reduce(s, { type: 'recipe/run', id: 'cw', day: '2027-11-17' }, ctx).state
-    expect(s.entries.find((e) => e.id === 'recipe:cw:2027-11-17')?.title).toBe('CWILL 11/17/2027')
+    expect(s.entries.find((e) => e.id === 'recipe:cw:2027-11-17')?.title).toBe('REPORT 11/17/2027')
     // Deleted that day: it stays deleted.
     s = reduce(s, { type: 'entry/delete', id: 'recipe:cw:2026-11-17' }, ctx).state
     s = reduce(s, { type: 'recipe/run', id: 'cw', day: '2026-11-17' }, ctx).state

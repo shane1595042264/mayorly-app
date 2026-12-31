@@ -638,7 +638,7 @@ export function createWebBridge(): Bridge {
         const code = state.ledgers[0]?.code
         const raw = /work/i.test(text)
           ? { kind: 'ops', say: 'work hours set', ops: [{ op: 'work', days: [1, 2, 3, 4, 5], start: '07:00', end: '16:00', ledgers: code ? [code] : null }] }
-          : { kind: 'ops', say: 'recipe made', ops: [{ op: 'recipe', name: 'CWILL every workday', when: { kind: 'daily', days: 'workdays', at: '06:00', holidays: false }, line: `${code ?? 'PRO'}: CWILL {date}`, estimateMin: null }] }
+          : { kind: 'ops', say: 'recipe made', ops: [{ op: 'recipe', name: 'REPORT every workday', when: { kind: 'daily', days: 'workdays', at: '06:00', holidays: false }, line: `${code ?? 'PRO'}: REPORT {date}`, estimateMin: null }] }
         const plan = permit(resolveInstruction(raw, state, Date.now(), newId), state.settings.clerk.allow)
         for (const st of plan.steps) if (st.status === 'done') for (const a of st.actions) dispatch(a)
         return plan

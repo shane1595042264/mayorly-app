@@ -7,7 +7,7 @@ const e = (title: string, ledgerId: string | null, createdAt: number) => ({ titl
 describe('precedents', () => {
   it('reads the first word that names something', () => {
     expect(leadWord('IEM 12/8')).toBe('iem')
-    expect(leadWord('cwill, 11/17')).toBe('cwill')
+    expect(leadWord('report, 11/17')).toBe('report')
     expect(leadWord('12/8 standup')).toBeNull()
     expect(leadWord('a')).toBeNull()
   })
@@ -18,7 +18,7 @@ describe('precedents', () => {
   })
 
   it('keeps at most three per word and skips ledgers that are gone', () => {
-    const entries = [1, 2, 3, 4].map((n) => e(`cwill ${n}`, 'p', n)).concat(e('cwill 9', 'gone', 9))
-    expect(precedents(['cwill 5'], entries, ledgers)).toEqual(['"cwill 4" is in PRO', '"cwill 3" is in PRO', '"cwill 2" is in PRO'])
+    const entries = [1, 2, 3, 4].map((n) => e(`report ${n}`, 'p', n)).concat(e('report 9', 'gone', 9))
+    expect(precedents(['report 5'], entries, ledgers)).toEqual(['"report 4" is in PRO', '"report 3" is in PRO', '"report 2" is in PRO'])
   })
 })

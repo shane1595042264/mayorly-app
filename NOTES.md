@@ -1031,7 +1031,7 @@ Add `<!-- iphone, android: Other words. -->` to give those devices their own wor
 
 ## A date in a search is a date
 
-- Searching for "CWILL 11/20" no longer offers CWILL 11/19 and the other days: 11/20 is read as one date, so when no task has it, Enter creates and starts the new one. "CWILL 11/1" still finds every day from 11/10 to 11/19.
+- Searching for "REPORT 11/20" no longer offers REPORT 11/19 and the other days: 11/20 is read as one date, so when no task has it, Enter creates and starts the new one. "REPORT 11/1" still finds every day from 11/10 to 11/19.
 - A number is never taken for a typo or an extra word, on the desktop and the phone alike.
 
 ## No more stuck update prompt
@@ -1050,7 +1050,7 @@ Add `<!-- iphone, android: Other words. -->` to give those devices their own wor
 ## Tell the clerk what to do
 
 - Type an instruction into Capture (Alt+N) and the clerk does it: "set work schedule to workdays 7am to 4pm", "no work this Friday", "sessions 45 minutes to 90". Start a line with ! to make sure it is read as an instruction; a line that turns out to be a task is filed as one.
-- Recipes: "every workday, not on holidays, add PRO: CWILL {date}" makes that entry each workday morning, and "Alt+H makes PRO: CWILL {date} with 16 tomatoes and starts it" makes a shortcut. {date} becomes the month and day, like 11/17. Your recipes are in Settings, under Recipes, where you can pause, run or remove them.
+- Recipes: "every workday, not on holidays, add PRO: REPORT {date}" makes that entry each workday morning, and "Alt+H makes PRO: REPORT {date} with 16 tomatoes and starts it" makes a shortcut. {date} becomes the month and day, like 11/17. Your recipes are in Settings, under Recipes, where you can pause, run or remove them.
 - Settings, AI clerk, What the clerk may do: for settings and for recipes, choose Do it (done at once, with Undo), Ask first (the box shows Apply) or Never. Both start at Ask first.
 - A shortcut a recipe takes wins over the same key used for something else on that computer. Give the other action a new key in Settings.
 

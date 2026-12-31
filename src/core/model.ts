@@ -1198,7 +1198,7 @@ export interface Recipe {
   /** What it does, in plain words. */
   name: string
   when: RecipeWhen
-  /** The line, with an optional ledger prefix: "PRO: CWILL {date}". */
+  /** The line, with an optional ledger prefix: "PRO: REPORT {date}". */
   line: string
   estimateMin: number | null
   /** On a key: put the entry on the desk too. */

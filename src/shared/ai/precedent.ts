@@ -1,6 +1,6 @@
 import type { Entry, Ledger } from '@core/index'
 
-// Lines that start with the same word were usually filed the same way: "cwill 11/17", "IEM 12/7".
+// Lines that start with the same word were usually filed the same way: "report 11/17", "IEM 12/7".
 // A bare name or acronym tells a model nothing, so the clerk is shown where the person's earlier
 // lines with that first word went, most recent first. Pure: entries and ledgers in, lines out.
 
