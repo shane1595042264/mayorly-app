@@ -124,7 +124,7 @@ enum EyeForce {
 
     /// iOS keeps 20 activities for an app and calls the monitor as each begins, but only while the phone is in use, and
     /// now and then not at all. So the same breaks come three ways, and whichever is first does it (`come`):
-    /// each by its minute of the hour, for good; the next six by hour and minute, topped up at every break; and eight
+    /// each by its minute of the hour, for good; the next five by hour and minute, topped up at every break; and eight
     /// stretches of three hours that cover the day, the first use in each of which tops up what a night let run out.
     private static func wanted(_ minute: Int, _ now: Date) -> [String: DeviceActivitySchedule] {
         var all: [String: DeviceActivitySchedule] = [:]
@@ -133,7 +133,8 @@ enum EyeForce {
             all["hourly-\(m)"] = DeviceActivitySchedule(intervalStart: DateComponents(minute: m), intervalEnd: DateComponents(minute: (m + 16) % 60), repeats: true)
         }
         let last = breakBefore(now, minute: minute)
-        for i in 1...6 {
+        // Five and no more: with the four breaks of the last hour, which are still open, that is all twenty iOS keeps.
+        for i in 1...5 {
             let at = Calendar.current.dateComponents([.hour, .minute], from: last.addingTimeInterval(every * Double(i)))
             let end = Calendar.current.dateComponents([.hour, .minute], from: last.addingTimeInterval(every * Double(i) + 3600))
             all[nextName(at)] = DeviceActivitySchedule(intervalStart: at, intervalEnd: end, repeats: false)
