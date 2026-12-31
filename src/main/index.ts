@@ -2369,7 +2369,7 @@ function boot() {
     if (sections === undefined) return
     offered = version
     const detail = updateDetail(sections, computer, here, notes.seen())
-    if (!detail) return
+    if (!detail) return log.info('[updates] nothing new on this computer, so nothing is asked:', version)
     dialogOpen = true
     try {
       const options: MessageBoxOptions = {

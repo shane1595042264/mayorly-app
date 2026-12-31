@@ -600,6 +600,10 @@ export const beforeNumber = (words: string) => words.replace(/^(?:make) (?:the |
 export interface Hit { command: Command; value?: Value; rank: number }
 
 const starts = (text: string, w: string) => text.startsWith(w) || text.includes(` ${w}`)
+const choicesOf = (c: Command): readonly Choice[] => (c.is?.kind === 'one' ? c.is.of : [])
+const bare = (text: string) => foldSearch(text).replace(/^the /, '')
+/** The choice a whole line names, "the tomato tells me", which Enter then makes it. One word alone may mean anything. */
+const named = (c: Command, line: string) => (line.trim().includes(' ') ? choicesOf(c).find(([, label]) => bare(label) === bare(line)) : undefined)
 /** How well a line fits the words: 0 the best, null not at all. Its name counts for more than what else it is called. */
 function fit(c: Command, words: string[], q: string): number | null {
   const title = foldSearch(c.title)
@@ -608,7 +612,7 @@ function fit(c: Command, words: string[], q: string): number | null {
   // All of what it is called as well: "take a break" is Rest now before it is anything about the eye break.
   if (c.words.split(', ').some((w) => foldSearch(w) === q)) return 1.5
   if (words.every((w) => starts(title, w))) return 2
-  const all = `${title} ${foldSearch(c.group)} ${foldSearch(c.words)}`
+  const all = `${title} ${foldSearch(`${c.group} ${c.words} ${choicesOf(c).map(([, label]) => label).join(' ')}`)}`
   if (words.every((w) => starts(all, w))) return words.some((w) => starts(title, w)) ? 3 : 4
   // One slip of a finger in a word of the name.
   if (words.every((w) => starts(all, w) || (w.length > 3 && nearWord(title, w)))) return 5
@@ -635,6 +639,10 @@ export function searchCommands(list: Command[], typed: string, uses: (id: string
   const said = asked.n !== undefined
     ? by(beforeNumber(asked.words), knobs.filter((c) => c.is!.kind === 'number'), (c) => (c.is!.kind === 'number' && asked.n! >= c.is!.min && asked.n! <= c.is!.max ? valueFrom(c.is!, asked.n) : null))
     : asked.on !== undefined ? by(asked.words, knobs.filter((c) => c.is!.kind === 'on'), () => asked.on!) : []
+  for (const command of knobs) {
+    const choice = named(command, asked.words)
+    if (choice) said.push({ command, rank: 1.5, value: choice[0] })
+  }
   const ids = new Set(said.map((h) => h.command.id))
   const plain = by(asked.on === undefined ? asked.words : typed, list).concat(asked.on === undefined ? [] : by(asked.words, list)).filter((h) => !ids.has(h.command.id) && ids.add(h.command.id))
   const often = (h: Hit) => Math.min(3, Math.log2(1 + uses(h.command.id)))

@@ -10,6 +10,7 @@ Add `<!-- iphone, android: Other words. -->` to give those devices their own wor
 - An eye break can just tell you. The tomato hops with a chime and waits until your hands rest, so there is time to pause a game, then counts the 20 seconds. Nothing goes black. Settings, Timer, Eye break: The tomato tells me.
 - The keys you press in a panel hit where they are on a keyboard, stand still for a moment and fly into the combo, which stays in the middle of the screen however fast you type.
 - An update tells you only what is new on this computer, and each thing once. With nothing new here it asks nothing.
+- In Do anything, Alt+K, the name of a choice sets it: type "the tomato tells me" and press Enter, and the eye break does that from then on. <!-- mac: In Do anything, Option+K, the name of a choice sets it: type "the tomato tells me" and press Enter, and the eye break does that from then on. -->
 - "I work 9 to 5" typed in Capture blocks those hours, and "no more blocked hours" ends that.
 
 ## 0.5 Everything by the keys <!-- iphone, android: An address of its own -->

@@ -235,6 +235,18 @@ describe('finding it', () => {
     expect(searchCommands(commandsOf(state(), MAC), 'qqzx vbnk')).toEqual([])
   })
 
+  it('makes a setting what one of its choices is called, by the whole name', () => {
+    expect(top('the tomato tells me')).toMatchObject({ command: { id: 'set:eyes.tell' }, value: true })
+    expect(top('Screen goes black')).toMatchObject({ command: { id: 'set:eyes.tell' }, value: false })
+    // Words out of a choice find the setting, and Enter then shows its choices.
+    expect(top('eye break tells').command.id).toBe('set:eyes.tell')
+    expect(top('eye break tells').value).toBeUndefined()
+    const both = searchCommands(commandsOf(state(), MAC), '10 min before').slice(0, 2)
+    expect(both.map((h) => [h.command.id, h.value]).sort()).toEqual([['set:reminders.dueMin', 10], ['set:reminders.eventMin', 10]])
+    // A word that is a choice of something is as likely a task's, or something else altogether.
+    for (const w of ['random', 'never', 'system']) expect(searchCommands(commandsOf(state(), MAC), w).every((h) => h.value === undefined), w).toBe(true)
+  })
+
   it('puts what is done often first among equals', () => {
     const uses = (x: string) => (x === 'set:text.plus' ? 20 : 0)
     expect(searchCommands(commandsOf(state(), MAC), 'text size', uses)[0].command.id).toBe('set:text.plus')
