@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { costMicroUsd, priceOf, quickModel, rankModels } from './catalog'
+import { betterModel, costMicroUsd, guessedPrice, pricedModels, priceOf, quickModel, rankModels } from './catalog'
 
 describe('the model that reads a room for voice', () => {
   const claude = ['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-sonnet-5', 'claude-haiku-5-5', 'claude-haiku-4-5-20251001', 'claude-3-5-haiku-20241022']
@@ -45,6 +45,17 @@ describe('what a model costs', () => {
     expect(priceOf('gemini', 'gemini-4-hydrogen')).toEqual({ input: 1.5, output: 7.5, known: true })
     expect(priceOf('gemini', 'gemini-5-flash-lite')).toEqual({ input: 0.3, output: 2.5, known: false })
     expect(rankModels('gemini', ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'])).toEqual(['gemini-2.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'])
+  })
+
+  it('is known of whatever is asked by itself, as long as it is known of any', () => {
+    // A key's list on 31 December 2026: Google's price list says nothing of the first.
+    const today = ['gemini-4-argon', 'gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-helium', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']
+    expect(betterModel('gemini', today)).toBe('gemini-4-hydrogen')
+    expect(betterModel('gemini', [...today].reverse())).toBe('gemini-4-hydrogen')
+    expect(pricedModels('gemini', today)).toEqual(today.slice(1))
+    expect(betterModel('gemini', ['gemini-4-argon', 'gemini-3.5-flash-lite'])).toBe('gemini-4-argon')
+    expect(pricedModels('gemini', ['gemini-4-argon'])).toEqual(['gemini-4-argon'])
+    expect([guessedPrice('gemini-4-argon'), guessedPrice('gemini-4-hydrogen'), guessedPrice('claude-haiku-5-5')]).toEqual([true, false, false])
   })
 
   it('is about a fiftieth of a cent for a reading with the small one', () => {

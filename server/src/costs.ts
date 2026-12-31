@@ -1,5 +1,5 @@
 import type { AdminCosts, HouseKind, SaleIs } from '../../src/shared/admin'
-import { costMicroUsd } from '../../src/shared/ai/catalog'
+import { costMicroUsd, guessedPrice } from '../../src/shared/ai/catalog'
 import type { AiProvider } from '../../src/shared/ai/detect'
 import { pool } from './db.js'
 
@@ -143,6 +143,7 @@ export async function readAdminCosts(provider: AiProvider | null, key: AdminCost
       searches: r.searches,
       micro: Number(r.micro),
       uses: r.uses,
+      ...(r.model && guessedPrice(r.model) ? { guessed: true } : {}),
     })),
     who: whoRes.rows.map((r) => ({ email: r.email, micro: Number(r.micro), uses: r.uses })),
     premium: {

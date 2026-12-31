@@ -68,6 +68,14 @@ export function priceOf(provider: AiProvider, id: string): Price {
   return { input, output, known: false }
 }
 
+/** Those of them whose price is known; all of them where it is known of none. Who pays by what is counted here goes by these. */
+export function pricedModels(provider: AiProvider, ids: string[]): string[] {
+  const known = ids.filter((id) => priceOf(provider, id).known)
+  return known.length ? known : ids
+}
+/** Whether what a model cost could only be guessed at, whoever's it is. */
+export const guessedPrice = (id: string): boolean => !(Object.keys(KNOWN) as AiProvider[]).some((p) => priceOf(p, id).known)
+
 /** Cost of one call in millionths of a dollar. */
 export function costMicroUsd(provider: AiProvider, model: string, inputTokens: number, outputTokens: number): number {
   const p = priceOf(provider, model)
@@ -102,10 +110,11 @@ const DEAR = 4
 
 /**
  * What a question of the person's own is asked (answer.ts): one of the bigger ones that is not dear, the newest that is no
- * trial, and the cheapest where two are as new; else what there is.
+ * trial, and the cheapest where two are as new; else what there is. One whose price nobody knows is on a key's list before it
+ * is on its maker's price list, as gemini-4-argon was on 31 December 2026: it is asked only where there is no other.
  */
 export function betterModel(provider: AiProvider, ids: string[]): string | null {
-  const big = rankModels(provider, ids).filter((id) => !SMALL.test(id.replace(/^gemini/, '')) && priceOf(provider, id).input <= DEAR)
+  const big = pricedModels(provider, rankModels(provider, ids).filter((id) => !SMALL.test(id.replace(/^gemini/, '')) && priceOf(provider, id).input <= DEAR))
   const settled = big.filter((id) => !UNSTABLE.test(id))
   const from = settled.length ? settled : big
   const newest = Math.max(...from.map(versionOf))

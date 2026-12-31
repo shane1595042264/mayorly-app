@@ -45,7 +45,7 @@ export interface AdminCosts {
   /** The last 30 days, by UTC, oldest first, only those with something on them; without 'before'. */
   days: ({ day: string } & Spent)[]
   /** This month by model and what for, dearest first. */
-  by: ({ model: string; kind: HouseKind; input: number; output: number; searches: number } & Spent)[]
+  by: ({ model: string; kind: HouseKind; input: number; output: number; searches: number; /** Its maker's price is not known here. */ guessed?: boolean } & Spent)[]
   /** This month by account, dearest first, twenty at most. */
   who: ({ email: string } & Spent)[]
   premium: { sale: SaleIs; said: string | null; cents: number; paying: number; ending: number; late: number }

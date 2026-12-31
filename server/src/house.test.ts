@@ -68,6 +68,25 @@ it('has the key say one word as the server starts, which is counted by itself', 
   expect(keyTrouble(body)).toBeNull()
 })
 
+it('asks no model by itself whose price nobody knows, and says so where there is no other', async () => {
+  const log = vi.mocked(console.log)
+  for (const [list, words] of [
+    [['gemini-4-argon', 'gemini-4-hydrogen', 'gemini-5-flash-lite', 'gemini-3.5-flash-lite'], 'lines go to gemini-3.5-flash-lite and questions to gemini-4-hydrogen'],
+    [['gemini-4-argon', 'gemini-5-flash-lite'], 'lines go to gemini-5-flash-lite and questions to gemini-4-argon; the price of gemini-5-flash-lite and gemini-4-argon is only guessed at'],
+  ] as const) {
+    newKey()
+    models = [...list]
+    says = no(401, 'Not yet.')
+    await look()
+    says = ok
+    await look()
+    expect(log.mock.lastCall?.[0]).toBe(`[house] Google Gemini: the key answers, ${words}`)
+  }
+  // An admin reads beside each model whether what it cost was guessed at.
+  const { body } = await call('founder@example.com', 'GET', '/admin/costs')
+  expect(Object.fromEntries(body.by.map((r) => [r.model, !!r.guessed]))).toEqual({ 'gemini-3.5-flash-lite': false, 'gemini-5-flash-lite': true })
+})
+
 it('does not count on a key its maker refuses, says so to an admin, and finds out by itself that it was mended', async () => {
   says = no(400, `API key not valid. Please pass a valid API key. (AIza${'x'.repeat(35)})`)
   await look()

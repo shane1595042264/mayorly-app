@@ -198,7 +198,7 @@ export function AdminCosts({
                     <tbody>
                       {costs.by.map((r) => (
                         <tr key={`${r.model}:${r.kind}`}>
-                          <td className="mono">{r.model || (r.kind === 'before' ? 'Earlier total' : 'Unknown')}</td>
+                          <td className="mono">{r.model || (r.kind === 'before' ? 'Earlier total' : 'Unknown')}{r.guessed && <span className="dim"> price guessed</span>}</td>
                           <td>{HOUSE_KIND_LABEL[r.kind]}</td>
                           <td className="mono num is-num">{num(r.uses)}</td>
                           <td className="mono num is-num">{num(r.input)}</td>

@@ -1,6 +1,6 @@
 import type { HouseKind, KeyIs } from '../../src/shared/admin'
 import { ask, type AnswerBit, type Answered, type Asking, type SeenUsage } from '../../src/shared/ai/answer'
-import { betterModel, quickModel } from '../../src/shared/ai/catalog'
+import { betterModel, guessedPrice, pricedModels, quickModel } from '../../src/shared/ai/catalog'
 import { detectProvider, PROVIDER_LABEL, type AiProvider } from '../../src/shared/ai/detect'
 import { generate, listModels, ProviderError, type GenerateResult } from '../../src/shared/ai/providers'
 import { recordHouseCost } from './costs.js'
@@ -50,7 +50,8 @@ async function chosen(how: 'quick' | 'better'): Promise<{ provider: AiProvider; 
   if (!provider) throw new ProviderError('auth', 0, 'It has the shape of no provider that is known here.')
   const named = how === 'quick' ? process.env.HOUSE_AI_MODEL : process.env.HOUSE_AI_ANSWERS
   if (named && !gone.has(named)) return { provider, model: named }
-  const all = (await listed(provider)).filter((m) => !gone.has(m))
+  // What each account may use and what it all costs is counted here, by the makers' prices: so one with none is not asked.
+  const all = pricedModels(provider, (await listed(provider)).filter((m) => !gone.has(m)))
   const model = (how === 'better' ? betterModel(provider, all) : null) ?? quickModel(provider, all)
   if (!model) throw new ProviderError('model', 0, 'It may use no model that is known here.')
   return { provider, model }
@@ -138,7 +139,9 @@ export function look(): Promise<void> {
   return (looks ??= (async () => {
     try {
       const { model } = await reads({ system: 'You answer with the word ok and nothing else.', prompt: 'ok?', maxTokens: 20 }, 'check')
-      now({ is: 'in', said: null }, `, lines go to ${model} and questions to ${(await chosen('better')).model}`)
+      const better = (await chosen('better')).model
+      const guessed = [...new Set([model, better])].filter(guessedPrice)
+      now({ is: 'in', said: null }, `, lines go to ${model} and questions to ${better}${guessed.length ? `; the price of ${guessed.join(' and ')} is only guessed at` : ''}`)
     } catch (err) {
       const no = err instanceof ProviderError ? err.kind : null
       if (no === 'auth' || no === 'model') now({ is: 'refused', said: plain((err as Error).message) })

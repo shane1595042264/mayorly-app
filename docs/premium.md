@@ -92,7 +92,7 @@ Whether the key answers is no guess: the server has it say one word as it starts
 | `PREMIUM_TRIAL_DAYS` | days for free at the start, once an account; a card is asked for all the same | none |
 | `STRIPE_MANAGED` | `0` sells in your own name, with the sales tax of every country yours to see to | Stripe sells |
 | `HOUSE_AI_KEY` | the key of Mayorly's own AI, of Google, OpenAI, Anthropic or xAI | `GEMINI_API_KEY` counts, else there is none |
-| `HOUSE_AI_MODEL`, `HOUSE_AI_ANSWERS` | the model for lines and sentences, and the one for Ask AI | the newest small one the key has, and a better one; looked up once a day |
+| `HOUSE_AI_MODEL`, `HOUSE_AI_ANSWERS` | the model for lines and sentences, and the one for Ask AI | the newest small one the key has, and a better one, of those whose price is in `src/shared/ai/catalog.ts`; looked up once a day |
 
 ## Day to day
 
