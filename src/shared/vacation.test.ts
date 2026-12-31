@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyState, type WorkMode } from '../core/index'
 import type { PlanUsage, UsageView } from './usage'
-import { vacationIn, vacationOf, vacationSaid, vacationWhy, vacationWords } from './vacation'
+import { nearMark, vacationIn, vacationOf, vacationSaid, vacationWhy, vacationWords, wolfOf } from './vacation'
 
 const TZ = 'America/Chicago'
 const H = 3_600_000
@@ -70,5 +70,68 @@ describe('who works', () => {
     expect(vacationIn(set(false), 'chatgpt', usage, NOW)).toBeNull()
     expect(vacationIn(set(true, [{ id: 'chatgpt', on: false }]), 'chatgpt', usage, NOW)).toBeNull()
     expect(vacationIn(set(true, undefined, 'off'), 'chatgpt', null, NOW)).toMatchObject({ by: 'hand' })
+  })
+})
+
+describe('leader lone wolf', () => {
+  const base = emptyState().settings.team
+  const view = (...plans: PlanUsage[]): UsageView => ({ plans, spells: null, reading: [] })
+  const claude = (used: number, mark: number): PlanUsage => ({ ...at(used, mark), id: 'claude' })
+  const team = (over: Partial<typeof base> = {}) => ({ ...base, on: true, auto: 'wolf' as const, ...over })
+  const askers = [{ id: 'gemini', on: true }, { id: 'chatgpt', on: true }, { id: 'claude', on: true }]
+
+  it('the lead works alone up to its mark, and is alone again once the mark has caught up', () => {
+    expect(wolfOf(team(), view(claude(16, 39)), NOW)).toEqual({ lead: 'claude', alone: true, until: null, used: 16, mark: expect.closeTo(39, 5), of: 'week' })
+    expect(wolfOf(team(), view(claude(39, 39)), NOW)).toMatchObject({ alone: true })
+    const open = wolfOf(team(), view(claude(41, 39)), NOW)!
+    expect(open).toMatchObject({ alone: false, used: 41 })
+    // Two points of a week.
+    expect(open.until! - NOW).toBeCloseTo(0.02 * WEEK, -3)
+    expect(wolfOf(team(), view(claude(41, 39)), open.until! + 1_000)).toMatchObject({ alone: true })
+    expect(wolfOf(team(), view(claude(41, 39)), open.until! - 60_000)).toMatchObject({ alone: false })
+  })
+
+  it('goes by whoever leads, and is nothing where the team goes the other way or there is none', () => {
+    const both = view(claude(16, 39), at(60, 39))
+    expect(wolfOf(team(), both, NOW)).toMatchObject({ lead: 'claude', alone: true })
+    expect(wolfOf(team({ lead: 'chatgpt' }), both, NOW)).toMatchObject({ lead: 'chatgpt', alone: false })
+    expect(wolfOf(team({ auto: 'balanced' }), both, NOW)).toBeNull()
+    expect(wolfOf(team({ on: false }), both, NOW)).toBeNull()
+  })
+
+  it('is alone where nothing is used yet or nobody could read it, and not while it is at a limit', () => {
+    for (const usage of [null, view(), view({ ...claude(0, 0), limits: [] }), view({ ...plan(0, null), id: 'claude' })]) expect(wolfOf(team(), usage, NOW)).toMatchObject({ alone: true, until: null })
+    const five = (used: number, week: number): PlanUsage => { const p = claude(week, 39); return { ...p, limits: [...p.limits, { id: '5h', name: '5 hours', used, resetsAt: NOW + 2 * H, windowMs: 5 * H, main: false }] } }
+    expect(wolfOf(team(), view(five(90, 16)), NOW)).toMatchObject({ alone: true })
+    // Its five hours are used up: it can do nothing by itself until then.
+    expect(wolfOf(team(), view(five(100, 16)), NOW)).toMatchObject({ alone: false, until: NOW + 2 * H })
+    // Past its mark for longer than that.
+    expect(wolfOf(team(), view(five(100, 41)), NOW)!.until! - NOW).toBeCloseTo(0.02 * WEEK, -3)
+  })
+
+  it('those on auto wait for it whatever their own figures, and then work by their own mark; by hand as ever', () => {
+    const is = (work: WorkMode, lead: PlanUsage, used = 20) => vacationIn({ team: team({ work: { ...base.work, chatgpt: work } }), voice: { askers } }, 'chatgpt', view(lead, at(used, 27)), NOW)
+    for (const used of [20, 38]) expect(is('auto', claude(16, 39), used)).toMatchObject({ by: 'wolf', until: null, lead: 'claude', used: 16 })
+    expect(is('auto', claude(41, 39))).toBeNull()
+    expect(is('auto', claude(41, 39), 38)).toMatchObject({ by: 'pace', used: 38 })
+    expect(is('on', claude(16, 39), 38)).toBeNull()
+    expect(is('off', claude(41, 39))).toMatchObject({ by: 'hand' })
+    expect(vacationIn({ team: team(), voice: { askers } }, 'claude', view(claude(16, 39)), NOW)).toBeNull()
+  })
+
+  it('in words, with the figures of the lead', () => {
+    const v = (used: number, mark: number, lead = claude(used, mark)) => vacationIn({ team: team(), voice: { askers } }, 'chatgpt', view(lead), NOW)!
+    expect(vacationSaid(v(16, 39), NOW, TZ)).toBe('Waiting while Claude works alone')
+    expect(vacationWhy(v(16, 39))).toBe("16% of Claude's week is used, and its mark is at 39%")
+    expect(vacationWhy(v(0, 0, { ...plan(0, null), id: 'claude' }))).toBe("nothing of Claude's week is used yet")
+    expect(vacationWhy(v(0, 0, { ...plan(0, H), id: 'claude', limits: [] }))).toBe("how much of Claude's plan is used is not known")
+  })
+
+  it('may be past its mark soon only where that is near, so it is read more often only then', () => {
+    const near = (used: number, mark: number) => nearMark(wolfOf(team(), view(claude(used, mark)), NOW))
+    expect([near(16, 39), near(29.5, 39), near(38, 39), near(41, 39)]).toEqual([false, true, true, false])
+    expect(nearMark(wolfOf(team(), view({ ...plan(0, null), id: 'claude' }), NOW))).toBe(true)
+    expect(nearMark(null)).toBe(false)
+    expect(nearMark(wolfOf(team(), null, NOW))).toBe(false)
   })
 })

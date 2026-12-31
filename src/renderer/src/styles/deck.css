@@ -1987,6 +1987,19 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .ai-works { display: inline-flex; align-items: center; gap: 8px; }
 .seg.is-small button { height: 28px; padding: 0 10px; font-size: 13px; }
 /* What it is for stands under the rest, where there is no room beside it. */
+/* What a button means, beside it while the pointer rests on it or the keys are on it. The strip over it holds it open on the way there. */
+.hinted { position: relative; display: inline-flex; }
+.hint {
+  position: absolute; z-index: 6; top: calc(100% + 9px); left: -1px; display: grid; gap: 3px; width: max-content; max-width: 40ch; padding: 10px 14px 12px;
+  border: 1px solid var(--line-2); background: #0c0f11; box-shadow: 0 12px 34px rgb(0 0 0 / 0.55); color: var(--ink); font-size: 14px; line-height: 1.4; text-align: left; white-space: normal; text-wrap: pretty;
+  visibility: hidden; opacity: 0; translate: 0 -4px; transition: opacity 0.12s, translate 0.12s, visibility 0s 0.12s;
+}
+.hint b { font-size: 15px; }
+.hint::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 10px; }
+.hinted:hover > .hint, .hinted:has(:focus-visible) > .hint { visibility: visible; opacity: 1; translate: 0 0; transition-delay: 0.14s; }
+.ai-mates .hint { left: auto; right: -1px; }
+.ai-lead .seg button { display: inline-flex; align-items: center; gap: 7px; }
+.ai-lead > .dim:first-child { min-width: 2.4em; }
 @container (width < 900px) {
   .ai-order > .ai-mates { grid-template-columns: max-content max-content max-content minmax(0, 1fr) auto; }
   .ai-mates li { row-gap: 6px; }

@@ -21,7 +21,7 @@ export interface Ais {
   /** What they were handed, and the sessions they have, of all the computers. */
   jobs: AiJob[]
   sessions: AiSession[]
-  /** Those of the team that are on vacation, by the computer that said something last. */
+  /** Those of the team that are given no work, by the computer that said something last. */
   off: Away[]
   /** Asked at least once since the launch. */
   asked: boolean

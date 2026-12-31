@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowSquareOut, ArrowsClockwise, Check, FlagPennant, Hourglass, Island, TrendDown, TrendUp, type Icon } from '@phosphor-icons/react'
+import { ArrowSquareOut, ArrowsClockwise, Check, FlagPennant, Hourglass, Island, PawPrint, TrendDown, TrendUp, type Icon } from '@phosphor-icons/react'
 import type { MayorlyState, WorkMode } from '@core/index'
 import type { PlanId } from '../../../shared/ai/plans'
 import { somebody, type AskWho } from '../../../shared/ask'
 import { APART, appApart, earlyWords, howLong, paceOf, paceWords, resetWords, skydiveOf, USAGE_NAME, whenOf, type Limit, type Pace, type PlanUsage, type UsageId, type UsageView } from '../../../shared/usage'
-import { vacationIn, vacationSaid, type Vacation } from '../../../shared/vacation'
+import { vacationIn, vacationSaid, wolfOf, type Vacation } from '../../../shared/vacation'
 import { bridge } from '../bridge'
 import { IS_MAC } from '../lib/keys'
 import { lettered } from '../lib/letters'
@@ -88,9 +88,10 @@ export function AiTab({ s }: { s: MayorlyState }) {
   }, true, { spatial: true })
   if (!v) return <div className="ai" />
 
+  const wolf = locked ? null : wolfOf(s.settings.team, v, now)
   const card = (id: UsageId) => {
     const p = plan(id)!
-    return <PlanCard key={id} p={p} off={locked ? null : vacationIn(s.settings, id, v, now)} now={now} busy={v.reading.includes(id)} selected={sel === id} again={again} open={() => b?.open(id)} who={who} sessions={<SessionsOf v={team} id={id} go={() => sessionsOf(id)} />} />
+    return <PlanCard key={id} p={p} off={locked ? null : vacationIn(s.settings, id, v, now)} alone={!!wolf?.alone && wolf.lead === id} now={now} busy={v.reading.includes(id)} selected={sel === id} again={again} open={() => b?.open(id)} who={who} sessions={<SessionsOf v={team} id={id} go={() => sessionsOf(id)} />} />
   }
   // Nobody to ask yet: that comes first.
   const none = !!who && !somebody(who) && !who.round.some((r) => r.is === 'ready')
@@ -167,8 +168,8 @@ function Frame({ id, name, sub, state, selected, children }: { id: keyof typeof 
   )
 }
 
-/** `off`: it is in the team and gets no work just now. */
-function PlanCard({ p, off, now, busy, selected, again, open, who, sessions }: { p: PlanUsage; off: Vacation | null; now: number; busy: boolean; selected: boolean; again: () => void; open: () => void; who: AskWho | null; sessions: ReactNode }) {
+/** `off`: it is in the team and gets no work just now. `alone`: it leads, and works by itself for now. */
+function PlanCard({ p, off, alone, now, busy, selected, again, open, who, sessions }: { p: PlanUsage; off: Vacation | null; alone: boolean; now: number; busy: boolean; selected: boolean; again: () => void; open: () => void; who: AskWho | null; sessions: ReactNode }) {
   const l = weekOf(p)
   const pace = l && paceOf(l, now)
   const old = p.at !== null && now - p.at > 45 * 60_000
@@ -179,7 +180,8 @@ function PlanCard({ p, off, now, busy, selected, again, open, who, sessions }: {
           <Big value={pct(pace.left)} unit={`left of the ${l.name.toLowerCase()}`} aside={resetWords(pace, now)} />
           <Meter l={l} p={pace} now={now} what={`${USAGE_NAME[p.id]}, ${l.name}`} />
           {l.early && <p className="ai-early">{earlyWords(p.id, l, now)}</p>}
-          {off && <p className="ai-off"><Island size={18} weight="fill" aria-hidden /> {vacationSaid(off, now)} <button type="button" className="btn small" onClick={() => setWork(p.id as PlanId, off.by === 'pace' ? 'on' : 'auto')}>{off.by === 'pace' ? 'Work anyway' : 'Back to auto'}</button></p>}
+          {alone && <p className="ai-off"><PawPrint size={18} weight="fill" aria-hidden /> Works alone until it is past its mark</p>}
+          {off && <p className="ai-off">{off.by === 'wolf' ? <PawPrint size={18} weight="fill" aria-hidden /> : <Island size={18} weight="fill" aria-hidden />} {vacationSaid(off, now)} <button type="button" className="btn small" onClick={() => setWork(p.id as PlanId, off.by === 'hand' ? 'auto' : 'on')}>{off.by === 'hand' ? 'Back to auto' : 'Work anyway'}</button></p>}
           <p className="ai-say">{paceWords(pace, now).long}.</p>
           {p.limits.length > 1 && <ul className="ai-more">{p.limits.filter((x) => x !== l).map((x) => <Small key={x.id} l={x} now={now} of={p.id} />)}</ul>}
           {appApart(p) && <p className="ai-old dim">{APART}</p>}

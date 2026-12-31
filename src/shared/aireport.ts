@@ -15,11 +15,11 @@ export interface AiReport {
   /** What the AIs are at on that computer (shared/team.ts); none in a report of before MAYOR-138. */
   jobs: AiJob[]
   sessions: AiSession[]
-  /** Those of its team that are on vacation there (vacation.ts); none in a report of before MAYOR-197. */
+  /** Those of its team that are given no work there (vacation.ts); none in a report of before MAYOR-197. */
   off: Away[]
 }
-/** One of the team that is given no work, and until when, where that can be told. */
-export interface Away { id: PlanId; until: number | null }
+/** One of the team that is given no work, and until when, where that can be told; `lead`: who works alone meanwhile. */
+export interface Away { id: PlanId; until: number | null; lead?: PlanId }
 /** One computer's, as the server gives it back. */
 export interface AiComputer extends AiReport {
   device: string
@@ -71,8 +71,8 @@ function sessionFrom(x: unknown): AiSession[] {
 }
 
 function awayFrom(x: unknown): Away[] {
-  const id = isRaw(x) && BY.find((i) => i === x.id)
-  return isRaw(x) && id ? [{ id, until: num(x.until) ? x.until : null }] : []
+  const [id, lead] = isRaw(x) ? [x.id, x.lead].map((y) => BY.find((i) => i === y)) : []
+  return isRaw(x) && id ? [{ id, until: num(x.until) ? x.until : null, ...(lead ? { lead } : {}) }] : []
 }
 
 /** What the server answered, whatever a computer newer or older than this one wrote. */

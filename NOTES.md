@@ -8,9 +8,11 @@ Add `<!-- iphone, android: Other words. -->` to give those devices their own wor
 
 - Where one of your AIs leads the others, the others pace themselves now. One that is ahead of its week goes on vacation, and works again once the flag has caught up with it. The one that leads goes on up to its limit. The AI tab says who works, and until when the others are away.
 - Have it your way at any time: Auto, Works or Vacation beside each AI, or "turn off chatgpt" typed in Do anything, Alt+K. Each can have a shortcut of its own. <!-- mac: Have it your way at any time: Auto, Works or Vacation beside each AI, or "turn off chatgpt" typed in Do anything, Option+K. Each can have a shortcut of its own. -->
+- Auto can go two ways. Balanced is the one above: the one that leads always works, and the others work beside it while they are under their flags. Leader lone wolf uses the leader's plan first: it works alone while it is under its flag, and the others help once it is past it. The AI tab has both, and tells you what each does as you point at it.
 - Claude sessions that are open already hear of it there and then, in the middle of their work: who went on vacation, who is back, and who came to a limit.
 - The market has a letter on everything: N for something new, P for its price, one on each card and each idea. The card you are on shows R, X and Enter, and only Enter buys. The couch, the flow, a ledger, the chores, the record and the history have them now too.
 - <!-- iphone, android, web: The AI plans say when one of your AIs is on vacation, and until when. -->
+- <!-- iphone, android, web: They also say when the others wait because the one that leads works alone. -->
 - <!-- web: On a computer, Download beside the gear gets you Mayorly as an app: for Mac, Windows or Linux. -->
 
 ## 0.6 Room for your job, and for a pause

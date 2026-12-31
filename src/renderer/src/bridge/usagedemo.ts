@@ -1,7 +1,7 @@
 import type { PlanUsage, Spell, UsageView } from '../../../shared/usage'
 import type { Bridge } from '../../../shared/bridge'
 
-// The AI tab in the browser build: sample figures. ?demo&ai=out has nobody signed in, ?demo&ai=none nothing to ask, ?demo&ai=early a week OpenAI started over, ?demo&ai=shared one that ChatGPT used and Skydive did not, ?demo&ai=away one so far past its mark that it is on vacation.
+// The AI tab in the browser build: sample figures. ?demo&ai=out has nobody signed in, ?demo&ai=none nothing to ask, ?demo&ai=early a week OpenAI started over, ?demo&ai=shared one that ChatGPT used and Skydive did not, ?demo&ai=away one so far past its mark that it is on vacation, ?demo&ai=past a Claude past its own, which a lone wolf stops being alone at.
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -10,7 +10,7 @@ export function demoUsage(how: string | null): NonNullable<Bridge['usage']> {
   const at = Date.now()
   const plans: PlanUsage[] = [
     { id: 'claude', is: 'ready', plan: 'Max', key: 'max', at, limits: [
-      { id: 'week', name: 'Week', used: 61, resetsAt: at + 2.6 * DAY, windowMs: 7 * DAY, main: true },
+      { id: 'week', name: 'Week', used: how === 'past' ? 71 : 61, resetsAt: at + 2.6 * DAY, windowMs: 7 * DAY, main: true },
       { id: '5h', name: '5 hours', used: 34, resetsAt: at + 1.7 * HOUR, windowMs: 5 * HOUR, main: false },
       { id: 'week-fable', name: 'Week, Fable', used: 88, resetsAt: at + 2.6 * DAY, windowMs: 7 * DAY, main: false },
     ] },

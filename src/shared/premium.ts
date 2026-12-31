@@ -50,7 +50,7 @@ export const PREMIUM: readonly PremiumPart[] = [
   {
     id: 'team', name: 'One AI leads the others', what: 'Claude or ChatGPT hands work to the AIs you have.',
     without: 'What is left of your AI plans shows as ever.',
-    knobs: ['team.on', 'team.lead', 'team.work.claude', 'team.work.chatgpt', 'team.work.gemini'],
+    knobs: ['team.on', 'team.lead', 'team.auto', 'team.work.claude', 'team.work.chatgpt', 'team.work.gemini'],
   },
 ]
 

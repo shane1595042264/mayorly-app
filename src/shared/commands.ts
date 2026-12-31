@@ -23,7 +23,8 @@ export type Is =
   | { kind: 'one'; of: readonly Choice[] }
   | { kind: 'number'; min: number; max: number; step: number; unit: 'min' | '%' | '' }
 export type Value = boolean | number | string
-export type Choice = readonly [value: Value, label: string]
+/** `also`: what else a whole line may call it, with commas between. */
+export type Choice = readonly [value: Value, label: string, also?: string]
 
 /** Which computer this is, for what only some have. */
 export interface On {
@@ -202,6 +203,7 @@ export const KNOBS: Record<string, Knob> = {
   crashReports: { title: 'Send a report when Mayorly breaks', area: 'account', is: one([['ask', 'Ask me'], ['always', 'Always'], ['never', 'Never']]), words: 'crash, error, bug, privacy, diagnostics', only: 'app' },
   'team.on': { title: 'Orchestrator mode', area: 'account', is: on, words: 'one ai leads, team, agents, claude, chatgpt, gemini, delegate', only: 'app' },
   'team.lead': { title: 'Orchestrator mode: who leads', area: 'account', is: one([['claude', 'Claude'], ['chatgpt', 'ChatGPT']]), words: 'team, cto, agents, leader', only: 'app' },
+  'team.auto': { title: 'Orchestrator mode: what Auto goes by', area: 'account', is: one([['balanced', 'Balanced', 'balanced mode, balanced auto'], ['wolf', 'Leader lone wolf', 'lone wolf, lone wolf mode, leader lone wolf mode']]), words: 'team, agents, claude, chatgpt, gemini, alone, by itself, pace, mark', only: 'app' },
   'team.work.claude': mate('Claude'), 'team.work.chatgpt': mate('ChatGPT'), 'team.work.gemini': mate('Gemini'),
 }
 
@@ -614,7 +616,7 @@ const named = (c: Command, line: string) => {
   const q = bare(line)
   if (!q.includes(' ')) return undefined
   const of = c.who && q.startsWith(`${foldSearch(c.who)} `) ? last(q) : null
-  return choicesOf(c).find(([, label]) => bare(label) === q || (of !== null && last(bare(label)) === of))
+  return choicesOf(c).find(([, label, also]) => bare(label) === q || (of !== null && last(bare(label)) === of) || also?.split(', ').includes(q))
 }
 /** How well a line fits the words: 0 the best, null not at all. Its name counts for more than what else it is called. */
 function fit(c: Command, words: string[], q: string): number | null {

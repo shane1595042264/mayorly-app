@@ -147,7 +147,7 @@ export const DEFAULT_SETTINGS: Settings = {
   plansOnPhone: true,
   titlesOnPhone: false,
   crashReports: 'ask',
-  team: { on: false, lead: 'claude', roles: { claude: '', chatgpt: '', gemini: '' }, work: { claude: 'auto', chatgpt: 'auto', gemini: 'auto' } },
+  team: { on: false, lead: 'claude', roles: { claude: '', chatgpt: '', gemini: '' }, auto: 'balanced', work: { claude: 'auto', chatgpt: 'auto', gemini: 'auto' } },
   autoSwitch: { aiPrompt: true, streamDeath: true, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true },
   webOff: { ai: 0, streamDeath: 0, streamAd: 0, streamOpen: 0, streamMute: 0 },
   clerk: { createLedgers: true, consolidate: true, minConfidence: null, allow: { settings: 'ask', recipes: 'ask' }, fill: true, fills: { level: true, section: true, tags: true, estimate: true, steps: false } },

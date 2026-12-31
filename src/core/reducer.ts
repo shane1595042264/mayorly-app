@@ -2968,7 +2968,7 @@ function teamOf(x: unknown): TeamSettings {
   const work = (id: keyof TeamSettings['work']) => (t.work?.[id] === 'on' || t.work?.[id] === 'off' ? t.work[id] : 'auto')
   return {
     on: t.on === true, lead: t.lead === 'chatgpt' ? 'chatgpt' : 'claude',
-    roles: { claude: role('claude'), chatgpt: role('chatgpt'), gemini: role('gemini') }, work: { claude: work('claude'), chatgpt: work('chatgpt'), gemini: work('gemini') },
+    roles: { claude: role('claude'), chatgpt: role('chatgpt'), gemini: role('gemini') }, auto: t.auto === 'wolf' ? 'wolf' : 'balanced', work: { claude: work('claude'), chatgpt: work('chatgpt'), gemini: work('gemini') },
   }
 }
 

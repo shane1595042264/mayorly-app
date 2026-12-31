@@ -1,7 +1,7 @@
 import type { Asker, TeamSettings, WorkMode } from '../core/index'
 import { PLAN_IDS, PLAN_NAME, type Named, type PlanId, type PlanStatus } from './ai/plans'
 import { howLong, paceOf, spentUntil, whenOf, type UsageView } from './usage'
-import { vacationOf, vacationWhy, vacationWords } from './vacation'
+import { markWords, vacationOf, vacationWhy, vacationWords, wolfOf, type Wolf } from './vacation'
 
 // One AI leads and the others do the work (MAYOR-138). The person tells the lead what they want, in its own app as ever;
 // it plans, and hands each piece to another of their AIs on the plan they pay for, so that its own usage goes into planning
@@ -63,8 +63,8 @@ export const ROLE: Record<PlanId, string> = {
 export const roleOf = (t: TeamSettings, id: PlanId): string => t.roles[id].trim() || ROLE[id]
 
 export interface TeamStands { team: TeamSettings; askers: readonly Asker[]; plans: PlanStatus[]; usage: UsageView | null }
-/** It is given work; it is on vacation; its plan is at a limit; or it cannot be asked here at all. */
-export type Stand = 'works' | 'vacation' | 'limit' | 'away'
+/** It is given work; it waits while the lead works alone; it is on vacation; its plan is at a limit; or it cannot be asked here at all. */
+export type Stand = 'works' | 'waits' | 'vacation' | 'limit' | 'away'
 export interface Mate {
   id: PlanId
   role: string
@@ -78,10 +78,20 @@ export interface Mate {
   mode: WorkMode
   /** When its vacation or its limit is over, where that can be told. */
   until: number | null
+  /** What the lead is told of its own plan, where that is what the others wait for (`wolf`); else ''. */
+  lead: string
+}
+
+/** What a lone wolf is told of how it stands: that it works alone, or until when it need not. */
+export const wolfSays = (w: Wolf, now: number, tz?: string): string => {
+  if (w.alone) return `You work alone just now, since the person wants your own plan used first: ${markWords(w, 'your')}. Do the work yourself, and hand out nothing until you are past your mark.`
+  return `${w.used !== null && w.mark !== null && w.used > w.mark ? `You are past your own mark (${markWords(w, 'your')})` : 'Your own plan is at a limit'}, so your team is open until ${whenOf(w.until!, now, tz)}.`
 }
 
 /** Everybody but the lead, in the person's own order; one that is off on the AI tab is not in it. */
 export function mates(s: TeamStands, now: number, tz?: string): Mate[] {
+  const wolf = wolfOf(s.team, s.usage, now)
+  const lead = wolf ? wolfSays(wolf, now, tz) : ''
   const order = s.askers.filter((a) => a.on).flatMap((a) => PLAN_IDS.find((id) => id === a.id) ?? [])
   return order.filter((id) => id !== s.team.lead).map((id) => {
     const at = s.plans.find((p) => p.id === id)
@@ -93,12 +103,13 @@ export function mates(s: TeamStands, now: number, tz?: string): Mate[] {
     const left = p ? `${Math.round(p.left)}% of its ${l.name.toLowerCase()} left${p.resetsAt === null ? '' : `, resets in ${howLong(p.resetsAt - now)}`}` : 'what is left of its plan is not known'
     const mode = s.team.work[id]
     const away = at?.verify ? 'Google wants your account verified first' : plan === 'out' ? 'not signed in' : plan === 'missing' ? 'its program is not on this computer' : null
-    const off = vacationOf(mode, u, now)
+    const off = vacationOf(mode, u, now, wolf)
     // Sent on vacation by hand it stays there after its limit is over; by its pace, the limit is what counts.
-    const stand: Stand = away ? 'away' : off?.by === 'hand' ? 'vacation' : until !== null ? 'limit' : off ? 'vacation' : 'works'
-    const brief = away ?? (stand === 'limit' ? `at its limit until ${whenOf(until!, now, tz)}` : stand === 'vacation' ? vacationWords(off!, now, tz) : left)
-    const why = stand === 'vacation' ? vacationWhy(off!) : ''
-    return { id, role: roleOf(s.team, id), mode, stand, can: stand === 'works', until: stand === 'limit' ? until : stand === 'vacation' ? off!.until : null, brief, why, is: why ? `${brief}: ${why}` : brief }
+    const stand: Stand = away ? 'away' : off?.by === 'hand' ? 'vacation' : until !== null ? 'limit' : off ? (off.by === 'wolf' ? 'waits' : 'vacation') : 'works'
+    const rests = stand === 'vacation' || stand === 'waits' ? off : null
+    const brief = away ?? (stand === 'limit' ? `at its limit until ${whenOf(until!, now, tz)}` : rests ? vacationWords(rests, now, tz) : left)
+    const why = rests ? vacationWhy(rests) : ''
+    return { id, role: roleOf(s.team, id), mode, stand, can: stand === 'works', until: stand === 'limit' ? until : rests?.until ?? null, brief, why, is: why ? `${brief}: ${why}` : brief, lead }
   })
 }
 
@@ -110,27 +121,42 @@ const standIn = (had: string, id: PlanId): string | undefined => had.split(' ').
 
 /** One of them as the lead reads it. */
 export const mateWords = (m: Mate): string =>
-  `${m.id} (${PLAN_NAME[m.id]}): ${m.stand === 'works' ? `can be given work, ${m.is}` : m.stand === 'vacation' ? `${m.is}. Give it nothing meanwhile` : `cannot just now, ${m.is}`}. ${m.role}`
+  `${m.id} (${PLAN_NAME[m.id]}): ${m.stand === 'works' ? `can be given work, ${m.is}` : m.stand === 'waits' ? 'waits while you work alone. Give it nothing meanwhile' : m.stand === 'vacation' ? `${m.is}. Give it nothing meanwhile` : `cannot just now, ${m.is}`}. ${m.role}`
+
+/** The lead works alone, and what it is to know then; '' where it does not. One put to work by hand works all the same, and why another does not is nothing to it now. */
+const aloneNow = (all: readonly Mate[]): string => {
+  if (!all.some((m) => m.stand === 'waits')) return ''
+  const can = all.filter((m) => m.can).map((m) => PLAN_NAME[m.id])
+  return `${all[0].lead}${can.length ? ` Only ${can.join(' and ')} can be given work all the same.` : ''}`
+}
 
 /**
  * What a conversation has not heard yet of who works; `had` is what it knew, '' for one that was told nothing: then only
  * who does not. Everybody else in a word, or it would have to ask.
  */
 export function teamNews(had: string, all: readonly Mate[]): string {
-  const news = all.filter((m) => (standIn(had, m.id) ?? 'works') !== m.stand || (had !== '' && standIn(had, m.id) === undefined))
-  if (!news.length) return ''
+  const alone = aloneNow(all)
+  const was = had.includes(':waits')
+  if (alone) return was && all.every((m) => m.can === (standIn(had, m.id) === 'works')) ? '' : alone
+  // It worked alone until now, and heard nothing of the others that was of any use to it.
+  const knew = was ? '' : had
+  const first = was ? all[0]?.lead || 'You no longer work alone: hand every piece another can do to it.' : had ? '' : all[0]?.lead ?? ''
+  const news = all.filter((m) => (standIn(knew, m.id) ?? 'works') !== m.stand || (knew !== '' && standIn(knew, m.id) === undefined))
+  if (!news.length && !first) return ''
   const works = all.filter((m) => m.can && !news.includes(m)).map((m) => PLAN_NAME[m.id])
   return [
+    first,
     ...news.map((m) => {
       const name = PLAN_NAME[m.id]
-      if (m.stand === 'works') return standIn(had, m.id) === undefined ? `${name} is on the team now.` : `${name} is back to work.`
+      if (m.stand === 'works') return standIn(knew, m.id) === undefined ? `${name} is on the team now.` : `${name} is back to work.`
       return m.stand === 'away' ? `${name} cannot be given work just now: ${m.is}.` : `${name} is ${m.is}. Give it nothing until then.`
     }),
     works.length ? `${works.join(' and ')} ${works.length > 1 ? 'work' : 'works'}.` : all.some((m) => m.can) ? '' : 'Nobody is left to hand work to, so do it yourself.',
   ].filter(Boolean).join(' ')
 }
 /** The same in one go, for a conversation that begins. */
-export const teamNow = (all: readonly Mate[]): string => (all.length ? `Just now: ${all.map((m) => `${m.id} ${m.stand === 'works' ? 'works' : m.stand === 'away' ? `cannot (${m.is})` : `is ${m.is}`}`).join('; ')}.` : '')
+export const teamNow = (all: readonly Mate[]): string => aloneNow(all)
+  || (all.length ? `${all[0].lead ? `${all[0].lead} ` : ''}Just now: ${all.map((m) => `${m.id} ${m.stand === 'works' ? 'works' : m.stand === 'away' ? `cannot (${m.is})` : `is ${m.is}`}`).join('; ')}.` : '')
 
 /**
  * Who works, as a tool each, named by it. Claude Code tells its model of tools that come and go in the middle of its work,
@@ -140,6 +166,7 @@ export const teamNow = (all: readonly Mate[]): string => (all.length ? `Just now
  */
 const STANDS: Record<Stand, { name: string; says: (who: string) => string }> = {
   works: { name: 'works', says: (who) => `${who} works: it can be given pieces of work. This says how much of its plan is left and which models it has.` },
+  waits: { name: 'waits_while_you_work_alone', says: (who) => `You work alone just now, and ${who} waits: do the work yourself and give it none. This says what that goes by.` },
   vacation: { name: 'is_on_vacation', says: (who) => `${who} is on vacation: give it no work. This says until when, and why.` },
   limit: { name: 'is_at_its_limit', says: (who) => `${who} is at the limit of its plan: give it no work. This says until when.` },
   away: { name: 'is_away', says: (who) => `${who} cannot be asked on this computer just now. This says why.` },
@@ -211,20 +238,25 @@ export const jobModel = (j: Pick<TeamJob, 'model' | 'modelName' | 'effort'>): st
 // ---- what the lead is told ----
 
 export const TEAM_SERVER = 'mayorly-team'
+/** What the mode is, first of all: whose plan is to be used up first turns the whole of it round. */
+const BRIEF: Record<TeamSettings['auto'], string> = {
+  balanced: 'Orchestrator mode is on in Mayorly. Think of the person as the CEO and of yourself as the CTO: they say what they want, you decide who does what. They pay for other AI plans by the month too, which reset unused, and want those used before yours. So spend your own usage on planning, splitting and checking, and hand every piece another can do to it with `delegate`.',
+  wolf: 'Orchestrator mode is on in Mayorly, and you are its lone wolf: the person wants your own plan used as much as it can be. While your week is under its mark (the share of it that is over) you work alone: do it all yourself, and hand out nothing. Once you are past it your team is open, until the mark has caught up: then you are the CTO, who plans, splits and checks, and hands every piece another can do to it with `delegate`. The names of this server\'s other tools say which it is, and change as it does.',
+}
 /** Beside the tools, in every conversation of the lead's while the mode is on. */
 export const teamBrief = (t: TeamSettings, askers: readonly Asker[]): string => {
   const others = askers.filter((a) => a.on && a.id !== t.lead).flatMap((a) => PLAN_IDS.find((id) => id === a.id) ?? [])
-  return `Orchestrator mode is on in Mayorly. Think of the person as the CEO and of yourself as the CTO: they say what they want, you decide who does what. They pay for other AI plans by the month too, which reset unused, and want those used before yours. So spend your own usage on planning, splitting and checking, and hand every piece another can do to it with \`delegate\`.
+  return `${BRIEF[t.auto]}
 
 Your team, in the order the person wants them used:
 ${others.map((id) => `- ${id} (${PLAN_NAME[id]}): ${roleOf(t, id)}`).join('\n') || '- nobody just now: do it yourself'}
 
-How:
+How${t.auto === 'wolf' ? ', while it is open' : ''}:
 - A quick question or a change of a few lines needs no team. Anything with research, more than one part or a lot to write does.
 - They see nothing of this conversation. Give each the goal, what it has to know, the files and what done looks like, and what to leave alone.
 - Hand over pieces that do not need each other at the same time, and never two that write in the same files.
 - \`check\` waits until one of them is through. Look at what came back yourself before you build on it; \`follow_up\` has the same one mend it.
-- Mayorly sends one on vacation while its plan is ahead of its week, and has the next one go on when a plan runs out. The names of this server's other tools say who works, and change as that does: give nothing to one on vacation.
+- Mayorly sends one on vacation while its plan is ahead of its week, and has the next one go on when a plan runs out. ${t.auto === 'wolf' ? 'Give' : 'The names of this server\'s other tools say who works, and change as that does: give'} nothing to one on vacation.
 - The order and the roles are where the person would start. Who does it (\`to\`), with which \`model\` and how much \`effort\`, is your call each time: the strongest for what is hard or costly to get wrong, a quick one for small things. \`team\` lists them.
 - Nobody left: do it yourself, and say so.
 - Tell the person in a line who is on what, and at the end what came of it.`

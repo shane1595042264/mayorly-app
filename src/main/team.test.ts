@@ -23,7 +23,7 @@ vi.mock('node:os', async (real) => ({ ...(await real<typeof import('node:os')>()
 const { changedIn, makeTeam } = await import('./team')
 
 type Do = (w: Work, prompt: string, tell: (b: WorkBit) => void, signal: AbortSignal) => Promise<{ result: string; session: string | null }>
-const settings = (over: Partial<TeamSettings> = {}): TeamSettings => ({ on: true, lead: 'claude', roles: { claude: '', chatgpt: '', gemini: '' }, work: { claude: 'auto', chatgpt: 'auto', gemini: 'auto' }, ...over })
+const settings = (over: Partial<TeamSettings> = {}): TeamSettings => ({ on: true, lead: 'claude', roles: { claude: '', chatgpt: '', gemini: '' }, auto: 'balanced', work: { claude: 'auto', chatgpt: 'auto', gemini: 'auto' }, ...over })
 const ALL: Asker[] = [{ id: 'gemini', on: true }, { id: 'chatgpt', on: true }, { id: 'claude', on: true }]
 const until = (signal: AbortSignal) => new Promise<never>((_y, no) => signal.addEventListener('abort', () => no(new Error('stopped'))))
 
@@ -315,7 +315,8 @@ describe('who works', () => {
     const l = await lead(t)
     const hello = await l.call('initialize', { protocolVersion: '2025-06-18' })
     expect(hello.result.capabilities).toEqual({ tools: { listChanged: true } })
-    expect(hello.result.instructions).toMatch(/\n\nJust now: gemini works; chatgpt works\.$/)
+    // Near the top: Claude Code cuts what is over two kilobytes.
+    expect(hello.result.instructions.split('\n\n').slice(0, 2)).toEqual([expect.stringMatching(/^Orchestrator mode is on/), 'Just now: gemini works; chatgpt works.'])
     expect(await names(l)).toEqual(['gemini_works', 'chatgpt_works'])
     used = 80
     let heard = l.note()
@@ -380,6 +381,91 @@ describe('who works', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('leader lone wolf', () => {
+  const WEEK = 168 * 3_600_000
+  const plan = (id: PlanUsage['id'], used: number, over: number, at = Date.now()): PlanUsage => ({ id, is: 'ready', plan: 'Pro', key: 'pro', at, limits: [{ id: 'week', name: 'Week', used, resetsAt: at + WEEK * (1 - over / 100), windowMs: WEEK, main: true }] })
+  const view = (...plans: PlanUsage[]): UsageView => ({ plans, spells: null, reading: [] })
+  const wolf = (over: Partial<TeamSettings> = {}) => settings({ auto: 'wolf', ...over })
+  const door = async (t: ReturnType<typeof make>) => {
+    await t.team.settle()
+    return async (name: string, args: object = {}, who = '') => (await t.team.door(readFileSync(t.at.key, 'utf8'), JSON.stringify({ name, args, who })))!
+  }
+
+  it('nobody is given anything while the lead is under its mark, and it is told why once', async () => {
+    let work = settings().work
+    const t = make({}, { team: () => wolf({ work }), usage: () => view(plan('claude', 16, 39), plan('gemini', 10, 70), plan('chatgpt', 10, 70)) })
+    const ask = await door(t)
+    const says = 'You work alone just now, since the person wants your own plan used first: 16% of your week is used, and its mark is at 39%. Do the work yourself, and hand out nothing until you are past your mark.'
+    expect(await ask('delegate', { title: 'Build', task: 'Build it.', folder: project, to: 'chatgpt' }, 'A')).toEqual({ bad: true, text: `Not handed on. ${says} The person can put one to work all the same on Mayorly's AI tab.` })
+    expect((await ask('team', {}, 'A')).text).toMatch(new RegExp(`^${says}\n\ngemini \\(Gemini\\): waits while you work alone\\. Give it nothing meanwhile\\.`))
+    expect((await ask('gemini_waits_while_you_work_alone', {}, 'A')).text).toContain(says)
+    expect((await ask('news', {}, 'A')).text).toBe('')
+    expect((await ask('news', {}, 'B')).text).toBe(`Orchestrator mode in Mayorly: ${says}`)
+    expect(t.got).toEqual([])
+    // By hand one works all the same.
+    work = { ...work, gemini: 'on' }
+    expect((await ask('delegate', { title: 'Look', task: 'Look it up.', folder: project }, 'A')).text).toMatch(/^\[w1\] Gemini has started on it\./)
+    expect((await ask('news', {}, 'B')).text).toBe(`Orchestrator mode in Mayorly: ${says} Only Gemini can be given work all the same.`)
+  })
+
+  it('goes by what the lead has used by now: its own plan is read again with the others before one is picked', async () => {
+    let claude = 38
+    const read: string[] = []
+    const t = make({}, { team: () => wolf(), usage: () => view(plan('claude', claude, 39), plan('gemini', 10, 70), plan('chatgpt', 80, 70)), fresh: async (ids) => { read.push(ids.join()); claude = 41 } })
+    const ask = await door(t)
+    expect((await ask('delegate', { title: 'Build', task: 'Build it.', folder: project, to: 'chatgpt' })).text).toMatch(/^\[w1\] Gemini has started on it\. Not ChatGPT, which is on vacation until /)
+    expect(read[0]).toBe('gemini,chatgpt,claude')
+  })
+
+  it('a conversation that is open hears there and then that its team is open, and that it is alone again', async () => {
+    let claude = 16
+    const t = make({}, { team: () => wolf(), usage: () => view(plan('claude', claude, 39), plan('gemini', 10, 70), plan('chatgpt', 80, 70)) })
+    const l = await lead(t)
+    const hello = await l.call('initialize', { protocolVersion: '2025-06-18' })
+    expect(hello.result.instructions.split('\n\n').slice(0, 2)).toEqual([expect.stringMatching(/you are its lone wolf/), expect.stringMatching(/^You work alone just now, /)])
+    const names = async () => ((await l.call('tools/list')).result.tools as { name: string }[]).map((x) => x.name).slice(5)
+    expect(await names()).toEqual(['gemini_waits_while_you_work_alone', 'chatgpt_waits_while_you_work_alone'])
+    for (const [used, tools] of [[40, ['gemini_works', 'chatgpt_is_on_vacation']], [39, ['gemini_waits_while_you_work_alone', 'chatgpt_waits_while_you_work_alone']]] as const) {
+      const heard = l.note()
+      claude = used
+      t.team.stand()
+      await heard
+      expect(await names()).toEqual(tools)
+    }
+    expect(l.notes).toEqual(['notifications/tools/list_changed', 'notifications/tools/list_changed'])
+  })
+
+  it('is looked at again in the minute the mark has caught up with the lead, by a new reading', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 31, 18) })
+    try {
+      const at = Date.now()
+      let used = 41
+      const read: string[] = []
+      const t = make({}, { team: () => wolf(), usage: () => view(plan('claude', used, 39, at), plan('gemini', 10, 70, at)), fresh: async (ids) => { read.push(ids.join()); if (read.length === 1) used = 42 } })
+      t.team.stand()
+      const stands = async () => (await door(t).then((ask) => ask('stand', { had: '', lead: 'claude' }))).sign
+      expect(await stands()).toBe('claude gemini:works chatgpt:works')
+      // Two points of a week. It went on working meanwhile: another one.
+      await vi.advanceTimersByTimeAsync(0.02 * WEEK + 2_000)
+      expect([read, await stands()]).toEqual([['claude'], 'claude gemini:works chatgpt:works'])
+      await vi.advanceTimersByTimeAsync(0.01 * WEEK + 2_000)
+      expect([read, await stands()]).toEqual([['claude', 'claude'], 'claude gemini:waits chatgpt:waits'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('what the lead is told is written anew as the way is turned round', async () => {
+    let auto: TeamSettings['auto'] = 'balanced'
+    const t = make({}, { team: () => settings({ auto }) })
+    await t.team.settle()
+    expect(readFileSync(t.at.script, 'utf8')).not.toContain('you are its lone wolf')
+    auto = 'wolf'
+    await t.team.settle()
+    expect(readFileSync(t.at.script, 'utf8')).toContain('you are its lone wolf')
   })
 })
 

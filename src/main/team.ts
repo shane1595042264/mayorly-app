@@ -12,6 +12,7 @@ import {
   type AiSession, type LeadId, type TeamJob, type TeamView, type Work, type WorkBit, type Wrote,
 } from '../shared/team'
 import type { UsageView } from '../shared/usage'
+import { wolfOf } from '../shared/vacation'
 import { AGENT_DIR, AGENT_PORT } from './agents'
 import { findNode } from './claudehook'
 import { log } from './log'
@@ -22,7 +23,7 @@ import { log } from './log'
 // plan (plans.ts, `work`), in the person's order, and the next one where one is at its limit. What was handed over is kept
 // beside the save (team.json), on this computer alone.
 //
-// Who works changes on its own (shared/vacation.ts), and every conversation of the lead's is to know it at once, those that
+// Who works changes on its own (shared/vacation.ts), or whether anybody but the lead does, and every conversation of the lead's is to know it at once, those that
 // were open before included. So the script holds a request at the door, and as that is answered its list of tools changes,
 // which Claude Code tells its model of there and then; whatever the lead asks is answered with what is new; and the hook at
 // each prompt (agents.ts), which is a file read anew each time, brings it to one whose script is older than all this.
@@ -157,9 +158,9 @@ async function hear(line) {
   try { m = JSON.parse(line) } catch { return }
   if (m.id === undefined || !m.method) return
   if (m.method === 'initialize') {
-    // A moment for who works, which is told along with the rest.
+    // A moment for who works, which stands near the top: what is over two kilobytes is cut off by the lead's program.
     for (let i = 0; i < 20 && !mate && !now.sign; i++) await pause(50)
-    return say({ id: m.id, result: { protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: { listChanged: true } }, serverInfo: { name: ${JSON.stringify(TEAM_SERVER)}, title: "Mayorly's team", version: '1' }, ...(mate ? {} : { instructions: BRIEF + (now.says ? '\\n\\n' + now.says : '') }) } })
+    return say({ id: m.id, result: { protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: { listChanged: true } }, serverInfo: { name: ${JSON.stringify(TEAM_SERVER)}, title: "Mayorly's team", version: '1' }, ...(mate ? {} : { instructions: now.says ? BRIEF.replace('\\n\\n', () => '\\n\\n' + now.says + '\\n\\n') : BRIEF }) } })
   }
   if (m.method === 'ping') return say({ id: m.id, result: {} })
   if (m.method === 'tools/list') {
@@ -266,13 +267,15 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
 
   /**
    * Looked at whenever the settings, the plans or what is left of them change, and in the minute somebody's vacation or
-   * limit is over: then it is read again first, since it may have been used elsewhere meanwhile.
+   * limit is over, or the mark has caught up with a lone wolf: then it is read again first, since it may have been used
+   * elsewhere meanwhile.
    */
   function stand() {
     const all = team()
     const is = sign(all)
     clearTimeout(back)
-    const soon = all.flatMap((m) => (m.until === null ? [] : { id: m.id, at: m.until })).sort((a, b) => a.at - b.at)[0]
+    const wolf = wolfOf(o.team(), o.usage(), now())
+    const soon = [...all, ...(wolf ? [{ id: wolf.lead, until: wolf.until }] : [])].flatMap((m) => (m.until === null ? [] : { id: m.id, at: m.until })).sort((a, b) => a.at - b.at)[0]
     // A timer takes 24 days at most, and none that is over in a moment is looked at over and over.
     if (soon && !closing) back = setTimeout(() => void o.fresh([soon.id], 60_000).catch(() => {}).then(stand), Math.min(2_000_000_000, Math.max(1_000, soon.at - now() + 1_000)))
     if (is === stood) return
@@ -301,8 +304,10 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
   }
   /** Those who go by their pace, read again before one of them is picked; what was known has to do where that takes long. */
   async function readAgain(): Promise<void> {
-    const ids = team().filter((m) => m.mode === 'auto' && m.stand !== 'away').map((m) => m.id)
+    const ids: PlanId[] = team().filter((m) => m.mode === 'auto' && m.stand !== 'away').map((m) => m.id)
     if (!ids.length) return
+    // They wait for a lone wolf, whose own plan says whether they work.
+    if (o.team().auto === 'wolf') ids.push(o.team().lead)
     let t: NodeJS.Timeout | undefined
     await Promise.race([o.fresh(ids, FRESH_MS).catch(() => {}), new Promise((done) => { t = setTimeout(done, READ_MS) })])
     clearTimeout(t)
@@ -441,8 +446,11 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     return { text: `[${id}] ${PLAN_NAME[order[0]]}${jobModel(job(id)!)} has started on it.${named} Go on with something else, or wait with check.` }
   }
 
-  const nobody = (all: ReturnType<typeof team>): string =>
-    `Nobody is left to do it: ${all.map((m) => `${PLAN_NAME[m.id]} is ${m.is}`).join(', ') || 'no other AI is on in Mayorly'}. Do it yourself.${all.some((m) => m.stand === 'vacation') ? ' The person can put one to work all the same on Mayorly\'s AI tab.' : ''}`
+  const nobody = (all: ReturnType<typeof team>): string => {
+    const alone = all.some((m) => m.stand === 'waits')
+    const why = alone ? `Not handed on. ${all[0].lead}` : `Nobody is left to do it: ${all.map((m) => `${PLAN_NAME[m.id]} is ${m.is}`).join(', ') || 'no other AI is on in Mayorly'}. Do it yourself.`
+    return `${why}${alone || all.some((m) => m.stand === 'vacation') ? ' The person can put one to work all the same on Mayorly\'s AI tab.' : ''}`
+  }
 
   async function follow(a: Json): Promise<Answer> {
     const j = job(a.id)
@@ -535,7 +543,7 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
       : name === 'stop' ? (stop(str(args.id, 40)) ? { text: 'It is stopping.' } : bad('That does not run.')) : bad('There is no such tool.')
     // One that goes on waiting in a shell reads no answer but the last.
     const also = from && !is.more && news(from)
-    return also ? { ...is, text: `${is.text}\n\n${also}` } : is
+    return also && !is.text.includes(also) ? { ...is, text: `${is.text}\n\n${also}` } : is
   }
   /** The team as it stands, or one of it. */
   async function who(one: PlanId | null, from: string): Promise<Answer> {
@@ -546,6 +554,7 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     const all = team().filter((m) => !one || m.id === one)
     if (one && !all.length) return { text: `${PLAN_NAME[one]} is not on the team: it leads, or it is off on Mayorly's AI tab.` }
     return { text: [
+      ...(all[0]?.lead ? [`${all[0].lead}\n`] : []),
       ...all.map((m) => {
         const p = o.plans.status().find((p) => p.id === m.id)
         const models = m.can && p ? teamModels(p) : ''
@@ -629,8 +638,8 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
       by = [t, askers]
       stand()
     }
-    // Who works is asked for at the door; what is written down here says only who leads, and what each is for.
-    const want = JSON.stringify([t.on, t.lead, t.roles, askers.map((a) => [a.id, a.on])])
+    // Who works is asked for at the door; what is written down here says only who leads, what each is for, and whose plan comes first.
+    const want = JSON.stringify([t.on, t.lead, t.roles, t.auto, askers.map((a) => [a.id, a.on])])
     if (want === is) return doing
     const first = is === null
     is = want

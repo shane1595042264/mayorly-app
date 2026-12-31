@@ -98,6 +98,70 @@ describe('who is on vacation', () => {
   })
 })
 
+describe('leader lone wolf', () => {
+  const askers = [{ id: 'gemini', on: true }, { id: 'chatgpt', on: true }, { id: 'claude', on: true }]
+  const wolf = { ...team, auto: 'wolf' as const }
+  /** What Claude has used of a week that is 70% over, and the others. */
+  const all = (claude: number, work: Partial<typeof team.work> = {}, chatgpt = 81, t: typeof team = wolf) =>
+    mates({ team: { ...t, work: { ...t.work, ...work } }, askers, plans: plans(), usage: usage(used('claude', claude), used('gemini', 20), used('chatgpt', chatgpt)) }, NOW, 'America/Chicago')
+  const ALONE = 'You work alone just now, since the person wants your own plan used first: 40% of your week is used, and its mark is at 70%. Do the work yourself, and hand out nothing until you are past your mark.'
+  const OPEN = 'You are past your own mark (75% of your week is used, and its mark is at 70%), so your team is open until today 10 PM.'
+
+  it('nobody else gets anything while the lead is under its mark, but for one put to work by hand', () => {
+    expect(all(40).map((m) => [m.id, m.stand, m.can, m.until])).toEqual([['gemini', 'waits', false, null], ['chatgpt', 'waits', false, null]])
+    expect(all(40)[0]).toMatchObject({ brief: 'waiting while Claude works alone', why: "40% of Claude's week is used, and its mark is at 70%" })
+    expect(whoNext(all(40), 'gemini')).toEqual([])
+    expect(whoNext(all(40, { chatgpt: 'on' }), 'gemini')).toEqual(['chatgpt'])
+    // Past it, each goes by its own again.
+    expect(all(75).map((m) => m.stand)).toEqual(['works', 'vacation'])
+    expect(all(75, {}, 60).map((m) => m.stand)).toEqual(['works', 'works'])
+    // What keeps one from working anyway is said rather than that it waits.
+    expect(all(40, { gemini: 'off' }, 100).map((m) => m.stand)).toEqual(['vacation', 'limit'])
+  })
+
+  it('an open conversation hears that it works alone, and of the others only what is of use to it then', () => {
+    expect(teamNews('', all(40))).toBe(ALONE)
+    expect(teamNews('gemini:works chatgpt:vacation', all(40))).toBe(ALONE)
+    expect(teamNow(all(40))).toBe(ALONE)
+    // Once: its figures move on, and one that is at its limit now was not to be given anything before.
+    expect(teamNews(standing(all(40)), all(55))).toBe('')
+    expect(teamNews(standing(all(40)), all(40, {}, 100))).toBe('')
+    expect(teamNews(standing(all(40)), all(40, { gemini: 'on' }))).toBe(`${ALONE} Only Gemini can be given work all the same.`)
+  })
+
+  it('and that its team is open once it is past its mark, with who works then', () => {
+    const says = `${OPEN} ChatGPT is on vacation until tomorrow 8:04 AM: 81% of its week is used, and its mark is at 70%. Give it nothing until then. Gemini works.`
+    expect(teamNews(standing(all(40)), all(75))).toBe(says)
+    expect(teamNews('', all(75))).toBe(says)
+    expect(teamNews(standing(all(40)), all(75, {}, 60))).toBe(`${OPEN} Gemini and ChatGPT work.`)
+    expect(teamNews(standing(all(75)), all(76))).toBe('')
+    expect(teamNow(all(75))).toMatch(/^You are past your own mark .* Just now: gemini works; chatgpt is on vacation until /)
+    // Turned to the other way in the middle of it.
+    expect(teamNews(standing(all(40)), all(40, {}, 60, team))).toBe('You no longer work alone: hand every piece another can do to it. Gemini and ChatGPT work.')
+    expect(teamNews(standing(all(40, {}, 60, team)), all(40, {}, 60))).toBe(ALONE)
+  })
+
+  it("its tools' names say so, within the 64 letters there are", () => {
+    const tools = standTools(all(40))
+    expect(tools.map((t) => t.name)).toEqual(['gemini_waits_while_you_work_alone', 'chatgpt_waits_while_you_work_alone'])
+    expect(standTools(all(55))).toEqual(tools)
+    for (const { name } of tools) expect(`mcp__mayorly-team__${name}`.length).toBeLessThanOrEqual(64)
+    expect(standToolOf('chatgpt_waits_while_you_work_alone')).toBe('chatgpt')
+    expect(mateWords(all(40)[0])).toMatch(/^gemini \(Gemini\): waits while you work alone\. Give it nothing meanwhile\. Gathers/)
+  })
+
+  it('the lead is told whose plan comes first, in what Claude Code reads of it, and the skill says the same', () => {
+    const b = teamBrief(wolf, askers)
+    expect(b).toMatch(/lone wolf: the person wants your own plan used as much as it can be/)
+    expect(b).not.toMatch(/want those used before yours/)
+    expect(teamBrief(team, askers)).toMatch(/want those used before yours/)
+    // How it stands goes in after the first paragraph, and both before the two kilobytes are over.
+    expect(b.indexOf('\n\n') + teamNow(all(75)).length).toBeLessThan(1_000)
+    expect(b.length).toBeLessThan(2_000)
+    expect(teamSkill(wolf, askers, 'node', 'team.cjs')).toContain('you are its lone wolf')
+  })
+})
+
 describe('where they work', () => {
   it("a project's own folder, never the whole home or what belongs to the system and the programs", () => {
     const home = '/Users/sam'

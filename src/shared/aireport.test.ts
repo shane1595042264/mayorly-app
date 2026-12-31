@@ -55,6 +55,8 @@ describe("the AI plans on the phone", () => {
     const [mac] = computersOf(JSON.parse(JSON.stringify({ computers: [{ device: 'mac', at: NOW, report }] })))
     expect(mac.off).toEqual([{ id: 'chatgpt', until: NOW + H }, { id: 'gemini', until: null }])
     expect(computersOf({ computers: [{ device: 'mac', at: NOW, report: { off: [{ id: 'grok' }, 4, { id: 'claude', until: 'soon' }] } }] })[0].off).toEqual([{ id: 'claude', until: null }])
+    // One that waits while the lead works alone, by who that is.
+    expect(computersOf({ computers: [{ device: 'mac', at: NOW, report: { off: [{ id: 'gemini', until: null, lead: 'claude' }, { id: 'chatgpt', until: null, lead: 'grok' }] } }] })[0].off).toEqual([{ id: 'gemini', until: null, lead: 'claude' }, { id: 'chatgpt', until: null }])
   })
 
   it('reads what a stranger or another build wrote without falling over it', () => {

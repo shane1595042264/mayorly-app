@@ -261,6 +261,13 @@ describe('finding it', () => {
     expect(step).toMatchObject({ do: 'act', says: 'ChatGPT on the team: On vacation', action: { type: 'settings/update', patch: { team: { ...s.settings.team, work: { ...s.settings.team.work, chatgpt: 'off' } } } } })
   })
 
+  it('sets what the team goes by, by the name of either way', () => {
+    for (const w of ['leader lone wolf', 'lone wolf', 'Lone wolf mode']) expect(top(w), w).toMatchObject({ command: { id: 'set:team.auto' }, value: 'wolf' })
+    expect(top('balanced mode')).toMatchObject({ command: { id: 'set:team.auto' }, value: 'balanced' })
+    const s = state()
+    expect(stepOf(s, 'set:team.auto', MAC, 0, 'wolf')).toMatchObject({ do: 'act', action: { type: 'settings/update', patch: { team: { ...s.settings.team, auto: 'wolf' } } } })
+  })
+
   it('puts what is done often first among equals', () => {
     const uses = (x: string) => (x === 'set:text.plus' ? 20 : 0)
     expect(searchCommands(commandsOf(state(), MAC), 'text size', uses)[0].command.id).toBe('set:text.plus')

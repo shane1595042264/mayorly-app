@@ -12,7 +12,8 @@ import { pace } from './pace'
 // None of it asks a model, so none of it uses anything up. And when Skydive listens, since nobody says how much of
 // ChatGPT's week that took: which apps have the microphone is what the eye break's reader tells anyway (busywatch.ts).
 // Read when the AI tab opens, else every half hour while somebody is there, and more often as a week ends or while one of
-// them works for another (team.ts). What was read is kept beside the save (usage.json), on this computer alone.
+// them works for another (team.ts). A lone wolf, whom the others wait for, is read with nobody there too, for as long as it
+// goes on being used. What was read is kept beside the save (usage.json), on this computer alone.
 
 const MIN = 60_000
 /** The tab is open, or Read again was pressed: a reading this old is made again. */
@@ -22,6 +23,8 @@ const ALONE_MS = 30 * MIN
 const SOON_MS = 15 * MIN
 /** While it works for another one: a good part of a week can go in an hour. A little under the round, which comes a moment early now and then. */
 const BUSY_MS = 4 * MIN
+/** One whose figures have not moved for this long is not at work: they come in whole percents of a week. */
+const USED_MS = 2 * 60 * MIN
 /** The Gemini app's page opens a tab for a few seconds, in the back, so that is seldom: the tab is open, by itself, as its week ends. */
 const PAGE_MS = { open: 10 * MIN, alone: 6 * 60 * MIN, soon: 90 * MIN }
 /** Pressed again and again it reads no oftener. */
@@ -39,6 +42,8 @@ export interface UsageDeps {
   changed(v: UsageView): void
   /** Those that work for another one now, or did a moment ago. */
   busy?(): UsageId[]
+  /** The one that works alone until it is past its mark (vacation.ts), and whether that may be soon. */
+  wolf?(): { id: UsageId; near: boolean } | null
   /** Somebody is there and may be told something now. */
   free(): boolean
   /** They want a word before a week resets unused. */
@@ -71,6 +76,8 @@ export function makeUsage(o: UsageDeps): Usage {
   let said: Said = kept.said && typeof kept.said === 'object' ? kept.said : {}
   const tried: Record<UsageId, number> = { claude: -Infinity, chatgpt: -Infinity, gemini: -Infinity }
   const reading = new Map<UsageId, Promise<void>>()
+  /** When more of it was seen used than before; a start says nothing of whether it is at work, so it may be. */
+  const grew: Record<UsageId, number> = { claude: now(), chatgpt: now(), gemini: now() }
   /** When the Gemini app's page was opened last. */
   let paged = -Infinity
   let timer: NodeJS.Timeout | undefined
@@ -118,6 +125,8 @@ export function makeUsage(o: UsageDeps): Usage {
       const was = plans[id]
       const next = newer(was, is)
       plans = { ...plans, [id]: next }
+      const [had, has] = [was, next].map((x) => x.limits.find((l) => l.main)?.used)
+      if (had !== undefined && has !== undefined && has > had) grew[id] = now()
       for (const l of next.limits) {
         if (l.early && l.early.at !== was.limits.find((x) => x.id === l.id)?.early?.at) log.info('[usage]', `${USAGE_NAME[id]}'s ${l.name.toLowerCase()} began anew early, ${Math.round(l.early.used)}% was used.`)
       }
@@ -139,10 +148,13 @@ export function makeUsage(o: UsageDeps): Usage {
   }
 
   async function round() {
-    if (!o.free()) return
-    const busy = o.busy?.() ?? []
+    const free = o.free()
+    const wolf = o.wolf?.() ?? null
+    const used = wolf && now() - grew[wolf.id] < USED_MS ? wolf : null
+    if (!free && !used) return
+    const busy = [...(o.busy?.() ?? []), ...(used?.near ? [used.id] : [])]
     const alone = battery() ? 2 * ALONE_MS : ALONE_MS
-    await some(stale((id) => (busy.includes(id) ? BUSY_MS : endsSoon(plans[id], now()) ? SOON_MS : alone)), byItself())
+    await some(stale((id) => (busy.includes(id) ? BUSY_MS : endsSoon(plans[id], now()) ? SOON_MS : alone)).filter((id) => free || id === used!.id), byItself())
     if (!o.free() || !o.wants()) return
     // Never by a reading that is hours old: it may all have been used since.
     const fresh = USAGE_IDS.map((id) => plans[id]).filter((p) => p.is === 'ready' && p.at !== null && now() - p.at < 2 * 60 * MIN)

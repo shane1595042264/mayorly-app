@@ -169,6 +169,33 @@ describe('by itself', () => {
     await pass(10 * HOUR)
     expect(s.ask.mock.calls.length).toBe(9)
   })
+  it('reads a lone wolf with nobody there too, for as long as it goes on being used, and often as it comes near its mark', async () => {
+    let near = false
+    const s = shell({ free: () => false, wolf: () => ({ id: 'claude', near }) })
+    const asked = (id: string) => s.ask.mock.calls.filter(([x]) => x === id).length
+    s.u.start()
+    await pass(61 * 60_000)
+    // Every half hour, and nobody else: they wait for it.
+    expect([asked('claude'), asked('chatgpt'), asked('gemini'), s.gemini.mock.calls.length]).toEqual([3, 0, 0, 0])
+    near = true
+    await pass(30 * 60_000)
+    expect(asked('claude')).toBe(9)
+    // Two hours in which it did not move: nothing works there any more.
+    await pass(31 * 60_000)
+    const last = asked('claude')
+    await pass(8 * HOUR)
+    expect(asked('claude') - last).toBeLessThan(2)
+  })
+  it('goes on with it for as long as more of it is used', async () => {
+    const s = shell({ free: () => false, wolf: () => ({ id: 'claude', near: false }) })
+    s.u.start()
+    for (let h = 1; h <= 6; h++) {
+      await pass(HOUR)
+      s.answers.claude = claude(40 + h, 60 * HOUR)
+    }
+    expect(s.u.view().plans[0].limits[0].used).toBe(45)
+    expect(s.ask.mock.calls.every(([id]) => id === 'claude')).toBe(true)
+  })
   it('reads half as often on a battery', async () => {
     const s = shell({ battery: () => true })
     s.u.start()

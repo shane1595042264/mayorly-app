@@ -118,7 +118,7 @@ import { apiRequest, apiSaid, type ApiAsk, type ApiSaid } from '../shared/api'
 import { geminiHere, geminiInAside, makeUsage, SKYDIVE_MS, skydiveHere } from './usage'
 import { withNames } from '../shared/ai/round'
 import { USAGE_PAGE, planBars, type UsageId } from '../shared/usage'
-import { vacationIn } from '../shared/vacation'
+import { nearMark, vacationIn, wolfOf } from '../shared/vacation'
 import { makeAis } from './ais'
 import { aiReporter } from './aireport'
 import { sentTitles } from '../shared/aireport'
@@ -675,6 +675,9 @@ function boot() {
   // When somebody last typed a prompt that a plan paid for: one of the team left to its pace is read more often then, since
   // that is what sends it on vacation.
   const typedTo = new Map<PlanId, number>()
+  /** The team as it is here now: none where Premium is not. */
+  const teamNow = () => (clerk.locked ? { ...engine.state.settings.team, on: false } : engine.state.settings.team)
+  const wolfNow = () => wolfOf(teamNow(), usage.view(), Date.now())
   const usage = makeUsage({
     dataDir,
     ask: (id) => plans.usage(id),
@@ -684,8 +687,12 @@ function boot() {
       const { on, lead, work } = engine.state.settings.team
       return [
         ...team.view().jobs.filter((j) => j.state === 'runs' || Date.now() - (j.endedAt ?? 0) < 6 * 60_000).map((j) => j.by),
-        ...(on ? [...typedTo].filter(([id, at]) => id !== lead && work[id] === 'auto' && Date.now() - at < 10 * 60_000).map(([id]) => id) : []),
+        ...(on ? [...typedTo].filter(([id, at]) => (id === lead ? nearMark(wolfNow()) : work[id] === 'auto') && Date.now() - at < 10 * 60_000).map(([id]) => id) : []),
       ]
+    },
+    wolf: () => {
+      const w = wolfNow()
+      return w?.alone ? { id: w.lead, near: nearMark(w) } : null
     },
     changed: (v) => {
       team.stand()
@@ -722,12 +729,12 @@ function boot() {
   // The same, for the phone, which can run none of those programs.
   const plansOnPhone = aiReporter({ api: config.apiUrl, device: deviceId, name: device.name, token: () => session?.token ?? null, on: () => engine.state.settings.plansOnPhone, view: () => usage.view(), team: () => (engine.state.settings.titlesOnPhone && onPhone() ? team.view() : null), off: () => (clerk.locked ? [] : PLAN_IDS.flatMap((id) => {
     const v = vacationIn(engine.state.settings, id, usage.view(), Date.now())
-    return v ? [{ id, until: v.until }] : []
+    return v ? [{ id, until: v.until, ...(v.lead ? { lead: v.lead } : {}) }] : []
   })) })
   // One of the AIs leads the others (team.ts), and the sessions they all have on this computer.
   const team = makeTeam({
     dataDir,
-    team: () => (clerk.locked ? { ...engine.state.settings.team, on: false } : engine.state.settings.team),
+    team: teamNow,
     askers: () => engine.state.settings.voice.askers,
     plans,
     usage: () => usage.view(),
