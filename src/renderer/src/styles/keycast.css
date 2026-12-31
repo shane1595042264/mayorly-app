@@ -1,0 +1,42 @@
+/* Below the tip, above the panels. Nothing here can be a pointer target. */
+.keycast { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 6); pointer-events: none; }
+.keycast:empty { display: none; }
+.keycast-key, .keycast-outline { position: absolute; }
+.keycast-key { z-index: 1; }
+.keycast-cap, .keycast-card {
+  display: grid; place-items: center; color: var(--void); background: var(--ink);
+  line-height: 1; font-weight: 500; white-space: nowrap; border-radius: 6px;
+  border: 2px solid var(--void); border-bottom-width: 3px;
+  box-shadow: 0 5px 0 #8b9296, 0 8px 0 var(--void);
+}
+.keycast-cap { position: absolute; inset: 0; }
+.keycast-cap.is-inverted { color: var(--ink); background: var(--void); border-color: var(--ink); opacity: 0; }
+.keycast-wave { position: absolute; left: 0; top: 0; opacity: 0; }
+.keycast-outline { border-radius: 6px; border: 2px solid var(--ink); border-bottom-width: 5px; }
+.keycast-burst { position: absolute; inset: 0; }
+.keycast-key .keycast-burst { outline: 4px solid var(--accent); outline-offset: 4px; border-radius: 6px; opacity: 0; }
+.keycast-ray { position: absolute; left: 50%; top: 50%; transform-origin: 0 center; background: var(--accent); }
+.keycast-ray:nth-child(3n) { background: var(--ink); }
+
+/* The card centres and the score share one anchor. Only the row takes the jolt. */
+.keycast-hand { position: absolute; left: 50%; z-index: 2; }
+.keycast-row, .keycast-counter { position: absolute; }
+.keycast-card {
+  position: absolute; height: 54px; margin-top: -27px; translate: -50% 0;
+  overflow: hidden; box-shadow: 0 4px 0 #8b9296, 0 6px 0 var(--void);
+}
+.keycast-card:last-child { background: var(--accent); box-shadow: 0 4px 0 #9a6a1d, 0 6px 0 var(--void); }
+.keycast-pile {
+  position: absolute; top: -19px; width: 18px; height: 47px; border-radius: 5px;
+  border: 2px solid var(--void); background: var(--ink-2); box-shadow: 4px -3px 0 var(--void), 6px -3px 0 var(--ink);
+}
+.keycast-counter { top: -76px; translate: -50% -50%; }
+.keycast-combo {
+  display: flex; line-height: 1; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, #ff4d3d calc(var(--heat) * 100%), var(--accent));
+  -webkit-text-stroke: 4px var(--void); paint-order: stroke fill; text-shadow: 2px 4px 0 var(--void);
+}
+.keycast.is-stopped .wobble-ch { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .keycast .wobble-ch { animation: none; }
+}

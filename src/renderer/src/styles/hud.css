@@ -1213,18 +1213,6 @@ body.effects { background: transparent; }
   100% { transform: translateY(-16px) scale(0.95); opacity: 0; }
 }
 
-/* ------------------------------------------------------------ the keys you press (hud/KeyCast.tsx) */
-
-.keycast { position: fixed; left: 50%; bottom: 7%; translate: -50% 0; z-index: calc(var(--z-modal) + 6); display: flex; align-items: center; gap: 10px; pointer-events: none; }
-.keycast-cap {
-  display: inline-grid; place-items: center; min-width: 52px; height: 52px; padding: 0 14px; font-size: 22px; font-weight: 500; line-height: 1;
-  color: var(--void); background: var(--ink); border-radius: 5px; box-shadow: 0 6px 0 #8b9296, 0 10px 18px rgb(0 0 0 / 0.45);
-}
-.keycast-combo {
-  position: absolute; left: 100%; top: 50%; margin: -0.6em 0 0 18px; font-weight: 700; line-height: 1.2; white-space: nowrap;
-  color: color-mix(in srgb, #ff4d3d calc(var(--heat, 0) * 100%), var(--accent));
-  text-shadow: 3px 3px 0 rgb(0 0 0 / 0.75), 0 0 18px rgb(0 0 0 / 0.5);
-}
 @media (prefers-reduced-motion: reduce) {
   .cashin-counter.is-hit, .cashin-num.is-pop, .cashin-num.is-hop, .deck-balance .num.is-pop { animation: none; }
   .cashin-spark, .cashin-chip { display: none; }
