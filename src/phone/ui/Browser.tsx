@@ -1,6 +1,7 @@
 import { lazy, Suspense, useSyncExternalStore } from 'react'
 import { DownloadSimple } from '@phosphor-icons/react'
 import { accountsAvailable, useAccount } from '../account'
+import { useGetApp } from '../getapp'
 import { tap } from '../feel'
 import { web } from '../platform'
 import { currentEngine } from '../store'
@@ -14,6 +15,7 @@ const KeySettings = web ? lazy(() => import('./KeySettings')) : null
 export function ThisBrowser() {
   const r = useRinging()
   const { account } = useAccount()
+  const { choice } = useGetApp()
   const hasKeys = useSyncExternalStore(onKeys, keyboard)
   if (!web) return null
   const says =
@@ -25,12 +27,21 @@ export function ThisBrowser() {
     account ? 'While Mayorly is open here' : 'While Mayorly is open here. Signed in, also with it closed'
   return (
     <section>
-      <h2 className="section-title" data-setting="This browser, notifications, push, alerts, ring, web, install, home screen, dock, app, keys, shortcuts, keyboard, offline, no network, save, backup, copy">This browser</h2>
+      <h2 className="section-title" data-setting="This browser, notifications, push, alerts, ring, web, install, home screen, dock, app, keys, shortcuts, keyboard, offline, no network, save, backup, copy, download, mac, windows, linux, desktop">This browser</h2>
       <div className="list">
         <div className="row">
           <span className="row-main"><span className="row-title">Ring here</span><span className="row-sub wrap">{says}</span></span>
           <Toggle label="Ring here" on={r.on} disabled={r.busy || r.can !== 'yes' || r.allowed === 'denied'} onChange={(on) => void setRinging(on)} />
         </div>
+        {choice && (
+          <div className="row" data-setting="download, desktop, mac, windows, linux, app">
+            <span className="row-main">
+              <span className="row-title">Mayorly for {choice.name}</span>
+              <span className="row-sub"><a className="getapp-custom" href="/?about#downloads">Custom download</a></span>
+            </span>
+            <a className="btn getapp-dl" style={{ height: 36 }} href={`/download/${choice.file}`}>Download</a>
+          </div>
+        )}
         {!account && (
           <div className="row">
             <span className="row-main">

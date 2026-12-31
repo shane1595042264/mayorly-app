@@ -21,3 +21,10 @@
   button:hover:not(:disabled) { filter: brightness(1.12); }
   .screen, .sheet-body, .cal-scroll { scrollbar-width: thin; scrollbar-color: var(--press) transparent; }
 }
+/* On a computer: Mayorly as the app for it (getapp.ts), beside the gear on the Desk and in Settings. */
+.getapp { flex: 0 1 auto; display: inline-flex; align-items: center; min-width: 0; height: 36px; margin-right: 6px; border-radius: 18px; background: var(--surface); font-size: calc(13 * var(--px)); }
+.getapp a { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 100%; padding-left: 13px; color: var(--text); text-decoration: none; white-space: nowrap; }
+.getapp button { flex: none; display: grid; place-items: center; width: 32px; height: 100%; color: var(--meta); }
+.getapp-dl { background: var(--raised); color: var(--text); text-decoration: none; flex: none; }
+.getapp-custom { color: var(--muted); text-underline-offset: 2px; }
+@media (min-width: 900px) and (max-width: 1100px) { .getapp-os { display: none; } }

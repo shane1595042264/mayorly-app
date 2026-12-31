@@ -20,6 +20,7 @@ import { EyeMeter } from '../../renderer/src/hud/EyeMeter'
 import { Coin, CouchArt, LedgerDot, Tomato } from './parts'
 import { AiBars } from './Ais'
 import { Chore } from './Chore'
+import { GetApp } from './GetApp'
 import { DayWays } from './DayWays'
 import { SilentNote } from './Silent'
 import { TaskMarks, TaskRow } from './Task'
@@ -116,6 +117,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
         <span className="top-tomato"><Tomato scale={2} />{eye && <EyeMeter ring={eye} size={32} />}</span>
         <span className="word">Mayorly</span>
         <span className="spacer" />
+        <GetApp />
         {syncLine && <button type="button" className={`sync ${sync.phase === 'error' || (!account && sync.endedAt) ? 'err' : ''}`} onClick={openSettings}>{syncLine}</button>}
         <motion.button type="button" className="feedback-btn" aria-label="Send feedback" onClick={() => openFeedback()} whileTap={{ scale: 0.88 }}><ChatCircleText size={20} /></motion.button>
         <motion.button type="button" className="feedback-btn" aria-label="Settings" onClick={openSettings} whileTap={{ scale: 0.88 }}><GearSix size={20} /></motion.button>

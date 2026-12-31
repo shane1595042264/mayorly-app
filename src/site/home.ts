@@ -1,5 +1,5 @@
 import { digits, initial, reduce } from './clock'
-import { download } from './download'
+import { download, type DownloadChoice } from '../shared/download'
 import { reading, type Reading } from './lines'
 import { lettersFor, markSaid } from '../renderer/src/lib/lettersFor'
 
@@ -156,7 +156,7 @@ function away() {
   cap.setAttribute('aria-pressed', 'false')
 }
 function letters() {
-  const here = [...document.querySelectorAll<HTMLElement>('a, button:not(.cap), label.button, #line')].filter((el) => {
+  const here = [...document.querySelectorAll<HTMLElement>('a, button:not(.cap), label.button, summary, #line')].filter((el) => {
     const r = el.getBoundingClientRect()
     const over = r.width && document.elementFromPoint(Math.max(1, r.x) + Math.min(r.width / 2, 12), r.y + r.height / 2)
     return !!over && el.contains(over)
@@ -267,18 +267,107 @@ new ResizeObserver(() => {
   if (hud.style.left && !hud.hidden) place(hud.offsetLeft, hud.offsetTop)
 }).observe(sign)
 
-type Hints = { getHighEntropyValues(keys: string[]): Promise<{ architecture?: string }> }
-async function computer() {
-  const hints = (navigator as Navigator & { userAgentData?: Hints }).userAgentData
-  const info = await hints?.getHighEntropyValues(['architecture']).catch(() => null)
-  const choice = download(navigator.userAgent, info?.architecture)
-  if (choice) {
-    get<HTMLAnchorElement>('#download').href = '/download/' + choice.file
-    write(get('#download span'), 'Download for ' + choice.name)
+const customDownload = get<HTMLDetailsElement>('#custom-download')
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || !customDownload.open) return
+  e.preventDefault()
+  customDownload.open = false
+  customDownload.querySelector('summary')?.focus()
+})
+addEventListener('pointerdown', (e) => {
+  if (customDownload.open && !customDownload.contains(e.target as Node)) customDownload.open = false
+})
+for (const link of customDownload.querySelectorAll<HTMLAnchorElement>('a')) {
+  link.addEventListener('click', () => { customDownload.open = false })
+}
+
+function setIcon(target: HTMLElement, id: string | null) {
+  if (!id) {
+    target.replaceChildren()
+    target.hidden = true
+    return
+  }
+  const shape = get<HTMLTemplateElement>('#icon-' + id)
+  target.replaceChildren(shape.content.cloneNode(true))
+  target.hidden = false
+}
+
+function markHere(choice: DownloadChoice | null) {
+  for (const el of document.querySelectorAll('.this-here')) el.remove()
+  for (const el of document.querySelectorAll('[data-current]')) el.removeAttribute('data-current')
+  if (!choice) return
+  const badge = () => {
+    const tag = document.createElement('span')
+    tag.className = 'this-here'
+    tag.textContent = 'This computer'
+    return tag
+  }
+  const customLink = document.querySelector<HTMLAnchorElement>(`.custom-panel a[data-file="${choice.file}"]`)
+  if (customLink) {
+    customLink.setAttribute('data-current', 'true')
+    customLink.append(badge())
+  }
+  const group = document.querySelector<HTMLElement>(`.dl-group[data-os="${choice.os}"]`)
+  if (group) {
+    group.setAttribute('data-current', 'true')
+    group.querySelector('h3')?.append(badge())
+    group.parentElement?.prepend(group)
+    // Its button is for this very computer: on a Mac with Intel, or Linux on ARM, the two change places.
+    const own = group.querySelector<HTMLAnchorElement>(`.dl-more a[data-file="${choice.file}"]`)
+    const button = group.querySelector<HTMLAnchorElement>('.button')!
+    const what = group.querySelector<HTMLElement>('.dl-more span')!
+    if (own) {
+      const [href, label] = [button.getAttribute('href')!, what.textContent!]
+      button.href = own.href
+      write(what, own.textContent + ', or')
+      own.href = href
+      write(own, label.replace(', or', ''))
+    }
   }
 }
 
-for (const item of document.querySelectorAll<HTMLElement>('[hidden]')) item.hidden = false
+function applyDownload(choice: DownloadChoice | null) {
+  const hero = get<HTMLAnchorElement>('#download')
+  const heroIcon = get<HTMLElement>('#download .dl-icon')
+  const heroLabel = get<HTMLElement>('#download .dl-label')
+  const header = get<HTMLAnchorElement>('#header-download')
+  const headerOpen = get<HTMLAnchorElement>('.header-open')
+  const intel = get<HTMLAnchorElement>('#intel-link')
+  const inBrowser = get<HTMLElement>('#in-browser')
+  if (choice) {
+    hero.href = '/download/' + choice.file
+    setIcon(heroIcon, choice.os)
+    write(heroLabel, 'Download for ' + choice.name)
+    header.href = '/download/' + choice.file
+    write(header, 'Download')
+    headerOpen.hidden = false
+    inBrowser.hidden = false
+    intel.hidden = !choice.intelAlso
+  } else {
+    hero.href = '/app/'
+    setIcon(heroIcon, null)
+    write(heroLabel, 'Open Mayorly')
+    header.href = '/app/'
+    write(header, 'Open Mayorly')
+    headerOpen.hidden = true
+    // The button says so already.
+    inBrowser.hidden = true
+    intel.hidden = true
+  }
+  markHere(choice)
+}
+
+type Hints = { getHighEntropyValues(keys: string[]): Promise<{ architecture?: string }> }
+async function computer() {
+  const agent = navigator.userAgent
+  const touch = navigator.maxTouchPoints ?? 0
+  const hints = (navigator as Navigator & { userAgentData?: Hints }).userAgentData
+  if (!hints) return applyDownload(download(agent, '', touch))
+  const info = await hints.getHighEntropyValues(['architecture']).catch(() => null)
+  applyDownload(download(agent, info?.architecture, touch))
+}
+
+for (const item of document.querySelectorAll<HTMLElement>('[hidden]:not([data-dynamic])')) item.hidden = false
 input.readOnly = false
 if (input.clientWidth < 470) input.value = input.clientWidth < 280 ? 'home: dentist ~15' : 'home: dentist fri ~15'
 document.body.classList.add('interactive')

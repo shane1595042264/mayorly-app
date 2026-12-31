@@ -10,6 +10,7 @@ const releases = 'https://github.com/shane1595042264/mayorly-app/releases'
 const file = (name: string) => ({ name, browser_download_url: releases + '/download/v1.2.3/' + name })
 const names = {
   mac: 'Mayorly-1.2.3-arm64.dmg', 'mac-intel': 'Mayorly-1.2.3-x64.dmg', windows: 'Mayorly-Setup-1.2.3.exe',
+  'windows-portable': 'Mayorly-1.2.3-portable.exe',
   linux: 'Mayorly-1.2.3-x64.AppImage', 'linux-deb': 'Mayorly-1.2.3-x64.deb', 'linux-arm': 'Mayorly-1.2.3-arm64.AppImage',
   'linux-arm-deb': 'Mayorly-1.2.3-arm64.deb', extension: 'mayorly-chrome-extension.zip',
 }
@@ -21,7 +22,7 @@ function server() {
   return { ask, at: (value: number) => { now = value }, get: (which: string) => app.request('/download/' + which) }
 }
 
-it('only knows those eight files, and concurrent requests ask GitHub once', async () => {
+it('only knows those nine files, and concurrent requests ask GitHub once', async () => {
   const { ask, get } = server()
   for (const name of ['unknown', 'toString', 'mac/other']) expect((await get(name)).status).toBe(404)
   expect(ask).not.toHaveBeenCalled()
@@ -61,9 +62,11 @@ it('cannot send a visitor to another repository or to a similarly named file', a
   const { ask, get } = server()
   ask.mockResolvedValueOnce(Response.json({ assets: [
     { name: names.mac, browser_download_url: 'https://example.invalid/' + names.mac },
-    file(names.mac + '.blockmap'), file('Mayorly-2.0.0-portable.exe'),
+    { name: names['windows-portable'], browser_download_url: 'https://example.invalid/' + names['windows-portable'] },
+    file(names.mac + '.blockmap'), file(names['windows-portable'] + '.blockmap'),
   ] }))
   expect((await get('mac')).headers.get('location')).toBe(releases)
+  expect((await get('windows-portable')).headers.get('location')).toBe(releases)
 })
 
 // Exercise the actual head even on a checkout where Vite has never run.

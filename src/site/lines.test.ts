@@ -33,5 +33,31 @@ it('has all the imports, the forty items, the calendar and the questions before 
   expect(html.split('class="answers"')[1].split('</section>')[0].match(/<p>/g)).toHaveLength(9)
   expect(html.replace(/<[^>]+>/g, '')).toContain('Outline the essay')
   expect(html).toContain(': tomorrow, 9 AM')
-  expect(html).not.toMatch(/<script[^>]*src="https?:|<style| style=|<details/)
+  expect(html).not.toMatch(/<script[^>]*src="https?:|<style| style=/)
+})
+
+it('puts the download before the capture box, lists every file in Custom download and footer, and states the current price', () => {
+  const h1 = html.indexOf('<h1')
+  const heroDl = html.indexOf('id="download"')
+  const custom = html.indexOf('id="custom-download"')
+  const capture = html.indexOf('id="capture"')
+  expect(h1).toBeGreaterThan(-1)
+  expect(h1).toBeLessThan(heroDl)
+  expect(heroDl).toBeLessThan(custom)
+  expect(custom).toBeLessThan(capture)
+  expect(html).toContain('id="header-download" class="button" href="#downloads">Download</a>')
+  expect(html).toContain('<a class="header-open" href="/app/">Open Mayorly</a>')
+  expect(html).toContain('id="intel-link" href="/download/mac-intel" hidden data-dynamic>Mac with Intel</a>')
+  const panel = html.split('class="custom-panel"')[1].split('</details>')[0]
+  const footer = html.split('<footer id="downloads">')[1].split('</footer>')[0]
+  for (const file of ['mac', 'mac-intel', 'windows', 'windows-portable', 'linux', 'linux-deb', 'linux-arm', 'linux-arm-deb', 'extension']) {
+    expect(panel, `custom panel ${file}`).toContain(`/download/${file}`)
+    expect(footer, `footer ${file}`).toContain(`/download/${file}`)
+  }
+  expect(footer).toContain('In the browser: <a href="/app/">Open Mayorly</a>')
+  for (const id of ['icon-mac', 'icon-windows', 'icon-linux', 'icon-download']) {
+    expect(html, id).toContain(`<template id="${id}"><svg`)
+  }
+  expect(html).toContain('The list, the timer, the calendar, sync and everything else without an AI in it are free, with no end to it. The parts with an AI in them are Premium, $5 a month, and you can end it any day.')
+  expect(html).not.toMatch(/not sold yet|Nothing today|about five dollars/i)
 })

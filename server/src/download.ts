@@ -6,6 +6,7 @@ const files = new Map([
   ['mac', /^Mayorly-\d+\.\d+\.\d+-arm64\.dmg$/],
   ['mac-intel', /^Mayorly-\d+\.\d+\.\d+-x64\.dmg$/],
   ['windows', /^Mayorly-Setup-\d+\.\d+\.\d+\.exe$/],
+  ['windows-portable', /^Mayorly-\d+\.\d+\.\d+-portable\.exe$/],
   ['linux', /^Mayorly-\d+\.\d+\.\d+-x64\.AppImage$/],
   ['linux-deb', /^Mayorly-\d+\.\d+\.\d+-x64\.deb$/],
   ['linux-arm', /^Mayorly-\d+\.\d+\.\d+-arm64\.AppImage$/],

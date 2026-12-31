@@ -31,11 +31,28 @@
         <a href="#what">What it has</a>
         <a href="#questions">Questions</a>
       </nav>
-      <a class="button" href="/app/">Open Mayorly</a>
+      <div class="header-actions">
+        <a class="header-open" href="/app/">Open Mayorly</a>
+        <a id="header-download" class="button" href="#downloads">Download</a>
+      </div>
     </header>
     <div class="wrap opening">
       <h1>The only <span>to-do</span> app <span>you will ever need</span></h1>
       <p>Type what you have to do. Mayorly plans it into your day and runs it on one timer, with a tomato in the corner of your screen.</p>
+      <div class="download-area" data-ui>
+        <a id="download" class="button hero-download" href="#downloads"><span class="dl-icon" aria-hidden="true"><!-- icon download --></span><span class="dl-label">Download</span></a>
+        <div class="download-meta">
+          <details id="custom-download" class="custom-dl">
+            <summary>Custom download</summary>
+            <div class="custom-panel" role="region" aria-label="All downloads">
+              <!-- custom-downloads -->
+            </div>
+          </details>
+          <a id="intel-link" href="/download/mac-intel" hidden data-dynamic>Mac with Intel</a>
+          <span id="in-browser">or <a href="/app/">open it in your browser</a></span>
+          <span>Free, and no account needed.</span>
+        </div>
+      </div>
       <form id="capture" data-ui>
         <div class="panel">
           <label for="line">What do you have to do?</label>
@@ -46,11 +63,6 @@
         <div class="examples" hidden><!-- examples --></div>
         <p id="notice" role="status"></p>
       </form>
-      <div class="actions">
-        <a class="button" href="/app/">Open Mayorly</a>
-        <a id="download" href="#downloads"><!-- icon download --><span>Downloads</span></a>
-        <span>Free, and no account needed.</span>
-      </div>
       <p class="pace" hidden>Here a tomato takes 25 seconds. In the app it is 25 minutes.</p>
     </div>
     <div class="furniture wrap" aria-hidden="true">
@@ -233,7 +245,7 @@
     <div class="wrap">
       <h2>Questions</h2>
       <div class="answers">
-        <p><strong>What does it cost?</strong> Nothing today. The parts with an AI in them are to become Premium, about five dollars a month, and are not sold yet. The rest stays free.</p>
+        <p><strong>What does it cost?</strong> The list, the timer, the calendar, sync and everything else without an AI in it are free, with no end to it. The parts with an AI in them are Premium, $5 a month, and you can end it any day.</p>
         <p><strong>Which computers and phones?</strong> Mac, Windows and Linux have an app. Everything else opens it in a browser. On a phone, put it on the home screen from there, and it opens and rings like an app.</p>
         <p><strong>Do I need an account?</strong> No. A Google sign-in is only for having the same list on every device.</p>
         <p><strong>Where are my tasks?</strong> In one file on your computer. Signed in, there is a copy on our server, so that your other devices have it. The <a href="/privacy">privacy policy</a> says what is kept.</p>
@@ -251,15 +263,13 @@
   <div class="wrap">
     <div class="garden paper">
       <h2>Come in</h2>
-      <a class="button" href="/app/">Open Mayorly</a>
-      <nav aria-label="Downloads">
-        <a href="/download/mac">Mac (Apple silicon)</a>
-        <a href="/download/mac-intel">Mac (Intel)</a>
-        <a href="/download/windows">Windows</a>
-        <a href="/download/linux">Linux (AppImage)</a>
-        <a href="/download/linux-deb">Linux (deb)</a>
+      <div class="dl-groups" aria-label="Downloads">
+        <!-- footer-downloads -->
+      </div>
+      <div class="dl-other">
+        <span>In the browser: <a href="/app/">Open Mayorly</a></span>
         <a href="/download/extension">Chrome extension</a>
-      </nav>
+      </div>
       <nav aria-label="More about Mayorly">
         <a href="/privacy">Privacy</a>
         <a href="/terms">Terms</a>
