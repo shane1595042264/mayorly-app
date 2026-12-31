@@ -66,6 +66,8 @@ export function Tips({ enabled, tips, hotkeys, rules, talk, eyes }: { enabled: b
       const el = tipped(e)
       const s = current()
       if (!el || !s || !s.settings.tips.on) return
+      // Clicking inside a text box already being typed in moves the cursor instead of demanding its focus key.
+      if (el === document.activeElement && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'button', 'submit', 'file'].includes((el as HTMLInputElement).type)))) return
       const card = describeTip(el, s.settings)
       if (!card) return
       const forced = s.settings.tips.force

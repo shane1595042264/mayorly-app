@@ -7,6 +7,7 @@ import {
 import { bridge } from '../bridge'
 import { askedHistory, readHistory, type HistoryAsk } from '../lib/found'
 import { actionFor, keyLabel, keymapOpen, keysFor, recordUse } from '../lib/keymap'
+import { lettered } from '../lib/letters'
 import { useListKeys } from '../lib/listkeys'
 import { ledgerVars } from '../lib/themes'
 import { tip } from '../lib/tips'
@@ -23,6 +24,10 @@ import '../styles/record.css'
 // whether that was enough. m turns to the look back over the week (RecordBack.tsx), H to the history.
 
 const SPANS: { id: RecordSpan; label: string }[] = [{ id: 'day', label: 'Day' }, { id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }, { id: 'year', label: 'Year' }]
+const RECORD_KEYS = [
+  'list.left', 'list.right', 'list.top', 'list.bottom', 'list.history', 'list.market', 'list.restore',
+  'cal.prevWeek', 'cal.nextWeek', 'cal.today', 'move.bigger', 'move.smaller',
+] as const
 /** So many of what was cleared stand here; the history has them all. */
 const CLEARED = 10
 
@@ -112,7 +117,7 @@ function Page({ s, look, setLook, openHistory, openBack }: { s: MayorlyState; lo
   const name = stretchSaid(x, now, tz)
   const day = (t: number) => pastText(dayAt(t, tz), dayAt(now, tz))
   return (
-    <div className="rec">
+    <div className="rec" {...lettered(true, 'record', RECORD_KEYS)}>
       <header className="rec-head">
         <div className="seg" role="radiogroup" aria-label="How much at once">
           {SPANS.map((sp, i) => {
@@ -123,9 +128,9 @@ function Page({ s, look, setLook, openHistory, openBack }: { s: MayorlyState; lo
           })}
         </div>
         <div className="rec-turn">
-          <button type="button" className="icon-btn" aria-label={`The ${x.span} before`} title={`The ${x.span} before`} onClick={() => beside(-1)} {...tip('cal.prevWeek', `the ${x.span} before`)}><ArrowLeft size={15} /></button>
+          <button type="button" className="icon-btn" data-letter-show="" aria-label={`The ${x.span} before`} title={`The ${x.span} before`} onClick={() => beside(-1)} {...tip('cal.prevWeek', `the ${x.span} before`)}><ArrowLeft size={15} /></button>
           <h2 aria-live="polite">{name}</h2>
-          <button type="button" className="icon-btn" aria-label={`The ${x.span} after`} title={`The ${x.span} after`} disabled={x.to > now} onClick={() => beside(1)} {...tip('cal.nextWeek', `the ${x.span} after`)}><ArrowRight size={15} /></button>
+          <button type="button" className="icon-btn" data-letter-show="" aria-label={`The ${x.span} after`} title={`The ${x.span} after`} disabled={x.to > now} onClick={() => beside(1)} {...tip('cal.nextWeek', `the ${x.span} after`)}><ArrowRight size={15} /></button>
           {!isNow && <button type="button" className="btn ghost small" onClick={() => go(x.span, null)} {...tip('cal.today', 'back to now')}>Now {key('cal.today')}</button>}
         </div>
         <span className="grow" />
@@ -142,7 +147,7 @@ function Page({ s, look, setLook, openHistory, openBack }: { s: MayorlyState; lo
         {today ? <Tile big={balance(s).toLocaleString()} label="Balance" /> : <Tile big={r.spent.toLocaleString()} label="Coins spent" />}
       </section>
 
-      <section className="rec-chart-part">
+      <section className="rec-chart-part" data-no-letters>
         <h3 className="side-title caps">{x.span === 'day' ? (today ? 'Last 7 days' : `The 7 days to ${name === 'Yesterday' ? 'yesterday' : name}`) : x.span === 'year' ? 'By month' : 'By day'}</h3>
         <RecordChart s={s} x={x} now={now} sel={sel} into={into} pick={setSel} />
       </section>
@@ -152,7 +157,7 @@ function Page({ s, look, setLook, openHistory, openBack }: { s: MayorlyState; lo
         {rows.length === 0 ? <p className="dim small">{today ? 'No desk time yet today.' : 'No desk time, and nothing cleared.'}</p> : (
           <table className="rec-table">
             <thead><tr><th scope="col">Ledger</th><th scope="col" className="rec-track-head"><span className="sr-only">Share</span></th><th scope="col">Focus</th><th scope="col">Cleared</th><th scope="col">Tomatoes</th><th scope="col">Coins</th></tr></thead>
-            <tbody>
+            <tbody data-no-letters>
               {rows.map((b) => {
                 const l = s.ledgers.find((y) => y.id === b.ledgerId)
                 const id = `led:${b.ledgerId ?? ''}`
@@ -180,7 +185,7 @@ function Page({ s, look, setLook, openHistory, openBack }: { s: MayorlyState; lo
             {cleared.map((e) => <Done key={e.id} s={s} e={e} now={now} when={x.span === 'day' && !today ? null : day(e.doneAt!)} on={sel === e.id} open={() => openHistory(e.id)} />)}
           </ol>
         )}
-        {last.length > CLEARED && <p className="dim small">And {(last.length - CLEARED).toLocaleString()} more, <button type="button" className="rec-link" onClick={() => openHistory()}>in the history</button>.</p>}
+        {last.length > CLEARED && <p className="dim small">And {(last.length - CLEARED).toLocaleString()} more, <button type="button" className="rec-link" onClick={() => openHistory()} {...tip('list.history', 'open the history')}>in the history</button>.</p>}
       </section>
 
       <section className="rec-took">

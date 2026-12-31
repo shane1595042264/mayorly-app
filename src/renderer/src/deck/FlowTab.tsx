@@ -20,6 +20,7 @@ import { DayRun, type Run } from './DayRun'
 import { EntryHistory } from './EntryHistory'
 import { Supersets } from './Supersets'
 import { printTasks } from '../lib/print'
+import { lettered } from '../lib/letters'
 import { tip } from '../lib/tips'
 import { useDraft } from '../lib/useDraft'
 import { onFlowView, onWholeFlow, requestDeckTab } from '../lib/deckTab'
@@ -36,6 +37,14 @@ const kept = (): { view: FlowView; order: FlowOrder } => {
     return { view: 'all', order: 'yours' }
   }
 }
+
+const FLOW_KEYS = [
+  'list.top', 'list.bottom', 'list.clear', 'list.delete', 'list.rename', 'list.mark',
+  'list.due', 'list.often', 'list.wait', 'list.estimate', 'list.level', 'list.twin',
+  'list.copy', 'list.link', 'list.file', 'list.moveDown', 'list.moveUp', 'list.later',
+  'list.new', 'list.market', 'list.blitz', 'list.sort', 'list.restore', 'list.trash',
+  'list.view', 'list.order', 'list.plan', 'list.search',
+] as const
 
 /**
  * What the desk can run: the flow, top to bottom, and beside it the supersets, which go round ledgers. A superset is
@@ -186,7 +195,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
   if (run !== null) return <DayRun s={s} kind={run} back={() => { setRun(null); look({ view: 'today' }) }} />
 
   return (
-    <div className="flow">
+    <div className="flow" {...lettered(true, 'flow', FLOW_KEYS)}>
       <section className="flow-main">
         <form
           className="flow-add"
@@ -200,7 +209,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
         >
           <label htmlFor="flow-add" className="field-label caps">New entry</label>
           <div className="flow-add-row">
-            <input id="flow-add" value={draft} onChange={(e) => (setDraft(e.target.value), setCame(null))} placeholder="work: send the invoice by friday ~30" spellCheck={false} autoComplete="off"
+            <input id="flow-add" value={draft} onChange={(e) => (setDraft(e.target.value), setCame(null))} placeholder="work: send the invoice by friday ~30" spellCheck={false} autoComplete="off" {...tip('list.new', 'write a new entry')}
               onPaste={(e) => {
                 const words = e.clipboardData.getData('text')
                 const found = isList(words) ? pasted(s, words, draft, Date.now(), () => crypto.randomUUID()) : null
@@ -224,8 +233,8 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             <button type="button" className="btn" disabled={(view === 'today' ? counts.today : flow.length) === 0} onClick={start} title={view === 'today' ? 'Down today\'s tasks on the pomodoro timer: clear one and the next is on' : 'Works down this list on the pomodoro timer: clear a task and the next one is on'} {...tip('list.blitz', 'start down the list')}>
               <Play size={16} /> {view === 'today' ? 'Start on today' : 'Start the flow'}
             </button>
-            <button type="button" className="icon-btn flow-copy" disabled={shown.length === 0} onClick={list.copy} aria-label={list.marks.size ? 'Copy what is marked as text' : 'Copy the list as text'} title="Copy the list as text" {...tip('list.copy', 'copy the list as text')}>{list.copied ? <Check size={16} /> : <Copy size={16} />}</button>
-            <button type="button" className="icon-btn flow-copy" disabled={shown.length === 0} onClick={list.print} aria-label={list.marks.size ? 'Print what is marked' : 'Print the list'} title="Print the list" {...tip('list.print', 'print the list')}><Printer size={16} /></button>
+            <button type="button" className="icon-btn flow-copy" data-letter-show="" disabled={shown.length === 0} onClick={list.copy} aria-label={list.marks.size ? 'Copy what is marked as text' : 'Copy the list as text'} title="Copy the list as text" {...tip('list.copy', 'copy the list as text')}>{list.copied ? <Check size={16} /> : <Copy size={16} />}</button>
+            <button type="button" className="icon-btn flow-copy" data-letter-show="" disabled={shown.length === 0} onClick={list.print} aria-label={list.marks.size ? 'Print what is marked' : 'Print the list'} title="Print the list" {...tip('list.print', 'print the list')}><Printer size={16} /></button>
           </div>
           {came && (
             <p className="field-help" role="status">
@@ -243,16 +252,16 @@ export function FlowTab({ s }: { s: MayorlyState }) {
 
         {(flow.length > 0 || counts.waiting > 0) && (
           <div className="flow-look">
-            <div className="seg" role="tablist" aria-label="Which tasks">
+            <div className="seg" role="tablist" aria-label="Which tasks" {...tip('list.view', 'see the next view')}>
               {views.map((v) => (
-                <button key={v.id} type="button" role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''} onClick={() => look({ view: v.id })} {...(v.id === 'today' ? tip('list.trash', 'see today, or all of it') : tip('list.view', 'see the next view'))}>
+                <button key={v.id} type="button" role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''} onClick={() => look({ view: v.id })} {...(v.id === 'today' ? tip('list.trash', 'see today, or all of it') : {})}>
                   {v.label} <span className="mono num">{counts[v.id]}</span>
                 </button>
               ))}
             </div>
             <label className="flow-search">
               <MagnifyingGlass size={14} aria-hidden />
-              <input ref={box} value={words} onChange={(e) => setWords(e.target.value)} placeholder="Find in this list" aria-label="Find in this list" title={FIND_HOW} spellCheck={false}
+              <input ref={box} value={words} onChange={(e) => setWords(e.target.value)} placeholder="Find in this list" aria-label="Find in this list" title={FIND_HOW} spellCheck={false} {...tip('list.search', 'find in this list')}
                 onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setWords(''); e.currentTarget.blur() } else if (isEnter(e)) { e.currentTarget.blur(); if (shown[0]) list.pick(shown[0]) } }} />
               {words && <button type="button" className="icon-btn" aria-label="Show them all" onClick={() => setWords('')}><X size={12} /></button>}
             </label>
@@ -260,13 +269,13 @@ export function FlowTab({ s }: { s: MayorlyState }) {
               {FLOW_ORDERS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
             </select>
             {/* Once, and never by itself: the order is yours. */}
-            <button type="button" className="icon-btn flow-plan" disabled={toPlan.length === 0} aria-label="Order by the plan" title={toPlan.length ? 'Puts your order into the order the calendar has them in, once' : 'Your order is the plan\'s already'} onClick={orderByPlan} {...tip('list.byPlan', 'put the flow in the plan\'s order')}><CalendarCheck size={16} /></button>
+            <button type="button" className="icon-btn flow-plan" data-letter-show="" disabled={toPlan.length === 0} aria-label="Order by the plan" title={toPlan.length ? 'Puts your order into the order the calendar has them in, once' : 'Your order is the plan\'s already'} onClick={orderByPlan} {...tip('list.byPlan', 'put the flow in the plan\'s order')}><CalendarCheck size={16} /></button>
             {inOrder && <span className="field-help" aria-hidden>In the plan's order already.</span>}
             {(keptViews.length > 0 || worthKeeping({ view, order, words })) && (
               <div className="flow-kept">
                 {keptViews.map((v) => (
                   <span key={v.name} className={`flow-view ${v === on ? 'on' : ''}`}>
-                    <button type="button" aria-pressed={v === on} onClick={() => turn(v === on ? null : v)} {...tip('list.view', 'see the next view')}><BookmarkSimple size={13} weight={v === on ? 'fill' : 'regular'} aria-hidden /> {v.name}</button>
+                    <button type="button" aria-pressed={v === on} onClick={() => turn(v === on ? null : v)}><BookmarkSimple size={13} weight={v === on ? 'fill' : 'regular'} aria-hidden /> {v.name}</button>
                     {v === on && <button type="button" className="flow-view-off" aria-label={`Take the view ${v.name} away`} onClick={() => dispatch({ type: 'settings/update', patch: { views: withoutView(s, v.name) } })} {...tip('list.keep', 'take it away')}><X size={12} /></button>}
                   </span>
                 ))}
@@ -370,7 +379,7 @@ function DayAhead({ s, now }: { s: MayorlyState; now: number }) {
     <section className="flow-sets day-ahead" aria-label="On the calendar today">
       <div className="history-heading">
         <h3 className="side-title caps">Still on today</h3>
-        <button type="button" className="btn ghost small" onClick={() => requestDeckTab('Calendar')} title="The whole week">Calendar</button>
+        <button type="button" className="btn ghost small" onClick={() => requestDeckTab('Calendar')} title="The whole week" {...tip('deck.tab', 'open Calendar', '2')}>Calendar</button>
       </div>
       {events.length === 0 ? <p className="dim small">No events.</p> : (
         <ol className="cleared day-events">
@@ -379,7 +388,7 @@ function DayAhead({ s, now }: { s: MayorlyState; now: number }) {
           ))}
         </ol>
       )}
-      {chores > 0 && <p className="small"><button type="button" className="btn ghost small" onClick={() => requestDeckTab('Chores')}>{chores} {chores === 1 ? 'chore' : 'chores'} for the rests</button></p>}
+      {chores > 0 && <p className="small"><button type="button" className="btn ghost small" onClick={() => requestDeckTab('Chores')} {...tip('deck.tab', 'open Chores', '4')}>{chores} {chores === 1 ? 'chore' : 'chores'} for the rests</button></p>}
     </section>
   )
 }

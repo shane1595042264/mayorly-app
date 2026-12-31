@@ -20,13 +20,17 @@ import { describeTip } from './tips'
 export const field = (id: string): { 'data-field': string } => ({ 'data-field': id })
 /** What says that everything in it wears letters; nothing where it is not to. `name`: one of several that look alike, each with letters of its own. `not`: what else is heard there, by its id in the keymap or as the key it is. */
 export const lettered = (on: boolean, name = '', not: readonly string[] = []): { 'data-letters'?: string; 'data-letters-not'?: string } => (on ? { 'data-letters': name, ...(not.length ? { 'data-letters-not': not.join(' ') } : {}) } : {})
+/** A row or card whose letter picks it (`pointed`) rather than clicking a button inside it. */
+export const point = (on: boolean): { 'data-press'?: 'point' } => (on ? { 'data-press': 'point' } : {})
 
 /** One types into it, so a letter is a letter there. */
 const WRITES = 'textarea, select, [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="file"])'
 export const writing = (t: EventTarget | null): boolean => t instanceof Element && !!t.closest(WRITES)
 
 const BUTTON = 'button, summary, a[href], [role="button"]'
-const CONTROL = `input:not([type="hidden"], [type="file"]), textarea, select, ${BUTTON}, [role="radiogroup"], [data-press]`
+/** One of a few is one thing: the group, not each of its buttons. Tabs are where one key goes through them. */
+const GROUP = '[role="radiogroup"], [role="tablist"][data-tip]'
+const CONTROL = `input:not([type="hidden"], [type="file"]), textarea, select, ${BUTTON}, ${GROUP}, [data-press]`
 /** What a form keeps to itself: small buttons stand on every line of it and would bury the fields. F has them all. */
 const SMALL = '.icon-btn, .deck-close, .grip, .marks, .scope-mark, .when-quick, [data-no-letters]'
 /** Up to so many of a group are gone through one by one; a bigger one shows a letter on each. */
@@ -36,8 +40,7 @@ const seen = (el: Element) => el.checkVisibility({ visibilityProperty: true, opa
 const off = (el: HTMLElement) => (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true' || !!el.closest('[inert]')
 /** A tick and a dot are drawn beside a box nobody sees. */
 const placeOf = (el: HTMLElement): HTMLElement => (el.matches('input[type="checkbox"], input[type="radio"]') ? el.closest('label') ?? el : el)
-/** One of a few is one thing: the group, not each of its buttons. */
-const inGroup = (el: HTMLElement) => !el.matches('[role="radiogroup"]') && !!el.closest('[role="radiogroup"]')
+const inGroup = (el: HTMLElement) => !el.matches(GROUP) && !!el.closest(GROUP)
 
 /** The one key of the page that does what this does, as the keymap has it; null for none, a shortcut, or a key with a name. */
 function ownKey(el: HTMLElement, s: Settings): string | null {
@@ -51,14 +54,23 @@ function wordOf(el: HTMLElement): HTMLElement | null {
   const said = el.getAttribute('aria-labelledby')
   if (said) return document.getElementById(said)
   const box = el.closest<HTMLElement>('label') ?? el.closest<HTMLElement>('[data-field], .field, .sheet-field')
-  if (!box || box === el) return null
+  if (!box || box === el) {
+    const forEl = el.id ? document.querySelector<HTMLElement>(`label[for="${CSS.escape(el.id)}"]`) : null
+    return forEl && !forEl.contains(el) && forEl.textContent?.trim() && seen(forEl) ? forEl : null
+  }
   return [...box.querySelectorAll<HTMLElement>('.field-label, :scope > span')].find((x) => !x.contains(el) && !x.matches('.check-box, .when-read, [aria-hidden="true"]') && !x.querySelector(CONTROL) && !!x.textContent?.trim() && seen(x)) ?? null
 }
 
 const plain = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').replace(/\d+/g, '').trim()
+/** The text a control is named after when dealing its letter. */
+export function controlName(el: HTMLElement, word?: string | null): string {
+  if (el.dataset.press && el.dataset.press !== 'point') return 'Rename'
+  if (el.dataset.press === 'point') return plain(el.getAttribute('aria-label')) || plain(el.querySelector('.row-title, .market-title, .ellipsis, h3, strong')?.textContent) || plain(el.textContent) || el.tagName
+  return (el.matches(BUTTON) ? plain(el.textContent) : plain(word)) || plain(el.getAttribute('aria-label')) || plain(el.title) || plain((el as HTMLInputElement).placeholder) || el.tagName
+}
 function nameOf(el: HTMLElement): string {
-  if (el.dataset.press) return 'Rename'
-  return (el.matches(BUTTON) ? plain(el.textContent) : plain(wordOf(el)?.textContent)) || plain(el.getAttribute('aria-label')) || plain(el.title) || plain((el as HTMLInputElement).placeholder) || el.tagName
+  if (el.dataset.press) return controlName(el)
+  return controlName(el, el.matches(BUTTON) ? undefined : wordOf(el)?.textContent)
 }
 
 // ---- a form's fields ----
@@ -92,10 +104,16 @@ function formNow(): HTMLElement | null {
 
 function marksOf(form: HTMLElement, s: Settings): Mark[] {
   const all = [...form.querySelectorAll<HTMLElement>(CONTROL)].filter((el) => {
-    if (off(el) || inGroup(el) || !seen(placeOf(el))) return false
-    if (el.closest('[data-field]') && el.closest('[data-field]') !== form) return true
+    if (off(el) || !seen(placeOf(el))) return false
+    if (el.dataset.press === 'point') return !el.closest(SMALL)
     const li = el.closest('li')
-    return !el.closest(SMALL) && !(li && li !== form && form.contains(li))
+    const inRow = !!(li && li !== form && form.contains(li))
+    if (el.hasAttribute('data-letter-show')) return !el.closest('[data-no-letters]') && !inRow
+    // One of them that has a key of its own wears that; and where it is their only one, the group wears none.
+    if (inGroup(el)) return !!el.dataset.tip && !el.closest('[data-no-letters]') && !!ownKey(el, s)
+    if (el.matches(GROUP) && !el.dataset.tip && [...el.querySelectorAll<HTMLElement>('[role="radio"][data-tip]')].some((r) => !off(r) && seen(placeOf(r)) && ownKey(r, s))) return false
+    if (el.closest('[data-field]') && el.closest('[data-field]') !== form) return true
+    return !el.closest(SMALL) && !inRow
   })
   const not = form.dataset.lettersNot?.split(' ') ?? []
   const taken = new Set([...KEPT, ...(form.closest('[data-row]') ? KEPT_IN_ROW : []), ...not].flatMap((id) => (id.length === 1 ? [id] : keysFor(id, s))).filter((k) => k.length === 1))
@@ -132,9 +150,10 @@ function marksOf(form: HTMLElement, s: Settings): Mark[] {
 
   const hosts = new Map<HTMLElement, number>()
   return found.flatMap(({ name: _, ...f }) => {
-    const button = f.el.matches(BUTTON) || f.el.hasAttribute('data-press')
-    const word = button ? f.el : wordOf(f.el)
-    const host = word && !hosts.has(word) ? word : f.el.parentElement
+    const isPoint = f.el.dataset.press === 'point'
+    const button = !isPoint && (f.el.matches(BUTTON) || f.el.hasAttribute('data-press'))
+    const word = isPoint ? null : button ? f.el : wordOf(f.el)
+    const host = isPoint ? f.el : word && !hosts.has(word) ? word : f.el.parentElement
     const n = host ? hosts.get(host) ?? 0 : 2
     if (!host || !f.mark || n > 1) return []
     hosts.set(host, host === word ? 2 : n + 1)
@@ -166,6 +185,9 @@ function wear() {
     if (at !== 'word' && el.offsetParent === host) {
       host.style.setProperty(at === 'second' ? '--letter-x2' : '--letter-x', `${el.offsetLeft}px`)
       host.style.setProperty(at === 'second' ? '--letter-y2' : '--letter-y', `${el.offsetTop}px`)
+    } else if (at === 'corner' && el === host) {
+      host.style.removeProperty('--letter-x')
+      host.style.removeProperty('--letter-y')
     }
     el.setAttribute('aria-keyshortcuts', [...mark].join(' '))
   }
@@ -190,6 +212,7 @@ function again() {
 /** What a click there would do, or the cursor in it. */
 export function press(el: HTMLElement) {
   reveal(el)
+  if (el.dataset.press === 'point') return void (el.dataset.row !== undefined && pointed(el.dataset.row))
   if (el.dataset.press) return void el.dispatchEvent(new MouseEvent(el.dataset.press, { bubbles: true, cancelable: true }))
   if (el.matches('[role="radiogroup"]')) {
     const of = [...el.querySelectorAll<HTMLElement>('[role="radio"]')].filter((x) => !off(x))
@@ -245,7 +268,7 @@ function openAll(front: HTMLElement, s: Settings) {
     const r = place.getBoundingClientRect()
     if (!shows(place, r)) continue
     const isRow = row === el && !el.matches(BUTTON)
-    here.push({ el, r, name: isRow ? plain(el.querySelector('.row-title, .ellipsis, h3, strong')?.textContent) || plain(el.textContent) : nameOf(el), own: isRow ? null : ownKey(el, s) })
+    here.push({ el, r, name: isRow ? plain(el.querySelector('.row-title, .market-title, .ellipsis, h3, strong')?.textContent) || plain(el.textContent) : nameOf(el), own: isRow ? null : ownKey(el, s) })
   }
   // A key that several things name goes through them, and is none of theirs.
   for (const x of here) if (x.own && here.some((y) => y !== x && y.own === x.own)) x.shared = true
@@ -315,7 +338,7 @@ export function listen(front: () => HTMLElement | null): () => void {
   // While a box is typed in, letters are letters, and the marks step back.
   const typing = () => document.documentElement.toggleAttribute('data-letters-typing', writing(document.activeElement))
   const watch = new MutationObserver(wearSoon)
-  watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-letters', 'data-field', 'disabled', 'hidden', 'data-tip'] })
+  watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-letters', 'data-field', 'disabled', 'hidden', 'data-tip', 'data-press', 'data-letter-show', 'data-no-letters'] })
   window.addEventListener('keydown', onKey, true)
   window.addEventListener('pointerdown', seenGo, true)
   window.addEventListener('scroll', seenGo, true)

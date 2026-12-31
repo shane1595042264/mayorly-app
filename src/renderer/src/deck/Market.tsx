@@ -5,11 +5,12 @@ import { balance, marketBought, marketList, purchases, MARKET_UNDO_MS, type Mark
 import { art } from '../lib/art'
 import { useShownCoins } from '../lib/coinView'
 import { keyLabel, keysFor } from '../lib/keymap'
-import { lettered } from '../lib/letters'
+import { lettered, point } from '../lib/letters'
 import { useListKeys } from '../lib/listkeys'
 import { useEscape } from '../lib/marks'
 import { noteOrigin } from '../lib/origin'
 import { sfx } from '../lib/sound'
+import { tip } from '../lib/tips'
 import { dispatch, useNow } from '../store'
 import { bringBackIdeas, BUY_GAP_MS, HOLD_MS, ideasAway, ideasLeft, NOTE_MAX, NOTICE_MS, PRICE_FIRST, putAwayIdea, sellIdea, TITLE_MAX, wholePrice, type Idea } from '../../../shared/market'
 import { isEnter } from '../../../shared/ime'
@@ -284,7 +285,7 @@ export function Market({ s, enabled }: { s: MayorlyState; enabled: boolean }) {
                 <span className="caps">Bought</span>
                 <span className="market-notice-title">{bought.title}</span>
                 <span className="market-minus mono num">-{bought.price}</span>
-                <button type="button" className="btn ghost small" onClick={(e) => undo(bought.list, e.currentTarget)}>
+                <button type="button" className="btn ghost small" onClick={(e) => undo(bought.list, e.currentTarget)} {...tip('list.restore', 'undo the last thing done')}>
                   <ArrowCounterClockwise size={13} /> Undo
                 </button>
               </motion.div>
@@ -292,7 +293,7 @@ export function Market({ s, enabled }: { s: MayorlyState; enabled: boolean }) {
               <motion.div key="removed" className="market-notice" {...noticeMotion}>
                 <span className="caps">Removed</span>
                 <span className="market-notice-title">{shown.title}</span>
-                <button type="button" className="btn ghost small" onClick={() => putBack(shown.ids, shown.title)}>
+                <button type="button" className="btn ghost small" onClick={() => putBack(shown.ids, shown.title)} {...tip('list.restore', 'undo the last thing done')}>
                   <ArrowCounterClockwise size={13} /> Undo
                 </button>
               </motion.div>
@@ -370,7 +371,7 @@ export function Market({ s, enabled }: { s: MayorlyState; enabled: boolean }) {
                       <span>{x.title}</span>
                       <span className="market-chip-price mono num"><img src={art('icon.coin')} alt="" />{x.price}</span>
                     </button>
-                    <button type="button" className="market-chip-x" aria-label={`Put away the idea ${x.title}`} title="Not for me" onClick={() => hideIdea(x.title)}>
+                    <button type="button" className="market-chip-x" data-no-letters aria-label={`Put away the idea ${x.title}`} title="Not for me" onClick={() => hideIdea(x.title)}>
                       <X size={12} />
                     </button>
                   </motion.span>
@@ -403,36 +404,45 @@ export function Market({ s, enabled }: { s: MayorlyState; enabled: boolean }) {
           <p className="dim small">Nothing bought yet.</p>
         ) : (
           <ol className="market-log">
-            {log.map((p) => (
-              <li key={p.id} className={`${p.refunded ? 'refunded' : ''} ${sel === `tx:${p.id}` ? 'is-selected' : ''}`} data-row={!p.refunded && now - p.at < MARKET_UNDO_MS ? `tx:${p.id}` : undefined}>
-                <span className="market-log-title ellipsis" title={p.title}>{p.title}</span>
-                {p.refunded ? <s className="market-refunded mono num" title="Refunded">-{p.price}</s> : <span className="market-minus mono num">-{p.price}</span>}
-                <span className="market-log-ago">{ago(now - p.at)}</span>
-                {!p.refunded && now - p.at < MARKET_UNDO_MS ? (
-                  <button type="button" className="icon-btn" aria-label={`Undo buying ${p.title}`} title="Undo: the coins come back" onClick={(e) => undo([p], e.currentTarget)}>
-                    <ArrowCounterClockwise size={13} />
-                  </button>
-                ) : (
-                  <span />
-                )}
-              </li>
-            ))}
+            {log.map((p) => {
+              const canUndo = !p.refunded && now - p.at < MARKET_UNDO_MS
+              const selected = sel === `tx:${p.id}`
+              return (
+                <li key={p.id} className={`${p.refunded ? 'refunded' : ''} ${selected ? 'is-selected' : ''}`} data-row={canUndo ? `tx:${p.id}` : undefined} {...point(canUndo && !selected)}>
+                  <span className="market-log-title ellipsis" title={p.title}>{p.title}</span>
+                  {p.refunded ? <s className="market-refunded mono num" title="Refunded">-{p.price}</s> : <span className="market-minus mono num">-{p.price}</span>}
+                  <span className="market-log-ago">{ago(now - p.at)}</span>
+                  {canUndo ? (
+                    <button type="button" className="icon-btn" aria-label={`Undo buying ${p.title}`} title="Undo: the coins come back" onClick={(e) => undo([p], e.currentTarget)} {...(selected ? tip('list.go', 'undo buying this') : {})}>
+                      <ArrowCounterClockwise size={13} />
+                      {selected && s.settings.tips.letters && <kbd className="market-key mono">{key('list.go')}</kbd>}
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                </li>
+              )
+            })}
           </ol>
         )}
         {removed.length > 0 && (
           <>
             <h3 className="side-title caps market-removed-title">Removed</h3>
             <ol className="market-log">
-              {removed.map((m) => (
-                <li key={m.id} data-row={`rm:${m.id}`} className={sel === `rm:${m.id}` ? 'is-selected' : ''}>
-                  <span className="market-log-title ellipsis dim" title={m.title}>{m.title}</span>
-                  <span className="market-removed-price mono num">{m.price}</span>
-                  <span className="market-log-ago">{ago(now - (m.archivedAt ?? now))}</span>
-                  <button type="button" className="icon-btn" aria-label={`Put back ${m.title}`} title="Put back on sale" onClick={() => putBack([m.id], m.title)}>
-                    <ArrowCounterClockwise size={13} />
-                  </button>
-                </li>
-              ))}
+              {removed.map((m) => {
+                const selected = sel === `rm:${m.id}`
+                return (
+                  <li key={m.id} data-row={`rm:${m.id}`} className={selected ? 'is-selected' : ''} {...point(!selected)}>
+                    <span className="market-log-title ellipsis dim" title={m.title}>{m.title}</span>
+                    <span className="market-removed-price mono num">{m.price}</span>
+                    <span className="market-log-ago">{ago(now - (m.archivedAt ?? now))}</span>
+                    <button type="button" className="icon-btn" aria-label={`Put back ${m.title}`} title="Put back on sale" onClick={() => putBack([m.id], m.title)} {...(selected ? tip('list.go', 'put back on sale') : {})}>
+                      <ArrowCounterClockwise size={13} />
+                      {selected && s.settings.tips.letters && <kbd className="market-key mono">{key('list.go')}</kbd>}
+                    </button>
+                  </li>
+                )
+              })}
             </ol>
           </>
         )}
@@ -499,6 +509,8 @@ function Card({ ref, it, s, seen, now, selected, editing, shake, buy, short, ent
   const bought = marketBought(s, it.id)
   const times = Math.floor(seen / it.price)
   const controls = useAnimationControls()
+  const key = (id: string) => keysFor(id, s.settings).map(keyLabel)[0] ?? ''
+  const showKeys = selected && !editing && s.settings.tips.letters
   useEffect(() => {
     if (shake) void controls.start({ x: [0, -7, 7, -4, 4, 0], transition: { duration: 0.36 } })
   }, [shake, controls])
@@ -508,6 +520,7 @@ function Card({ ref, it, s, seen, now, selected, editing, shake, buy, short, ent
       layout="position"
       className={`market-card ${can ? '' : 'is-short'} ${selected ? 'is-selected' : ''} ${editing ? 'is-editing' : ''}`}
       data-row={it.id}
+      {...point(!selected && !editing)}
       aria-current={selected ? 'true' : undefined}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
@@ -535,10 +548,16 @@ function Card({ ref, it, s, seen, now, selected, editing, shake, buy, short, ent
                 {can ? (times > 1 ? `${times}x in the wallet` : 'In the wallet') : <>Need <b className="mono num">{it.price - seen}</b> more</>}
               </span>
               <span className="market-tools">
-                <button type="button" className="icon-btn" aria-label={`Edit ${it.title}`} title="Edit (r)" onClick={edit}><PencilSimple size={14} /></button>
-                <button type="button" className="icon-btn" aria-label={`Remove ${it.title}`} title="Remove (x)" onClick={remove}><Trash size={14} /></button>
+                <button type="button" className="icon-btn" aria-label={`Edit ${it.title}`} title="Edit (r)" onClick={edit} {...(selected ? tip('list.rename', 'edit the card') : {})}>
+                  <PencilSimple size={14} />
+                  {showKeys && <kbd className="market-key mono">{key('list.rename')}</kbd>}
+                </button>
+                <button type="button" className="icon-btn" aria-label={`Remove ${it.title}`} title="Remove (x)" onClick={remove} {...(selected ? tip('list.delete', 'remove the card') : {})}>
+                  <Trash size={14} />
+                  {showKeys && <kbd className="market-key mono">{key('list.delete')}</kbd>}
+                </button>
               </span>
-              <HoldToBuy can={can} label={it.title} bought={bought.count} onBuy={(el) => buy(it, el)} onShort={short} />
+              <HoldToBuy can={can} label={it.title} bought={bought.count} selected={selected} keyHint={showKeys ? key('list.go') : undefined} onBuy={(el) => buy(it, el)} onShort={short} />
             </div>
           </>
         )}
@@ -548,7 +567,7 @@ function Card({ ref, it, s, seen, now, selected, editing, shake, buy, short, ent
 }
 
 /** Buy by holding: the fill runs across the button and the purchase lands when it is full. Enter or Space buys at once. Short, a press only says so. */
-function HoldToBuy({ can, label, bought, onBuy, onShort }: { can: boolean; label: string; bought: number; onBuy: (el: HTMLElement) => boolean; onShort: () => void }) {
+function HoldToBuy({ can, label, bought, selected, keyHint, onBuy, onShort }: { can: boolean; label: string; bought: number; selected: boolean; keyHint?: string; onBuy: (el: HTMLElement) => boolean; onShort: () => void }) {
   const [p, setP] = useState(0)
   const hold = useRef<{ start: number; raf: number } | null>(null)
   const btn = useRef<HTMLButtonElement>(null)
@@ -602,11 +621,13 @@ function HoldToBuy({ can, label, bought, onBuy, onShort }: { can: boolean; label
     <button
       ref={btn}
       type="button"
+      data-no-letters
       className={`buy ${p > 0 ? 'is-holding' : ''} ${draining ? 'is-draining' : ''} ${can ? '' : 'is-short'}`}
       aria-label={`Buy ${label}`}
       aria-disabled={!can}
       title={can ? 'Hold to buy, or press Enter' : 'Not enough coins yet'}
       style={{ ['--p' as string]: p }}
+      {...(selected ? tip('list.go', can ? 'buy it' : 'not enough coins yet') : {})}
       // A mouse press never takes the keyboard: Enter always means the card picked with j and k.
       onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => {
@@ -631,8 +652,8 @@ function HoldToBuy({ can, label, bought, onBuy, onShort }: { can: boolean; label
         else onShort()
       }}
     >
-      <span className="buy-label caps">{text}</span>
-      <span className="buy-fill" aria-hidden><span className="buy-label caps">{text}</span></span>
+      <span className="buy-label caps">{text}{keyHint && <kbd className="market-key mono">{keyHint}</kbd>}</span>
+      <span className="buy-fill" aria-hidden><span className="buy-label caps">{text}{keyHint && <kbd className="market-key mono">{keyHint}</kbd>}</span></span>
     </button>
   )
 }
@@ -716,11 +737,11 @@ function AddItem() {
     >
       <label htmlFor="market-title" className="field-label caps">Put something up for sale</label>
       <div className="market-add-row">
-        <input id="market-title" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} placeholder="Empower the next game" spellCheck={false} autoComplete="off" />
+        <input id="market-title" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} placeholder="Empower the next game" spellCheck={false} autoComplete="off" {...tip('list.new', 'put something up for sale')} />
         <PriceInput key={round} value={price} set={setPrice} onDraft={setPriceOk} />
         <button type="submit" className="btn" disabled={!title.trim() || !priceOk}><Plus size={14} /> Add</button>
       </div>
-      <input className="market-add-note" value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} placeholder="When it is allowed, in your words (optional): after the essay is handed in" spellCheck={false} autoComplete="off" />
+      <input className="market-add-note" value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} aria-label="Note" placeholder="When it is allowed, in your words (optional): after the essay is handed in" spellCheck={false} autoComplete="off" />
     </form>
   )
 }

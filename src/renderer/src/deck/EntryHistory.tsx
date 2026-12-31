@@ -2,10 +2,12 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowCounterClockwise, ArrowLeft, Check, Trash } from '@phosphor-icons/react'
 import { entryActivity, entrySpentMs, entryTomatoes, hitOf, hourCycle, searchEntries, span, TRASH_KEEP_MS, type Entry, type MayorlyState, type Subtask, type TrashedEntry } from '@core/index'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
+import { lettered } from '../lib/letters'
 import { Linked } from '../lib/Linked'
 import { Files } from '../lib/Files'
 import { FileView } from '../lib/FileView'
 import { useListKeys } from '../lib/listkeys'
+import { tip } from '../lib/tips'
 import { current, dispatch, useNow } from '../store'
 import { Tomatoes } from './Tomatoes'
 import '../styles/find.css'
@@ -19,6 +21,7 @@ import '../styles/find.css'
 
 type View = 'cleared' | 'trash'
 const DAY = 86_400_000
+const HISTORY_KEYS = ['list.top', 'list.bottom', 'list.trash', 'list.search', 'list.restore', 'list.delete'] as const
 
 /** A few years of it are thousands of rows: a hundred are drawn, and more as you get near the last of them. */
 const PAGE = 100
@@ -123,13 +126,13 @@ export function EntryHistory({ s, ledgerId, initialOpen, initialView = 'cleared'
   }, [back])
 
   return (
-    <section className="history" aria-label="History">
+    <section className="history" aria-label="History" {...lettered(true, 'history', HISTORY_KEYS)}>
       <header className="history-head">
-        <button type="button" className="btn ghost" onClick={back}><ArrowLeft size={14} /> Back</button>
+        <button type="button" className="btn ghost" onClick={back} {...tip('shelf.back', 'go back')}><ArrowLeft size={14} /> Back</button>
         <h3 className="side-title caps">{ledger ? `${ledger.name}, history` : 'History'}</h3>
         <div className="seg" role="radiogroup" aria-label="Cleared or the trash">
-          <button type="button" role="radio" aria-checked={view === 'cleared'} className={view === 'cleared' ? 'on' : ''} onClick={() => show('cleared')}>Cleared <span className="mono num dim">{inCleared.length}</span></button>
-          <button type="button" role="radio" aria-checked={view === 'trash'} className={view === 'trash' ? 'on' : ''} onClick={() => show('trash')}>Trash <span className="mono num dim">{inTrash.length}</span></button>
+          <button type="button" role="radio" aria-checked={view === 'cleared'} className={view === 'cleared' ? 'on' : ''} onClick={() => show('cleared')} {...(view === 'cleared' ? { 'data-no-letters': '' } : tip('list.trash', 'turn to the cleared'))}>Cleared <span className="mono num dim">{inCleared.length}</span></button>
+          <button type="button" role="radio" aria-checked={view === 'trash'} className={view === 'trash' ? 'on' : ''} onClick={() => show('trash')} {...(view === 'trash' ? { 'data-no-letters': '' } : tip('list.trash', 'turn to the trash'))}>Trash <span className="mono num dim">{inTrash.length}</span></button>
         </div>
         <input
           ref={search}
@@ -140,6 +143,7 @@ export function EntryHistory({ s, ledgerId, initialOpen, initialView = 'cleared'
           placeholder="Search titles, notes, checklists"
           aria-label="Search the history"
           spellCheck={false}
+          {...tip('list.search', 'search the history')}
           onKeyDown={(e) => {
             if (e.key === 'Escape' || e.key === 'Enter') {
               e.currentTarget.blur()

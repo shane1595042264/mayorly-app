@@ -1063,7 +1063,7 @@ body.effects { background: transparent; }
 
 /* Rows: a bar of the ledger's colour wipes down the edge, the row lifts and snaps sideways. */
 .row, .cleared li, .log li, .barlist li, .market-log li { position: relative; transition: translate 0.32s cubic-bezier(0.34, 1.9, 0.64, 1), background 0.15s, box-shadow 0.2s, border-color 0.15s; }
-.row::before, .cleared li::before, .log li::before, .barlist li::before, .market-log li::before {
+.row:not([data-letter])::before, .cleared li:not([data-letter])::before, .log li:not([data-letter])::before, .barlist li:not([data-letter])::before, .market-log li:not([data-letter])::before {
   content: '';
   position: absolute;
   left: -1px;
@@ -1077,7 +1077,7 @@ body.effects { background: transparent; }
   pointer-events: none;
 }
 .row:hover::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 4px; }
-.row:hover::before, .cleared li:hover::before, .log li:hover::before, .barlist li:hover::before, .market-log li:hover::before { scale: 1 1; }
+.row:not([data-letter]):hover::before, .cleared li:not([data-letter]):hover::before, .log li:not([data-letter]):hover::before, .barlist li:not([data-letter]):hover::before, .market-log li:not([data-letter]):hover::before { scale: 1 1; }
 .row:hover {
   translate: 0 -2px;
   border-color: var(--line-2);

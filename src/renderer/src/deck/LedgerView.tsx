@@ -16,6 +16,7 @@ import { Glyph } from '../lib/glyphs'
 import { landing, linesOf, orderOf, type Line } from '../lib/headings'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
 import { hotkeyLabel } from '../lib/keys'
+import { lettered } from '../lib/letters'
 import { useLineRead } from '../lib/lineRead'
 import { lineUnder, listUnder } from '../lib/lineUnder'
 import { reveal } from '../lib/listkeys'
@@ -50,6 +51,14 @@ const go = (acts: Action[]): boolean => {
   for (const a of acts) void dispatch(a)
   return acts.length > 0
 }
+
+const LEDGER_KEYS = [
+  'list.top', 'list.bottom', 'list.clear', 'list.delete', 'list.rename', 'list.mark',
+  'list.due', 'list.often', 'list.wait', 'list.estimate', 'list.level', 'list.twin',
+  'list.copy', 'list.link', 'list.file', 'list.moveDown', 'list.moveUp', 'list.later',
+  'list.new', 'list.section', 'list.restore', 'list.history',
+  'shelf.share', 'shelf.focus',
+] as const
 
 export function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: Ledger; now: number; back: () => void; edit: () => void }) {
   const [history, setHistory] = useState<string | null>(null)
@@ -270,24 +279,24 @@ export function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; le
   page.push(foot(under))
 
   return (
-    <div className="ledger-view">
+    <div className="ledger-view" {...lettered(true, 'ledger', LEDGER_KEYS)}>
       <div className="ledger-head">
-        <button className="btn ghost" onClick={back}><ArrowLeft size={14} /> Shelf</button>
+        <button className="btn ghost" onClick={back} {...tip('shelf.back', 'go back to the shelf')}><ArrowLeft size={14} /> Shelf</button>
         <span className="bay-glyph"><Glyph name={ledger.glyph} size={22} /></span>
         <span className="bay-code mono">{ledger.code}</span>
         <h2 className="ledger-name">{ledger.name}</h2>
         <span className="ledger-stats mono num dim">{entries.length} open, {span(ms)} today</span>
         {!!ledger.aimMin && <Aim ms={weekOf(s, ledger.id, now)} aimMin={ledger.aimMin} />}
         <span className="ledger-actions">
-          <button className="btn" onClick={() => dispatch({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: ledger.id })} title={`Runs the timer on ${ledger.name}, with no task`}>
+          <button className="btn" onClick={() => dispatch({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: ledger.id })} title={`Runs the timer on ${ledger.name}, with no task`} {...tip('shelf.focus', 'focus here, no entry')}>
             <Play size={14} /> Focus here
           </button>
           <ShareButton ledger={ledger} />
           <button className="btn ghost" onClick={edit}><PencilSimple size={14} /> Edit ledger</button>
-          <button type="button" className="icon-btn flow-copy" onClick={() => write(underRow(list.sel))} aria-label={`New task in ${ledger.name}`} title="New task" {...tip('list.new', 'write a task in the ledger')}><Plus size={16} /></button>
-          <button type="button" className="icon-btn flow-copy" onClick={() => writeSection(list.sel)} aria-label={`New section in ${ledger.name}`} title="New section: a heading its tasks stand under" {...tip('list.section', 'put a heading in the ledger')}><RowsPlusBottom size={16} /></button>
-          <button type="button" className="icon-btn flow-copy" disabled={!entries.length} onClick={list.copy} aria-label={list.marks.size ? 'Copy what is marked as text' : 'Copy the list as text'} title="Copy the list as text" {...tip('list.copy', 'copy the list as text')}>{list.copied ? <Check size={16} /> : <Copy size={16} />}</button>
-          <button type="button" className="icon-btn flow-copy" disabled={!entries.length} onClick={list.print} aria-label={list.marks.size ? 'Print what is marked' : 'Print the list'} title="Print the list" {...tip('list.print', 'print the list')}><Printer size={16} /></button>
+          <button type="button" className="icon-btn flow-copy" data-letter-show="" onClick={() => write(underRow(list.sel))} aria-label={`New task in ${ledger.name}`} title="New task" {...tip('list.new', 'write a task in the ledger')}><Plus size={16} /></button>
+          <button type="button" className="icon-btn flow-copy" data-letter-show="" onClick={() => writeSection(list.sel)} aria-label={`New section in ${ledger.name}`} title="New section: a heading its tasks stand under" {...tip('list.section', 'put a heading in the ledger')}><RowsPlusBottom size={16} /></button>
+          <button type="button" className="icon-btn flow-copy" data-letter-show="" disabled={!entries.length} onClick={list.copy} aria-label={list.marks.size ? 'Copy what is marked as text' : 'Copy the list as text'} title="Copy the list as text" {...tip('list.copy', 'copy the list as text')}>{list.copied ? <Check size={16} /> : <Copy size={16} />}</button>
+          <button type="button" className="icon-btn flow-copy" data-letter-show="" disabled={!entries.length} onClick={list.print} aria-label={list.marks.size ? 'Print what is marked' : 'Print the list'} title="Print the list" {...tip('list.print', 'print the list')}><Printer size={16} /></button>
         </span>
       </div>
       <p className="shelf-note dim">{ledger.criterion || 'What belongs in it is not written yet.'}</p>
@@ -307,7 +316,7 @@ export function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; le
 
       {s.entries.some(e => e.ledgerId === ledger.id && completionHistory(s, e).some(h => h.kind === 'cleared')) && (
         <section className="flow-cleared">
-          <div className="history-heading"><h3 className="side-title caps">Cleared today</h3><button type="button" className="btn ghost small" title="Everything cleared in this ledger, and its trash (H)" onClick={() => setHistory('')}>History</button></div>
+          <div className="history-heading"><h3 className="side-title caps">Cleared today</h3><button type="button" className="btn ghost small" title="Everything cleared in this ledger, and its trash (H)" onClick={() => setHistory('')} {...tip('list.history', 'open the history')}>History</button></div>
           <ol className="flow-list">
             {cleared.map((e) => (
               <li key={e.id} className="row done">

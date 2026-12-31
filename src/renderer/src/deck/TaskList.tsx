@@ -318,7 +318,7 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
         {e.clerkFiled?.confidence === 'unsure' && (
           <button className="unsure" title="The clerk was not sure. Move it to teach a rule, or click to keep it here." aria-label="Clerk unsure, click to confirm" onClick={() => dispatch({ type: 'entry/confirm', id: e.id })}>?</button>
         )}
-        <Title e={e} tick={l.rename.id === e.id ? l.rename.n : 0} />
+        <Title e={e} tick={l.rename.id === e.id ? l.rename.n : 0} sheet={l.open === e.id && l.sel === e.id} />
         {(e.by || e.talk?.length || e.due || e.repeat || rings || putOff(e, now) || e.rush || e.level || steps.length > 0 || e.notes || e.files?.length || e.cues?.length || e.wait || e.place || e.tags?.length || linksOf(e).length) ? (
           <span className="row-facts" data-no-letters>
             {e.rush && <span className="row-fact is-rush" title="Up next: ahead of every other on the calendar"><Lightning size={12} weight="fill" aria-hidden /> Up next</span>}
@@ -365,7 +365,7 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
 }
 
 /** The title, and the box that renames it. It begins from what it is called now, so a name changed elsewhere meanwhile is never written over. */
-function Title({ e, tick }: { e: Entry; tick: number }) {
+function Title({ e, tick, sheet }: { e: Entry; tick: number; sheet: boolean }) {
   const [title, setTitle] = useState<string | null>(null)
   const start = () => setTitle(e.title)
   useEffect(() => { if (tick) start() }, [tick])
@@ -375,7 +375,7 @@ function Title({ e, tick }: { e: Entry; tick: number }) {
   }
   // The deck closed by its key, or the row gone to another place, takes the box away with the cursor in it.
   useLeave(keep)
-  if (title === null) return <span className="row-title ellipsis" data-press="dblclick" {...field('title')} onDoubleClick={start} title="Double-click to rename"><Linked text={e.title} /></span>
+  if (title === null) return <span className="row-title ellipsis" data-press="dblclick" {...(sheet ? field('title') : {})} onDoubleClick={start} title="Double-click to rename"><Linked text={e.title} /></span>
   return (
     <input
       className="row-edit"

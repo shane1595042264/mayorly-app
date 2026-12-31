@@ -80,8 +80,6 @@ describe('every card and form over the deck', () => {
       'WhatsNew.tsx': 'Enter or Esc, and nothing to fill in',
       'DueBox.tsx': 'one box that is typed in, and the days as buttons',
       'ClerkAsk.tsx': 'one box, which has the cursor',
-      'FlowTab.tsx': 'one box for a new entry, which n goes to, and one for a name, which has the cursor',
-      'LeisureTab.tsx': 'one box for something new, which n goes to',
       'SoundSearch.tsx': 'a part of Settings, which has letters as a whole',
     }
     const deck = join(__dirname, '../deck')
@@ -89,5 +87,24 @@ describe('every card and form over the deck', () => {
     expect(cards.length).toBeGreaterThan(10)
     const bare = cards.filter((f) => !/lettered\(/.test(readFileSync(join(deck, f), 'utf8')))
     expect(bare.filter((f) => !(f in WHY))).toEqual([])
+  })
+})
+
+describe('every page of the deck', () => {
+  it('wears letters on its controls, and the market keeps Buy and idea close buttons off dealt letters', () => {
+    const deck = join(__dirname, '../deck')
+    const deckSrc = readFileSync(join(deck, 'Deck.tsx'), 'utf8')
+    const tabs = [...new Set([...deckSrc.matchAll(/import\s+\{\s*\w+\s*\}\s+from\s+'\.\/(\w+Tab)'/g)].map((m) => `${m[1]}.tsx`))]
+    const pages = [...new Set([...tabs, 'Market.tsx', 'LedgerView.tsx', 'RecordBack.tsx', 'EntryHistory.tsx', 'Supersets.tsx'])]
+    expect(pages.length).toBeGreaterThanOrEqual(11)
+    const bare = pages.filter((f) => !/lettered\(/.test(readFileSync(join(deck, f), 'utf8')))
+    expect(bare).toEqual([])
+    const leisure = readFileSync(join(deck, 'LeisureTab.tsx'), 'utf8')
+    expect(leisure).toMatch(/className=\{`leisure-wrap[\s\S]*?lettered\(/)
+    expect(leisure).toMatch(/point\(/)
+    const market = readFileSync(join(deck, 'Market.tsx'), 'utf8')
+    expect(market).toMatch(/point\(/)
+    expect(market).toMatch(/data-no-letters[\s\S]{0,120}className=\{`buy\b/)
+    expect(market).toMatch(/className="market-chip-x"\s+data-no-letters/)
   })
 })

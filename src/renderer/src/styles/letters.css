@@ -32,13 +32,45 @@
   transition: opacity 0.12s, background 0.12s, color 0.12s;
 }
 /* In a button the gap between its parts is there already. */
-.btn[data-letter]::before, button[data-letter]::before { margin-right: 0; }
-button[data-letter]:not(.btn)::before { margin-right: 6px; }
+.btn[data-letter]::before, button[data-letter]:is(.btn, .leisure-switch-btn, .market-chip, .market-ideas-back)::before { margin-right: 0; }
+button[data-letter]:not(.btn, .leisure-switch-btn, .market-chip, .market-ideas-back)::before { margin-right: 6px; }
+.btn[data-letter] > .key { display: none; }
 .btn.primary[data-letter]::before, .seg .on[data-letter]::before { color: var(--void); border-color: rgb(0 0 0 / 0.45); background: none; }
+.seg button[data-letter] { display: inline-flex; align-items: center; }
+/* A toolbar icon button whose key is shown directly. */
+.icon-btn[data-letter] { display: inline-flex; flex: none; align-items: center; gap: 5px; width: auto; min-width: 28px; padding: 0 6px; }
+.icon-btn[data-letter] svg { flex: none; }
+.icon-btn[data-letter]::before { margin-right: 0; }
+.rec-turn .icon-btn[data-letter] { min-width: 32px; }
 /* One with no word of its own wears it on its corner. */
 [data-letter-at='corner'] { position: relative; }
 [data-letter-at='corner']::before, [data-letter-2]::after { position: absolute; z-index: 1; left: calc(var(--letter-x, 0px) - 8px); top: calc(var(--letter-y, 0px) - 8px); margin: 0; background: var(--void); }
 [data-letter-2]::after { left: calc(var(--letter-x2, 0px) - 8px); top: calc(var(--letter-y2, 0px) - 8px); }
+/* A picked card or row prints the keys of its own buttons. */
+.market-key {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 2px;
+  font-family: var(--font-data);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--accent);
+  background: rgb(0 0 0 / 0.32);
+  vertical-align: middle;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.buy-fill .market-key { color: var(--void); border-color: rgb(0 0 0 / 0.45); background: none; }
+.market-tools .icon-btn:has(.market-key), .row-actions .icon-btn:has(.market-key), .market-log .icon-btn:has(.market-key) { display: inline-flex; align-items: center; gap: 4px; width: auto; min-width: 28px; padding: 0 5px; }
+.market-log li[data-letter-at='corner']::before { left: -36px; top: 50%; translate: 0 -50%; }
+.leisure-row[data-letter-at='corner']::before { left: -16px; top: 50%; translate: 0 -50%; }
 /* The box for a step has a plus before it, and the letter stands in for that. */
 .drawer-add[data-letter] { position: static; }
 .drawer-add[data-letter]::before { position: static; }
@@ -57,6 +89,7 @@ button[data-letter]:not(.btn)::before { margin-right: 6px; }
 /* While a box is typed in they are letters again. */
 [data-letters-typing] [data-letter]::before, [data-letters-typing] [data-letter-2]::after { opacity: 0.38; }
 [data-letter][data-letter-off]::before { opacity: 0.2; }
+[data-letters-all] .market-key { visibility: hidden; }
 
 /* On everything at once: over it all, on the corner of each. */
 .letters-all { position: fixed; inset: 0; z-index: 9000; pointer-events: none; }

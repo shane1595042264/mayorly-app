@@ -28,6 +28,7 @@ import { current, dispatch, useNow } from '../store'
 interface Note { text: string; undo?: () => void }
 
 const set = (c: Chore, to: Partial<When> & { off?: string | null; adds?: boolean }) => void dispatch({ type: 'chore/update', id: c.id, ...to })
+const CHORE_KEYS = ['list.top', 'list.bottom', 'list.new', 'list.restore', 'list.clear', 'list.later', 'list.delete', 'list.rename'] as const
 
 export function ChoresTab({ s }: { s: MayorlyState }) {
   const now = useNow(30_000)
@@ -109,7 +110,7 @@ export function ChoresTab({ s }: { s: MayorlyState }) {
     />
   )
   return (
-    <div className="flow chores" style={{ '--ledger': REST_COLOR } as CSSProperties}>
+    <div className="flow chores" style={{ '--ledger': REST_COLOR } as CSSProperties} {...lettered(true, 'chores', CHORE_KEYS)}>
       <section className="flow-main">
         <Composer s={s} today={today} say={(text) => setNote(text ? { text } : null)} />
         <p className="chores-note" role="status">
@@ -186,6 +187,7 @@ function Composer({ s, today, say }: { s: MayorlyState; today: string; say: (tex
       <div className="flow-add-row">
         <input
           id="chore-add" value={draft} placeholder="clean the bathroom every Sunday" spellCheck={false} autoComplete="off"
+          {...tip('list.new', 'write a new chore')}
           onChange={(e) => setDraft(e.target.value)}
           onPaste={(e) => {
             const text = e.clipboardData.getData('text')

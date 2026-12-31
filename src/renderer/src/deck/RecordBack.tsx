@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { ArrowLeft } from '@phosphor-icons/react'
 import { dayAt, lookBack, span, heldSaid, waitsSaid, type Entry, type Id, type MayorlyState } from '@core/index'
 import { actionFor, keyLabel, keymapOpen, keysFor, recordUse } from '../lib/keymap'
+import { lettered } from '../lib/letters'
 import { tip } from '../lib/tips'
 import { current, useNow } from '../store'
 import { Done } from './RecordTab'
@@ -15,6 +16,12 @@ import { MarkStrip, rowProps, TaskCells, useTaskList } from './TaskList'
 const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' })
 /** So many of each at a time: as they go, the next ones come up. */
 const EACH = 8
+const RECORD_BACK_KEYS = [
+  'list.top', 'list.bottom', 'list.clear', 'list.delete', 'list.rename', 'list.mark',
+  'list.due', 'list.often', 'list.wait', 'list.estimate', 'list.level', 'list.twin',
+  'list.copy', 'list.link', 'list.file', 'list.moveDown', 'list.moveUp', 'list.later',
+  'list.restore', 'list.history', 'list.market',
+] as const
 
 export function RecordBack({ s, back, openHistory }: { s: MayorlyState; back: () => void; openHistory: (id?: string) => void }) {
   const now = useNow(5000)
@@ -70,7 +77,7 @@ export function RecordBack({ s, back, openHistory }: { s: MayorlyState; back: ()
   const cleared = look.cleared.slice(0, 14)
   const short = (t: number) => (dayAt(t, tz) === dayAt(now, tz) ? 'today' : weekday.format(Date.parse(dayAt(t, tz))))
   return (
-    <div className="rec-back">
+    <div className="rec-back" {...lettered(true, 'record-back', RECORD_BACK_KEYS)}>
       <header className="rec-head">
         <button type="button" className="btn ghost" onClick={back} {...tip('shelf.back', 'go back to the record')}><ArrowLeft size={14} /> Back</button>
         <h2>The last seven days, and the next</h2>
@@ -91,7 +98,7 @@ export function RecordBack({ s, back, openHistory }: { s: MayorlyState; back: ()
           <ol className="rec-done">
             {cleared.map((e) => <Done key={e.id} s={s} e={e} now={now} when={short(e.doneAt!)} on={false} narrow open={() => openHistory(e.id)} />)}
           </ol>
-          {look.cleared.length > cleared.length && <p className="dim small">And {(look.cleared.length - cleared.length).toLocaleString()} more, <button type="button" className="rec-link" onClick={() => openHistory()}>in the history</button>.</p>}
+          {look.cleared.length > cleared.length && <p className="dim small">And {(look.cleared.length - cleared.length).toLocaleString()} more, <button type="button" className="rec-link" onClick={() => openHistory()} {...tip('list.history', 'open the history')}>in the history</button>.</p>}
         </aside>
       </div>
     </div>

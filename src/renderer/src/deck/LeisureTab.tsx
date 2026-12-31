@@ -4,12 +4,13 @@ import type { StreamStatus } from '../../../shared/streamdeath'
 import { isEnter } from '../../../shared/ime'
 import { bridge } from '../bridge'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, Couch, Paperclip, Play, Stop, Storefront, Trash } from '@phosphor-icons/react'
+import { ArrowLeft, Check, Couch, Paperclip, Play, Stop, Storefront, Trash } from '@phosphor-icons/react'
 import { balance, blockView, clock, couchTomatoes, leisureList, marketList, leisureSpentMs, leisureTokensSpent, COUCH_COINS_PER_TOMATO, span, type LeisureItem, type MayorlyState } from '@core/index'
 import { art } from '../lib/art'
 import { ArtIcon, Pixel } from '../lib/Pixel'
 import { hotkeyLabel } from '../lib/keys'
 import { actionFor, keyLabel, keymapOpen, keysFor, recordUse } from '../lib/keymap'
+import { lettered, point } from '../lib/letters'
 import { useListKeys } from '../lib/listkeys'
 import { useEscape } from '../lib/marks'
 import { sfx } from '../lib/sound'
@@ -28,6 +29,9 @@ import { tip } from '../lib/tips'
  * market, which sells a thing at a price you set (Market.tsx). m switches between them. It is behind
  * the sofa of the Shelf tab (ShelfScene.tsx), and `back` goes there.
  */
+const COUCH_KEYS = ['list.top', 'list.bottom', 'list.new', 'list.clear', 'list.delete', 'list.rename', 'list.market'] as const
+const MARKET_KEYS = ['list.top', 'list.bottom', 'list.left', 'list.right', 'list.new', 'list.delete', 'list.rename', 'list.restore', 'list.market'] as const
+
 export function LeisureTab({ s, back }: { s: MayorlyState; back: () => void }) {
   const [view, setView] = useState<'couch' | 'market'>('couch')
   useEffect(() => {
@@ -53,12 +57,12 @@ export function LeisureTab({ s, back }: { s: MayorlyState; back: () => void }) {
   const marketN = marketList(s).length
   const band = leisureBand()
   return (
-    <div className={`leisure-wrap ${band ? 'has-band' : ''}`}>
+    <div className={`leisure-wrap ${band ? 'has-band' : ''}`} {...lettered(true, view === 'couch' ? 'leisure-couch' : 'leisure-market', view === 'couch' ? COUCH_KEYS : MARKET_KEYS)}>
       {band}
       <div className="leisure-switch" role="tablist" aria-label="Leisure">
         <button type="button" className="btn ghost leisure-back" onClick={back} {...tip('shelf.back', 'go back to the shelf')}><ArrowLeft size={14} /> Shelf</button>
         {(['couch', 'market'] as const).map((v) => (
-          <button key={v} type="button" role="tab" aria-selected={view === v} className={`leisure-switch-btn caps ${view === v ? 'on' : ''}`} onClick={() => { if (v !== view) sfx.tick(); setView(v) }} {...tip('list.market', 'switch between the couch and the market')}>
+          <button key={v} type="button" role="tab" aria-selected={view === v} className={`leisure-switch-btn caps ${view === v ? 'on' : ''}`} onClick={() => { if (v !== view) sfx.tick(); setView(v) }} {...(view === v ? { 'data-no-letters': '' } : tip('list.market', 'switch between the couch and the market'))}>
             {v === 'couch' ? <ArtIcon id="icon.couch" size={15} fallback={<Couch size={15} />} /> : <ArtIcon id="icon.market" size={15} fallback={<Storefront size={15} />} />}
             {v === 'couch' ? 'Couch' : 'Market'}
             {/* A count, in words, so it never reads as a key like the deck's tab numbers above. */}
@@ -188,6 +192,7 @@ function CouchList({ s }: { s: MayorlyState }) {
 
   const empty = have < price
   const liveT = onItem ? couchTomatoes(s, onItem.id, now) : 0
+  const key = (id: string) => keysFor(id, s.settings).map(keyLabel)[0] ?? ''
 
   return (
     <div className="leisure">
@@ -195,7 +200,7 @@ function CouchList({ s }: { s: MayorlyState }) {
         <form className="flow-add" onSubmit={(e) => { e.preventDefault(); add() }}>
           <label htmlFor="leisure-add" className="field-label caps">Entertainment</label>
           <div className="flow-add-row">
-            <input id="leisure-add" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="civilization 6" spellCheck={false} autoComplete="off" />
+            <input id="leisure-add" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="civilization 6" spellCheck={false} autoComplete="off" {...tip('list.new', 'add to the couch list')} />
             <button type="submit" className="btn" disabled={!draft.trim()}>Add</button>
           </div>
           <p className="field-help">
@@ -259,6 +264,8 @@ function CouchList({ s }: { s: MayorlyState }) {
                 const live = onCouch?.block.leisureId === it.id
                 const expanded = open === it.id
                 const t = spent > 0 ? couchTomatoes(s, it.id, now) : 0
+                const selected = sel === it.id
+                const showKeys = selected && s.settings.tips.letters
                 const row = (
                   <motion.li
                     key={it.id}
@@ -266,9 +273,10 @@ function CouchList({ s }: { s: MayorlyState }) {
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0, transition: { type: 'spring', stiffness: 520, damping: 30, delay: Math.min(i, 12) * 0.03 } }}
                     exit={{ opacity: 0, x: -16, transition: { duration: 0.16, ease: [0.4, 0, 1, 1] } }}
-                    className={`row leisure-row ${live ? 'live' : ''} ${expanded ? 'expanded' : ''} ${sel === it.id ? 'is-selected' : ''}`}
+                    className={`row leisure-row ${live ? 'live' : ''} ${expanded ? 'expanded' : ''} ${selected ? 'is-selected' : ''}`}
                     data-row={it.id}
-                    aria-current={sel === it.id ? 'true' : undefined}
+                    {...point(!selected)}
+                    aria-current={selected ? 'true' : undefined}
                   >
                     <span className="couch-flash" aria-hidden />
                     <span className="row-n mono num dim">{String(i + 1).padStart(2, '0')}</span>
@@ -295,11 +303,31 @@ function CouchList({ s }: { s: MayorlyState }) {
                         title={empty ? 'Needs a coin: earn one at the desk' : `Insert a coin: ${price} for every ${s.settings.focusMin} minutes`}
                         disabled={live}
                         onClick={() => sit(it)}
+                        {...(selected && !live ? tip('list.go', empty ? 'needs a coin' : 'sit down on the couch') : {})}
                       >
                         <Play size={14} weight="fill" />
+                        {showKeys && !live && <kbd className="market-key mono">{key('list.go')}</kbd>}
                       </button>
-                      <button className="icon-btn" aria-label={`Remove ${it.title}`} title="Remove" onClick={() => remove(it)}>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Done with ${it.title}`}
+                        title="Done with it: off the list"
+                        onClick={() => dispatch({ type: 'leisure/clear', id: it.id })}
+                        {...(selected ? tip('list.clear', 'done with it: off the list') : {})}
+                      >
+                        <Check size={14} />
+                        {showKeys && <kbd className="market-key mono">{key('list.clear')}</kbd>}
+                      </button>
+                      <button
+                        className="icon-btn"
+                        aria-label={`Remove ${it.title}`}
+                        title="Remove"
+                        onClick={() => remove(it)}
+                        {...(selected ? tip('list.delete', 'remove from the couch list') : {})}
+                      >
                         <Trash size={14} />
+                        {showKeys && <kbd className="market-key mono">{key('list.delete')}</kbd>}
                       </button>
                     </span>
                   </motion.li>
