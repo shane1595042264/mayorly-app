@@ -28,7 +28,7 @@ One list, one timer and one account, on whatever somebody has at hand. This page
 | The switch at an AI prompt | yes | yes | the extension and the hooks | no | no | no | no | no |
 | The switch at a stream or a game | yes | yes | streams | no | no | no | no | no |
 | Voice heard in the room | yes | yes | yes | Siri | no | no | no | no |
-| Eye breaks | black screens | black screens | black screens | notifications, and in the app | notifications, and in the app | in the page, and notifications | no | no |
+| Eye breaks | the tomato tells you, or black screens | the tomato tells you, or black screens | the tomato tells you, or black screens | notifications, and in the app | notifications, and in the app | in the page, and notifications | no | no |
 
 ## The browser version
 
