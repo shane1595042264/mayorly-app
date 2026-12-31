@@ -454,9 +454,10 @@ export interface Bridge {
   endSession(id: string): Promise<void>
   /** A one-time code that signs a phone in to this account: eight characters, ten minutes. */
   linkPhone(): Promise<{ code: string; expiresAt: string }>
-  /** The admin page (shared/admin.ts): who files without the free limit. Admins only; the server checks. */
+  /** The admin page (shared/admin.ts): who files without the free limit, and what Mayorly's own AI costs. Admins only; the server checks. */
   admin: {
     people(): Promise<import('./admin').AdminPeople>
+    costs(): Promise<import('./admin').AdminCosts>
     add(email: string): Promise<void>
     remove(email: string): Promise<void>
   }
@@ -780,6 +781,7 @@ export const IPC = {
   endSession: 'mayorly:end-session',
   linkPhone: 'mayorly:link-phone',
   adminPeople: 'mayorly:admin-people',
+  adminCosts: 'mayorly:admin-costs',
   adminAdd: 'mayorly:admin-add',
   adminRemove: 'mayorly:admin-remove',
   sendFeedback: 'mayorly:send-feedback',

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowCounterClockwise, ArrowsClockwise, Infinity as InfinityIcon, MagnifyingGlass, ShieldStar, UserPlus, X } from '@phosphor-icons/react'
-import type { AdminPeople, AdminPerson } from '../../../shared/admin'
+import type { AdminCosts as AdminCostsData, AdminPeople, AdminPerson } from '../../../shared/admin'
 import { looksLikeEmail } from '../../../shared/admin'
 import { bridge } from '../bridge'
 import { sfx } from '../lib/sound'
+import { useNow } from '../store'
+import { AdminCosts } from './AdminCosts'
 
 /**
  * The admin page: everyone with an account, split into the members, who file without the free
@@ -14,14 +16,18 @@ import { sfx } from '../lib/sound'
  */
 export function AdminPanel({ open, limit }: { open: boolean; limit: number }) {
   const [people, setPeople] = useState<AdminPeople | null>(null)
+  const [costs, setCosts] = useState<AdminCostsData | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [costsError, setCostsError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [costsLoading, setCostsLoading] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [find, setFind] = useState('')
   const [notice, setNotice] = useState<{ text: string; undo?: string } | null>(null)
+  const now = useNow(60_000)
 
-  const load = async () => {
+  const loadPeople = async () => {
     setLoading(true)
     try {
       setPeople(await bridge.admin.people())
@@ -32,6 +38,20 @@ export function AdminPanel({ open, limit }: { open: boolean; limit: number }) {
       setLoading(false)
     }
   }
+
+  const loadCosts = async () => {
+    setCostsLoading(true)
+    try {
+      setCosts(await bridge.admin.costs())
+      setCostsError(null)
+    } catch (e) {
+      setCostsError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setCostsLoading(false)
+    }
+  }
+
+  const load = () => Promise.all([loadPeople(), loadCosts()])
 
   // Asked when the area opens, never while it sits hidden behind another one.
   useEffect(() => {
@@ -89,6 +109,9 @@ export function AdminPanel({ open, limit }: { open: boolean; limit: number }) {
 
   return (
     <div className="admin">
+      <AdminCosts costs={costs} error={costsError} loading={costsLoading} onRefresh={() => void loadCosts()} now={now} />
+
+      <h3 className="side-title admin-people-title">People</h3>
       <div className="admin-stats">
         <Stat label="Unlimited" value={people?.members.length} note={waiting ? `${waiting} not signed up yet` : 'members and admins'} accent />
         <Stat label="Everyone else" value={people?.others.length} note={`${limit} free filings each`} />

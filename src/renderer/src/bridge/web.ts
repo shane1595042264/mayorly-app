@@ -23,6 +23,7 @@ import { demoTrouble } from './troubledemo'
 import { regionOf } from '../../../shared/region'
 import { demoDates } from './datesdemo'
 import { demoAsks } from './askdemo'
+import { sampleAdminCosts, type SaleIs } from '../../../shared/admin'
 import { HOUSE, samplePremium } from '../../../shared/premium'
 import { planBars, type UsageView } from '../../../shared/usage'
 import { demoTeam } from './teamdemo'
@@ -558,6 +559,10 @@ export function createWebBridge(): Bridge {
           others: accounts.map((a) => a.email).filter((e) => e !== 'you@example.com' && !demoMembers.includes(e)).map(person),
           truncated: false,
         }
+      },
+      costs: async () => {
+        if (!(demo && params.has('admin'))) throw new Error('Sign in as an admin first')
+        return sampleAdminCosts(Date.now(), (new URLSearchParams(location.search).get('sale') as SaleIs | null) ?? 'on')
       },
       add: async (email: string) => {
         const e = email.trim().toLowerCase()

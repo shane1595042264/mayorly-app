@@ -39,8 +39,7 @@ const KNOWN: Record<AiProvider, [prefix: string, input: number, output: number][
   ],
   gemini: [
     ['gemini-2.0-flash-lite', 0.075, 0.3], ['gemini-2.0-flash', 0.1, 0.4], ['gemini-2.5-flash-lite', 0.1, 0.4],
-    ['gemini-2.5-flash', 0.3, 2.5], ['gemini-2.5-pro', 1.25, 10],
-    // Half of it until the end of 2026.
+    ['gemini-2.5-flash', 0.3, 2.5], ['gemini-2.5-pro', 1.25, 10], ['gemini-3.1-flash-lite', 0.25, 1.5], ['gemini-3.5-flash-lite', 0.3, 2.5],
     ['gemini-3.8-flash', 1.5, 7.5], ['gemini-3.6-flash', 1.5, 7.5],
     ['gemini-3.1-pro', 2, 12], ['gemini-4-carbon', 4, 20], ['gemini-4-neon', 3, 15], ['gemini-4-hydrogen', 1.5, 7.5], ['gemini-helium', 1.5, 7.5],
   ],
@@ -53,7 +52,7 @@ const KNOWN: Record<AiProvider, [prefix: string, input: number, output: number][
 function tierPrice(provider: AiProvider, id: string): [number, number] {
   const s = id.toLowerCase()
   switch (provider) {
-    case 'gemini': return s.includes('lite') ? [0.1, 0.4] : s.includes('flash') ? [0.3, 2.5] : s.includes('pro') ? [1.25, 10] : [1, 8]
+    case 'gemini': return s.includes('lite') ? [0.3, 2.5] : s.includes('pro') ? [2, 12] : [1.5, 7.5]
     case 'openai': return s.includes('nano') ? [0.05, 0.4] : s.includes('mini') ? [0.25, 2] : /^o\d/.test(s) ? [2, 8] : [1.25, 10]
     case 'anthropic': return s.includes('haiku') ? [1, 5] : s.includes('opus') ? [5, 25] : s.includes('fable') ? [10, 50] : [3, 15]
     case 'xai': return s.includes('mini') || s.includes('fast') ? [0.2, 0.5] : [3, 15]

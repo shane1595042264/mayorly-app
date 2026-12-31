@@ -62,9 +62,14 @@ let capture: ReturnType<typeof makeCapture> | null = null
 export async function startClerk(engine: PhoneEngine): Promise<void> {
   engineRef = engine
   const saved = engine.scratch ? null : await readSecret<{ text: string }>('ai')
-  // ?demo&premium=off and the rest: how it looks where it is sold.
-  const sample = engine.scratch ? samplePremium(new URLSearchParams(location.search).get('premium'), Date.now()) : null
-  const shown = (ai: AiPublic): AiPublic => (sample ? { ...ai, premium: sample, locked: !sample.on, reads: sample.on ? { model: '', by: HOUSE, kind: 'house' } : null } : ai)
+  // ?demo&premium=off and the rest: how it looks where it is sold; ?demo&admin shows admin-only items.
+  const params = engine.scratch ? new URLSearchParams(location.search) : null
+  const sample = params ? samplePremium(params.get('premium'), Date.now()) : null
+  const demoAdmin = !!params?.has('admin')
+  const shown = (ai: AiPublic): AiPublic => {
+    const withPremium: AiPublic = sample ? { ...ai, premium: sample, locked: !sample.on, reads: sample.on ? { model: '', by: HOUSE, kind: 'house' } : null } : ai
+    return demoAdmin ? { ...withPremium, free: { used: 214, limit: 10, available: true, signedIn: true, unlimited: true, admin: true } } : withPremium
+  }
   clerk = new AiClerk({
     load: () => (saved?.text ? { text: saved.text } : null),
     available: () => !engine.scratch,

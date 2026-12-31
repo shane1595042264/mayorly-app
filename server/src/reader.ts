@@ -122,7 +122,7 @@ function oneByOne<T>(asks: (() => Promise<T | null>)[], until: number, hedgeMs: 
 /** Mayorly's own AI, out of the month's share of an account with Premium. */
 async function askHouse<T>(userId: string, q: Question<T>): Promise<T | null> {
   try {
-    const r = await houseReads({ system: q.system, prompt: q.prompt, maxTokens: q.maxTokens })
+    const r = await houseReads({ system: q.system, prompt: q.prompt, maxTokens: q.maxTokens }, 'siri')
     await spend(userId, costMicroUsd(r.provider, r.model, r.inputTokens, r.outputTokens))
     return q.read(r.text)
   } catch {

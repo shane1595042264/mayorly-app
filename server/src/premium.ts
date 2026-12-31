@@ -9,8 +9,9 @@ import { jsonOf } from './document.js'
 import { houseReady } from './house.js'
 import { webUrl } from './hosts.js'
 import { addressOf, limited, type Counts } from './limits.js'
+import { heard, known, onSale } from './sale.js'
 import { page } from './site.js'
-import { hookAt, portal, price, priceWords, selling, stripe, type Subscription } from './stripe.js'
+import { checkout, hookAt, portal, price, priceWords, selling, stripe, type Subscription } from './stripe.js'
 
 // Premium (MAYOR-150; docs/premium.md): who has it, buying it and looking after it. It is paid on Stripe's own page and
 // ended on Stripe's own page; here is only which account has which subscription and until when.
@@ -22,11 +23,12 @@ import { hookAt, portal, price, priceWords, selling, stripe, type Subscription }
 // Whoever runs the server gives it away as they gave the free filings: an admin, and an email an admin added (admin.ts).
 
 /** These have it. `past_due`: the last payment did not go through, and Stripe tries it again for some days. */
-const GOOD = new Set(['active', 'trialing', 'past_due'])
+export const GOOD_STATUSES = ['active', 'trialing', 'past_due'] as const
+const GOOD = new Set<string>(GOOD_STATUSES)
 /** One whose time is over is asked about again, this often at most. */
 const AGAIN_MS = 3_600_000
 /** Stripe renews within minutes of the end; until it is known, it goes on for so long. */
-const GRACE_MS = 3 * 86_400_000
+export const GRACE_MS = 3 * 86_400_000
 const HOUR_MS = 3_600_000
 const BODY = 512 * 1024
 
@@ -78,7 +80,8 @@ export async function spend(userId: string, micro: number): Promise<void> {
 
 /** How it stands for an account, or for nobody. `look`: Stripe may be asked where what is known is over; not while Siri waits. */
 export async function premiumFor(userId: string | null, look = true): Promise<Premium> {
-  const nobody: Premium = { sells: selling(), on: false, via: null, until: null, ends: false, late: false, price: priceWords(), ai: { ready: houseReady(), used: 0, limit: 0 } }
+  if (look) await known()
+  const nobody: Premium = { sells: onSale(), on: false, via: null, until: null, ends: false, late: false, price: priceWords(), ai: { ready: houseReady(), used: 0, limit: 0 } }
   if (!userId) return nobody
   const [{ unlimited }, row, used] = await Promise.all([standingOf(userId), rowOf(userId), usedBy(userId)])
   let r = row
@@ -128,7 +131,7 @@ export function mountPremium(app: Hono<{ Variables: AuthVars }>) {
   })
 
   app.post('/premium/checkout', requireAuth, async (c) => {
-    if (!selling()) return c.json({ error: 'Premium is not on sale yet' }, 503)
+    if (!onSale()) return c.json({ error: 'Premium is not on sale yet' }, 503)
     const userId = c.get('userId')
     if (limited(userId, buys, 20, HOUR_MS)) return c.json({ error: 'Try again in an hour' }, 429)
     const r = await rowOf(userId)
@@ -136,23 +139,19 @@ export function mountPremium(app: Hono<{ Variables: AuthVars }>) {
     const { rows } = await pool.query<{ email: string }>('SELECT email FROM users WHERE id = $1', [userId])
     const trial = Math.round(Number(process.env.PREMIUM_TRIAL_DAYS) || 0)
     try {
-      const session = await stripe<{ url: string }>('POST', '/checkout/sessions', {
-        mode: 'subscription',
+      const session = await checkout({
         'line_items[0][price]': await price(),
-        'line_items[0][quantity]': 1,
         client_reference_id: userId,
         // Somebody who had it before is the same customer, with their receipts in one place.
         ...(r ? { customer: r.customer } : { customer_email: rows[0]?.email ?? '' }),
         'subscription_data[metadata][user]': userId,
         ...(trial > 0 && !r ? { 'subscription_data[trial_period_days]': trial } : {}),
-        // Stripe sells it in its own name, and has the sales tax of each country in hand.
-        ...(process.env.STRIPE_MANAGED === '0' ? {} : { 'managed_payments[enabled]': true }),
-        success_url: `${webUrl()}/premium/thanks?s={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${webUrl()}/premium/back`,
       })
+      heard(null)
       void hook()
       return c.json({ url: session.url })
     } catch (err) {
+      heard(err)
       console.error('[premium] no page to pay on:', err instanceof Error ? err.message : err)
       return c.json({ error: 'The page to pay on could not be opened. Try again in a moment.' }, 502)
     }

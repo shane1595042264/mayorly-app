@@ -1,3 +1,5 @@
+import { webUrl } from './hosts.js'
+
 // The few things Mayorly asks of Stripe for Premium (premium.ts), over its plain HTTP API: a price to sell, a page to pay
 // on, a page to look after it on, and how a subscription stands. Stripe has the card, the receipts and, with its managed
 // payments, the sales tax of whoever buys; nothing of that comes here.
@@ -10,10 +12,12 @@ const API = 'https://api.stripe.com/v1'
 const VERSION = '2025-03-31.basil'
 const TIMEOUT_MS = 20_000
 
+/** There is a key to sell with. Whether it can be bought as well is sale.ts. */
 export const selling = () => !!process.env.STRIPE_SECRET_KEY
 
 export class StripeError extends Error {
-  constructor(readonly status: number, message: string) {
+  /** `said`: Stripe's own sentence, which may name a customer: never into a log or an answer but where nobody was asked about. */
+  constructor(readonly status: number, message: string, readonly said = '', readonly param: string | null = null) {
     super(message)
   }
 }
@@ -26,9 +30,9 @@ export async function stripe<T>(method: 'GET' | 'POST' | 'DELETE', path: string,
   if (method !== 'GET') headers['content-type'] = 'application/x-www-form-urlencoded'
   if (once) headers['idempotency-key'] = once
   const res = await fetch(API + path + query, { method, headers, body: method === 'GET' ? undefined : form.toString(), signal: AbortSignal.timeout(TIMEOUT_MS) })
-  const body = (await res.json().catch(() => null)) as (T & { error?: { code?: string } }) | null
+  const body = (await res.json().catch(() => null)) as (T & { error?: { code?: string; message?: string; param?: string } }) | null
   // What Stripe says of an error may name a customer, so only its code goes any further.
-  if (!res.ok || !body) throw new StripeError(res.status, body?.error?.code ?? `Stripe ${res.status}`)
+  if (!res.ok || !body) throw new StripeError(res.status, body?.error?.code ?? `Stripe ${res.status}`, body?.error?.message ?? '', body?.error?.param ?? null)
   return body
 }
 
@@ -42,16 +46,16 @@ export interface Subscription {
   metadata?: Record<string, string>
 }
 
-const cents = () => Math.max(50, Math.round(Number(process.env.PREMIUM_CENTS) || 500))
+export const premiumCents = () => Math.max(50, Math.round(Number(process.env.PREMIUM_CENTS) || 500))
 /** "$5 a month", or "$4.50 a month". */
-export const priceWords = () => `$${cents() % 100 ? (cents() / 100).toFixed(2) : cents() / 100} a month`
+export const priceWords = () => `$${premiumCents() % 100 ? (premiumCents() / 100).toFixed(2) : premiumCents() / 100} a month`
 
 /**
  * The price that is sold, by a name of its own, made with its product the first time. A price in Stripe never changes:
  * another amount is another price, and whoever pays already goes on with theirs.
  */
 export async function price(): Promise<string> {
-  const name = `mayorly_premium_${cents()}`
+  const name = `mayorly_premium_${premiumCents()}`
   const found = await stripe<{ data: { id: string }[] }>('GET', '/prices', { 'lookup_keys[0]': name, active: true })
   if (found.data[0]) return found.data[0].id
   const product = await stripe<{ id: string }>('POST', '/products', {
@@ -60,9 +64,20 @@ export async function price(): Promise<string> {
     // An AI service for personal use, in the cloud and downloaded: one of the codes Stripe's managed payments take.
     tax_code: 'txcd_10105003',
   }, `product-${name}`)
-  const made = await stripe<{ id: string }>('POST', '/prices', { product: product.id, unit_amount: cents(), currency: 'usd', 'recurring[interval]': 'month', lookup_key: name }, `price-${name}`)
+  const made = await stripe<{ id: string }>('POST', '/prices', { product: product.id, unit_amount: premiumCents(), currency: 'usd', 'recurring[interval]': 'month', lookup_key: name }, `price-${name}`)
   return made.id
 }
+
+/** A page of Stripe's to pay on. */
+export const checkout = (more: Record<string, string | number | boolean>): Promise<{ id: string; url: string }> => stripe('POST', '/checkout/sessions', {
+  mode: 'subscription',
+  'line_items[0][quantity]': 1,
+  // Stripe sells it in its own name, and has the sales tax of each country in hand.
+  ...(process.env.STRIPE_MANAGED === '0' ? {} : { 'managed_payments[enabled]': true }),
+  success_url: `${webUrl()}/premium/thanks?s={CHECKOUT_SESSION_ID}`,
+  cancel_url: `${webUrl()}/premium/back`,
+  ...more,
+})
 
 /** Stripe tells this address when a subscription changes. Set up by the server itself, once. */
 export async function hookAt(url: string): Promise<void> {

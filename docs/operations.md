@@ -38,9 +38,11 @@ GitHub asks it every 15 minutes as well (`.github/workflows/uptime.yml`). When t
 
 An answer is shared for five seconds, so asking often costs nothing. Neither page says anything about anybody.
 
-The log is on Railway: project `mayorly`, `mayorly-api`, Deployments, the active one, View logs. Lines begin with where they are from: `[api]`, `[auth]`, `[db]`, `[health]`, `[crash]`, `[siri]`, `[oauth]` (the connector), `[hooks]` (the API's webhooks), `[secrets]`, `[feedback]`, `[apns]`, `[pocket]`, `[files]`.
+The log is on Railway: project `mayorly`, `mayorly-api`, Deployments, the active one, View logs. Lines begin with where they are from: `[api]`, `[auth]`, `[db]`, `[health]`, `[crash]`, `[siri]`, `[oauth]` (the connector), `[hooks]` (the API's webhooks), `[secrets]`, `[feedback]`, `[apns]`, `[pocket]`, `[files]`, `[costs]`.
 
 **Crash reports.** `GET /crash`, signed in as an admin (`ADMIN_EMAILS`), lists what the apps sent, the latest first: version, commit, system, the kind of error, the frames of the stack, how often, first and last seen. A crash not seen before is also a `[crash] new in` line in the log. Kept 90 days after it was last seen.
+
+**AI costs.** `GET /admin/costs`, also for admins only (`ADMIN_EMAILS`), returns what Mayorly's own AI key has cost from `house_days` (UTC day, model and kind, with no account in it), this month's totals by account from `ai_months` (top twenty), and how many accounts pay for Premium.
 
 What is in one is made in the app (`src/shared/crash.ts`) and read again by the same rules at the server: no message, no folder. A computer keeps it (`crashes.json` beside the save, eight at most, two weeks) and sends it once somebody has said yes: always, or this once. The iPhone and the browser keep none: they send one only when somebody presses Send a report on the screen that says Mayorly stopped (`src/phone/report.ts`). So a crash seen once may have happened to many who said nothing, and one that never comes is not a crash that never was.
 

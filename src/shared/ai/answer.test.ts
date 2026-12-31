@@ -208,6 +208,33 @@ describe('waiting for it', () => {
   })
 })
 
+describe('partial usage when cut off', () => {
+  it('reports tokens and searches heard before the stream fails', async () => {
+    const start = sse({ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'claude-sonnet-5-6', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 45, output_tokens: 2 } } })
+    const delta = sse({ type: 'message_delta', delta: { stop_reason: null, stop_sequence: null }, usage: { output_tokens: 18, server_tool_use: { web_search_requests: 1 } } })
+    serve([start, delta, sse({ type: 'error', error: { type: 'api_error', message: 'Boom' } })])
+    let last = { inputTokens: 0, outputTokens: 0, searches: 0 }
+    await expect(ask('anthropic', 'dummy', 'claude-sonnet-5-6', Q, () => {}, new AbortController().signal, (u) => (last = u))).rejects.toThrow('Boom')
+    expect(last).toEqual({ inputTokens: 45, outputTokens: 18, searches: 1 })
+
+    serve([
+      sse({ candidates: [{ content: { parts: [{ text: 'Half' }] }, groundingMetadata: { webSearchQueries: ['sun'] } }], usageMetadata: { promptTokenCount: 22, candidatesTokenCount: 9, thoughtsTokenCount: 4 } }),
+      sse({ error: { code: 500, message: 'Lost' } }),
+    ])
+    last = { inputTokens: 0, outputTokens: 0, searches: 0 }
+    await expect(ask('gemini', 'dummy', 'gemini-3.8-flash', Q, () => {}, new AbortController().signal, (u) => (last = u))).rejects.toThrow('Lost')
+    expect(last).toEqual({ inputTokens: 22, outputTokens: 13, searches: 1 })
+
+    serve([
+      sse({ type: 'response.output_item.added', item: { type: 'web_search_call' } }),
+      sse({ type: 'response.failed', response: { error: { code: 'server_error', message: 'Dropped' } } }),
+    ])
+    last = { inputTokens: 0, outputTokens: 0, searches: 0 }
+    await expect(ask('openai', 'dummy', 'gpt-6.2-sol', Q, () => {}, new AbortController().signal, (u) => (last = u))).rejects.toThrow('Dropped')
+    expect(last).toEqual({ inputTokens: 0, outputTokens: 0, searches: 1 })
+  })
+})
+
 describe('which model answers', () => {
   it('is the newest of the bigger ones that is not dear', () => {
     expect(betterModel('anthropic', ['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-haiku-5-5'])).toBe('claude-sonnet-5-6')

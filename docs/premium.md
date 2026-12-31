@@ -47,7 +47,7 @@ With managed payments Stripe is the seller. It works out, collects and pays the 
 Only you can do the first three steps: they are about your name, your bank and Stripe's terms.
 
 1. Make an account at https://dashboard.stripe.com/register and finish **Verify your account** in its setup guide (who you are, and the bank account that is paid).
-2. Open https://dashboard.stripe.com/settings/managed-payments, read its terms and turn it on.
+2. Open https://dashboard.stripe.com/settings/managed-payments, choose **Get started**, read its terms and turn it on. As long as it is off Stripe refuses every purchase, and Mayorly sells nothing (step 6).
 3. Open https://dashboard.stripe.com/apikeys, choose **Create secret key**, name it `mayorly-api`, and of its permissions give it these and nothing else (Stripe called one like that a restricted key until 2026):
 
    | | |
@@ -72,7 +72,7 @@ Only you can do the first three steps: they are about your name, your bank and S
    curl -s https://mayorly-api-production.up.railway.app/premium
    ```
 
-   `"sells":true` means that it is on sale, `"ready":true` that Mayorly has an AI of its own to answer with.
+   `"sells":true` means that it can be bought, `"ready":true` that Mayorly has an AI of its own to answer with. The server finds out by itself: as it starts, once a day, and every ten minutes while Stripe refuses, it opens a page to pay on for nobody and ends it at once. `false` with the key in place means that Stripe refuses it. Then nothing is locked and no button to pay shows, and Settings, Admin says why and opens the page in Stripe where it is mended; Refresh there looks again at once.
 
 The product and its price are made in Stripe by the server the first time somebody buys. You need to make neither.
 
@@ -84,7 +84,7 @@ The product and its price are made in Stripe by the server the first time somebo
 
 | Variable | What it is | Without it |
 |---|---|---|
-| `STRIPE_SECRET_KEY` | the key of step 3; Premium is on sale while it is there | nothing is sold, and everybody has everything |
+| `STRIPE_SECRET_KEY` | the key of step 3; Premium is on sale while it is there and Stripe opens a page to pay on | nothing is sold, and everybody has everything |
 | `PREMIUM_CENTS` | the price of a month | 500 |
 | `PREMIUM_AI_CENTS` | what Mayorly's own AI may cost for one account in a month | 200 |
 | `PREMIUM_TRIAL_DAYS` | days for free at the start, once an account; a card is asked for all the same | none |
@@ -94,6 +94,7 @@ The product and its price are made in Stripe by the server the first time somebo
 
 ## Day to day
 
+- **See what it costs**: for an admin, the AI tab shows Mayorly's own key on the right with this month, today, so far and the last 14 days; Settings, Admin shows the last 30 days, the split by model and use, who used the most this month, and how many pay for Premium. The phone's AI plans sheet shows a short card for the key too.
 - **Give it to somebody**: Settings, Admin, add the address they sign in with. They have it without a limit, for as long as they are on that list.
 - **Another price**: change `PREMIUM_CENTS`. Whoever pays already goes on at theirs. Should they pay more too, write to them thirty days before, as `server/site/terms.md` promises, and move them in Stripe.
 - **Somebody wants their money back**: in Stripe, the payment, Refund. End the subscription there too if they want that.
@@ -101,7 +102,7 @@ The product and its price are made in Stripe by the server the first time somebo
 - **Somebody deletes their account**: that ends the subscription at once. Can Stripe not be reached just then, the account stays and the person is told to try again, so nobody pays for an account that is gone.
 - **Stop selling**: end the subscriptions in Stripe first, since it goes on charging them, then take `STRIPE_SECRET_KEY` out. Everybody has everything again.
 
-What the server keeps is in two tables: `premium` (which subscription an account has, how it stands and until when) and `ai_months` (how often Mayorly's own AI answered, and what that cost). No card, no question and no answer.
+What the server keeps is in three tables: `premium` (which subscription an account has, how it stands and until when), `ai_months` (how often Mayorly's own AI answered for an account in a month, and what that cost) and `house_days` (daily totals by UTC day, model and kind, with no person in it). No card, no question and no answer.
 
 ## On a phone
 

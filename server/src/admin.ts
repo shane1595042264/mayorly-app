@@ -2,6 +2,11 @@ import type { Context, Hono, Next } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { pool } from './db.js'
 import { requireAuth, type AuthVars } from './auth.js'
+import { readAdminCosts } from './costs.js'
+import { houseProvider } from './house.js'
+import { GOOD_STATUSES, GRACE_MS } from './premium.js'
+import { lookAgain, saleNow } from './sale.js'
+import { premiumCents } from './stripe.js'
 
 // Who files without a limit, and the page that says so. The admins are named by email in
 // ADMIN_EMAILS (comma separated, set on the server, never in the code); members are the emails an
@@ -90,6 +95,13 @@ export function mountAdmin(app: Hono<{ Variables: AuthVars }>) {
     const members = people.filter((p) => p.admin || p.addedAt)
     const others = people.filter((p) => !p.admin && !p.addedAt)
     return c.json({ members, others, truncated: rows.length >= MAX_LIST })
+  })
+
+  app.get('/admin/costs', requireAuth, requireAdmin, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    await lookAgain()
+    const { is, said } = saleNow()
+    return c.json(await readAdminCosts(houseProvider(), { sale: is, said, cents: premiumCents(), goodStatuses: GOOD_STATUSES, graceMs: GRACE_MS }))
   })
 
   app.post('/admin/members', requireAuth, requireAdmin, bodyLimit({ maxSize: 4 * 1024 }), async (c) => {

@@ -43,6 +43,8 @@ export interface Answered {
   end: 'whole' | 'long' | 'refused' | 'lost'
 }
 
+export type SeenUsage = Pick<Answered, 'inputTokens' | 'outputTokens' | 'searches'>
+
 /** Longer than anybody reads in a small window. */
 const MOST_TOKENS = 1_500
 /** So many searches for one question. */
@@ -143,13 +145,13 @@ export function telling(tell: (b: AnswerBit) => void): (b: AnswerBit) => void {
 }
 
 /** One question to one model. Every bit is told as it comes; it ends with what it took. */
-export async function ask(provider: AiProvider, key: string, model: string, q: Asking, tell: (b: AnswerBit) => void, outer: AbortSignal): Promise<Answered> {
+export async function ask(provider: AiProvider, key: string, model: string, q: Asking, tell: (b: AnswerBit) => void, outer: AbortSignal, seen?: (usage: SeenUsage) => void): Promise<Answered> {
   const w = watch(outer)
   const on = telling(tell)
   try {
-    if (provider === 'anthropic') return await viaSdk(() => askClaude(key, model, q, on, w))
-    if (provider === 'gemini') return await askGemini(key, model, q, on, w)
-    return await askResponses(provider, key, model, q, on, w)
+    if (provider === 'anthropic') return await viaSdk(() => askClaude(key, model, q, on, w, seen))
+    if (provider === 'gemini') return await askGemini(key, model, q, on, w, seen)
+    return await askResponses(provider, key, model, q, on, w, seen)
   } catch (err) {
     // It was given up here: why is known better than by whoever was cut off.
     if (w.signal.aborted && w.signal.reason instanceof ProviderError) throw w.signal.reason
@@ -161,11 +163,12 @@ export async function ask(provider: AiProvider, key: string, model: string, q: A
 
 type Watch = ReturnType<typeof watch>
 
-async function askClaude(key: string, model: string, q: Asking, on: (b: AnswerBit) => void, w: Watch): Promise<Answered> {
+async function askClaude(key: string, model: string, q: Asking, on: (b: AnswerBit) => void, w: Watch, seen?: (usage: SeenUsage) => void): Promise<Answered> {
   const t = anthropicThinking(model)
   const messages: Anthropic.MessageParam[] = [...q.before.flatMap((x): Anthropic.MessageParam[] => [{ role: 'user', content: x.question }, { role: 'assistant', content: x.answer }]), { role: 'user', content: q.picture ? [{ type: 'image', source: { type: 'base64', media_type: q.picture.type, data: q.picture.data } }, { type: 'text', text: q.question }] : q.question }]
   const sum: Answered = { inputTokens: 0, outputTokens: 0, searches: 0, end: 'lost' }
   for (let goes = 0; ; goes++) {
+    let [turnIn, turnOut, turnSearches] = [0, 0, 0]
     const stream = (await anthropic(key, true)).messages.stream({
       model,
       max_tokens: MOST_TOKENS + t.headroom,
@@ -177,6 +180,20 @@ async function askClaude(key: string, model: string, q: Asking, on: (b: AnswerBi
     }, { signal: w.signal })
     for await (const e of stream) {
       w.alive()
+      if (e.type === 'message_start') {
+        const u = e.message.usage
+        turnIn = u.input_tokens ?? 0
+        turnOut = u.output_tokens ?? 0
+        turnSearches = u.server_tool_use?.web_search_requests ?? 0
+        seen?.({ inputTokens: sum.inputTokens + turnIn, outputTokens: sum.outputTokens + turnOut, searches: sum.searches + turnSearches })
+      }
+      if (e.type === 'message_delta') {
+        const u = e.usage as { input_tokens?: number | null; output_tokens?: number | null; server_tool_use?: { web_search_requests?: number | null } | null } | undefined
+        if (u?.input_tokens != null) turnIn = u.input_tokens
+        if (u?.output_tokens != null) turnOut = u.output_tokens
+        if (u?.server_tool_use?.web_search_requests != null) turnSearches = u.server_tool_use.web_search_requests
+        seen?.({ inputTokens: sum.inputTokens + turnIn, outputTokens: sum.outputTokens + turnOut, searches: sum.searches + turnSearches })
+      }
       if (e.type === 'content_block_start' && e.content_block.type === 'server_tool_use') on({ kind: 'looks' })
       if (e.type !== 'content_block_delta') continue
       if (e.delta.type === 'text_delta') on({ kind: 'text', text: e.delta.text })
@@ -186,6 +203,7 @@ async function askClaude(key: string, model: string, q: Asking, on: (b: AnswerBi
     sum.inputTokens += m.usage.input_tokens
     sum.outputTokens += m.usage.output_tokens
     sum.searches += m.usage.server_tool_use?.web_search_requests ?? 0
+    seen?.({ inputTokens: sum.inputTokens, outputTokens: sum.outputTokens, searches: sum.searches })
     sum.end = m.stop_reason === 'max_tokens' || m.stop_reason === 'model_context_window_exceeded' ? 'long' : m.stop_reason === 'refusal' ? 'refused' : m.stop_reason === 'pause_turn' ? 'lost' : 'whole'
     // It stopped for a breath in a long search: it goes on from there.
     if (m.stop_reason !== 'pause_turn' || goes >= 2) return sum
@@ -193,7 +211,7 @@ async function askClaude(key: string, model: string, q: Asking, on: (b: AnswerBi
   }
 }
 
-async function askGemini(key: string, model: string, q: Asking, on: (b: AnswerBit) => void, w: Watch): Promise<Answered> {
+async function askGemini(key: string, model: string, q: Asking, on: (b: AnswerBit) => void, w: Watch, seen?: (usage: SeenUsage) => void): Promise<Answered> {
   const sum: Answered = { inputTokens: 0, outputTokens: 0, searches: 0, end: 'lost' }
   const body = {
     systemInstruction: { parts: [{ text: q.system }] },
@@ -218,13 +236,14 @@ async function askGemini(key: string, model: string, q: Asking, on: (b: AnswerBi
       sum.inputTokens = (e.usageMetadata.promptTokenCount ?? 0) + (e.usageMetadata.toolUsePromptTokenCount ?? 0)
       sum.outputTokens = (e.usageMetadata.candidatesTokenCount ?? 0) + (e.usageMetadata.thoughtsTokenCount ?? 0)
     }
+    if (g?.webSearchQueries?.length || e.usageMetadata) seen?.({ inputTokens: sum.inputTokens, outputTokens: sum.outputTokens, searches: sum.searches })
   }
   if (html) on({ kind: 'shown', html })
   return sum
 }
 
 /** OpenAI's Responses, and xAI's, which is made after it. Not kept there (`store`). */
-async function askResponses(provider: 'openai' | 'xai', key: string, model: string, q: Asking, on: (b: AnswerBit) => void, w: Watch): Promise<Answered> {
+async function askResponses(provider: 'openai' | 'xai', key: string, model: string, q: Asking, on: (b: AnswerBit) => void, w: Watch, seen?: (usage: SeenUsage) => void): Promise<Answered> {
   // A Grok thinks hard unless it is told otherwise, and what it thinks takes of the room for the answer.
   const thinks = isReasoning(provider, model) || (provider === 'xai' && /^grok-(?:[4-9]|\d\d)/.test(model) && !/non-reasoning|-fast/.test(model))
   const body = {
@@ -250,6 +269,7 @@ async function askResponses(provider: 'openai' | 'xai', key: string, model: stri
       case 'response.output_item.added':
         if (e.item?.type !== 'web_search_call') break
         sum.searches++
+        seen?.({ inputTokens: sum.inputTokens, outputTokens: sum.outputTokens, searches: sum.searches })
         on({ kind: 'looks' })
         break
       case 'response.completed':
@@ -257,6 +277,7 @@ async function askResponses(provider: 'openai' | 'xai', key: string, model: stri
         sum.end = e.type === 'response.completed' ? 'whole' : e.response?.incomplete_details?.reason === 'content_filter' ? 'refused' : 'long'
         sum.inputTokens = e.response?.usage?.input_tokens ?? 0
         sum.outputTokens = e.response?.usage?.output_tokens ?? 0
+        seen?.({ inputTokens: sum.inputTokens, outputTokens: sum.outputTokens, searches: sum.searches })
         return sum
       case 'response.failed':
       case 'error': {

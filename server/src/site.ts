@@ -19,6 +19,11 @@ const squeeze = { br: (b: Buffer) => promisify(brotliCompress)(b, { params: { [c
 interface File { body: Buffer; type: string; tag: string; packs: boolean; packed: Partial<Record<'br' | 'gzip', Promise<Buffer>>> }
 export type Files = Map<string, File>
 
+const fileOf = (name: string, body: Buffer): File => {
+  const ext = name.slice(name.lastIndexOf('.') + 1)
+  return { body, type: TYPES[ext] ?? 'application/octet-stream', tag: `"${createHash('sha256').update(body.toString('latin1')).digest('hex').slice(0, 20)}"`, packs: PACKS.has(ext), packed: {} }
+}
+
 /** Everything in the folder by its path, read once at start; empty where there is none (a server run from the repository). */
 export function readFiles(dir: string): Files {
   const files: Files = new Map()
@@ -28,11 +33,7 @@ export function readFiles(dir: string): Files {
   } catch {
     return files
   }
-  for (const name of names) {
-    const body = readFileSync(join(dir, name))
-    const ext = name.slice(name.lastIndexOf('.') + 1)
-    files.set(name, { body, type: TYPES[ext] ?? 'application/octet-stream', tag: `"${createHash('sha256').update(body.toString('latin1')).digest('hex').slice(0, 20)}"`, packs: PACKS.has(ext), packed: {} })
-  }
+  for (const name of names) files.set(name, fileOf(name, readFileSync(join(dir, name))))
   return files
 }
 
@@ -125,6 +126,10 @@ main .small { font-size: 18px; }
 :focus-visible { outline: 4px solid var(--accent); outline-offset: 4px; }`
 }
 
+/** What the home page says that Premium costs (src/site/index.html), and what it says as long as nobody can buy it (sale.ts). */
+export const COSTS = 'The parts with an AI in them are Premium, $5 a month, and you can end it any day.'
+export const UNSOLD = 'The parts with an AI in them are to become Premium, $5 a month. That is not on sale yet, and until it is they are free too.'
+
 const welcome = "try { if (!location.search && localStorage.getItem('mayorly.welcome')) location.replace('/app/') } catch {}"
 const hash = createHash('sha256').update(welcome).digest('base64')
 const homePolicy = [
@@ -155,8 +160,8 @@ export const securityTxt = (at: string, from: number): string => [
   `Canonical: ${at}/.well-known/security.txt`,
 ].join('\n') + '\n'
 
-/** `at`: the server's own address; `web`: the one people type (hosts.ts). */
-export function mountSite(app: Hono<any>, at: string, web = at, dir = join(process.cwd(), 'home')) {
+/** `at`: the server's own address; `web`: the one people type (hosts.ts); `onSale`: whether Premium can be bought (sale.ts). */
+export function mountSite(app: Hono<any>, at: string, web = at, dir = join(process.cwd(), 'home'), onSale: () => boolean = () => true) {
   const files = readFiles(dir)
   const css = readingStyle(files)
   mountDownloads(app)
@@ -186,8 +191,9 @@ export function mountSite(app: Hono<any>, at: string, web = at, dir = join(proce
 `,
   )
   const index = files.get('index.html')
+  const unsold = index && fileOf('index.html', Buffer.from(index.body.toString('utf8').replace(COSTS, UNSOLD)))
   app.get('/', (c) => {
-    if (index) return send(c, 'index.html', index, homePolicy)
+    if (index) return send(c, 'index.html', onSale() ? index : unsold!, homePolicy)
     c.header('Content-Security-Policy', homePolicy)
     return c.html(home)
   })

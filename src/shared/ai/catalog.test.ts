@@ -40,6 +40,13 @@ describe('what a model costs', () => {
     expect(priceOf('anthropic', 'claude-opus-5')).toMatchObject({ input: 5, output: 25 })
   })
 
+  it("goes by Google's list for what Mayorly's own key asks, and by today's prices for one it has not heard of", () => {
+    expect(priceOf('gemini', 'gemini-3.5-flash-lite')).toEqual({ input: 0.3, output: 2.5, known: true })
+    expect(priceOf('gemini', 'gemini-4-hydrogen')).toEqual({ input: 1.5, output: 7.5, known: true })
+    expect(priceOf('gemini', 'gemini-5-flash-lite')).toEqual({ input: 0.3, output: 2.5, known: false })
+    expect(rankModels('gemini', ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'])).toEqual(['gemini-2.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'])
+  })
+
   it('is about a fiftieth of a cent for a reading with the small one', () => {
     expect(costMicroUsd('anthropic', 'claude-haiku-5-5', 1_900, 8)).toBeLessThan(210)
     expect(rankModels('anthropic', ['claude-sonnet-5', 'claude-haiku-5-5'])[0]).toBe('claude-haiku-5-5')

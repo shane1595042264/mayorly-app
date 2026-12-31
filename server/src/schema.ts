@@ -345,6 +345,30 @@ export const STEPS: readonly Step[] = [
       PRIMARY KEY (user_id, id)
     );`,
   },
+  {
+    id: 8,
+    what: 'daily totals of what Mayorly\'s own AI cost',
+    sql: `
+    -- Daily totals of Mayorly's own AI (costs.ts), by UTC day, model and what for. No person in it.
+    CREATE TABLE IF NOT EXISTS house_days (
+      day date NOT NULL,
+      model text NOT NULL,
+      kind text NOT NULL,
+      uses integer NOT NULL DEFAULT 0,
+      input bigint NOT NULL DEFAULT 0,
+      output bigint NOT NULL DEFAULT 0,
+      searches integer NOT NULL DEFAULT 0,
+      micro bigint NOT NULL DEFAULT 0,
+      PRIMARY KEY (day, model, kind)
+    );
+    -- Carry over what ai_months has so far, summed over everybody, on the first of each month.
+    INSERT INTO house_days (day, model, kind, uses, input, output, searches, micro)
+    SELECT to_date(month || '-01', 'YYYY-MM-DD'), '', 'before', sum(uses)::integer, 0, 0, 0, sum(micro)::bigint
+      FROM ai_months
+      WHERE month ~ '^[0-9]{4}-[0-9]{2}$'
+      GROUP BY month
+    ON CONFLICT (day, model, kind) DO NOTHING;`,
+  },
 ]
 
 /** One number for all servers of this database: whoever has the lock runs the steps, and any other waits for it. */

@@ -5,12 +5,13 @@ import type { Asking, Picture } from '../../src/shared/ai/answer'
 import { costMicroUsd } from '../../src/shared/ai/catalog'
 import { standingOf } from './admin.js'
 import { requireAuth, type AuthVars } from './auth.js'
+import { SEARCH_COST } from './costs.js'
 import { pool } from './db.js'
 import { jsonOf } from './document.js'
 import { houseAnswers, houseReady, houseReads } from './house.js'
 import { limited, type Counts } from './limits.js'
 import { premiumFor, spend } from './premium.js'
-import { selling } from './stripe.js'
+import { onSale } from './sale.js'
 
 // Mayorly's own AI (house.ts) for an account: the clerk's and voice's prompts, and a question of somebody's own. The
 // client sends the same system and prompt it would send a provider, so its code is one path whoever pays.
@@ -24,8 +25,6 @@ export const FREE_AI_USES = Number(process.env.FREE_AI_USES ?? 10)
 /** Premium's prompts may be longer: a whole account goes along with a longer request (src/shared/more.ts). */
 const MAX = { system: 40_000, prompt: 160_000, tokens: 4_000 }
 const MAX_FREE = { system: 12_000, prompt: 24_000, tokens: 1_200 }
-/** What a search of the web costs beside the answer, in millionths of a dollar. */
-const SEARCH_COST = 14_000
 /** Of one account in a minute: more than anybody types or says. */
 const A_MINUTE = 60
 const QUESTIONS = 12
@@ -61,7 +60,7 @@ export function mountAi(app: Hono<{ Variables: AuthVars }>) {
   app.get('/ai/allowance', requireAuth, async (c) => {
     const userId = c.get('userId')
     const { admin, unlimited } = await standingOf(userId)
-    return c.json({ used: await freeUsed(userId), limit: selling() ? 0 : FREE_AI_USES, available: houseReady(), unlimited, admin })
+    return c.json({ used: await freeUsed(userId), limit: onSale() ? 0 : FREE_AI_USES, available: houseReady(), unlimited, admin })
   })
 
   /** Whether this account's Premium still has something of the month; the answer to give when not. */
@@ -83,13 +82,13 @@ export function mountAi(app: Hono<{ Variables: AuthVars }>) {
     const maxTokens = typeof body?.maxTokens === 'number' ? Math.round(body.maxTokens) : 0
     if (system === null || !prompt || maxTokens < 1 || maxTokens > most.tokens) return c.json({ error: 'Bad request' }, 400)
 
-    if (p.on || selling()) {
+    if (p.on || p.sells) {
       if (no) return no
       try {
-        const { provider, ...r } = await houseReads({ system, prompt, maxTokens })
+        const { provider, ...r } = await houseReads({ system, prompt, maxTokens }, 'lines')
         await spend(userId, costMicroUsd(provider, r.model, r.inputTokens, r.outputTokens))
         const { unlimited } = await standingOf(userId)
-        return c.json({ ...r, used: await freeUsed(userId), limit: selling() ? 0 : FREE_AI_USES, unlimited })
+        return c.json({ ...r, used: await freeUsed(userId), limit: p.sells ? 0 : FREE_AI_USES, unlimited })
       } catch (err) {
         console.error('[ai] no answer:', err instanceof Error ? err.message : err)
         return c.json({ error: 'The AI did not answer. Try again in a moment.' }, 502)
@@ -99,7 +98,7 @@ export function mountAi(app: Hono<{ Variables: AuthVars }>) {
     const { rows } = await pool.query<{ ai_uses: number }>('UPDATE users SET ai_uses = ai_uses + 1 WHERE id = $1 AND ai_uses < $2 RETURNING ai_uses', [userId, FREE_AI_USES])
     if (!rows[0]) return c.json({ error: `The ${FREE_AI_USES} free AI uses are used up. Sign in to your Claude or ChatGPT on a computer, on the AI tab, and the clerk files on that.`, used: FREE_AI_USES, limit: FREE_AI_USES }, 402)
     try {
-      const { provider: _, ...r } = await houseReads({ system, prompt, maxTokens })
+      const { provider: _, ...r } = await houseReads({ system, prompt, maxTokens }, 'lines')
       return c.json({ ...r, used: rows[0].ai_uses, limit: FREE_AI_USES, unlimited: false })
     } catch (err) {
       await pool.query('UPDATE users SET ai_uses = GREATEST(ai_uses - 1, 0) WHERE id = $1', [userId])

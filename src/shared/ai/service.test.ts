@@ -24,20 +24,20 @@ describe('checking a clerk key', () => {
     const clerk = new AiClerk(sealedClerkStore(dir, new Seal(dir, true)), () => {})
     const attempted: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url.includes('/models?')) return Response.json({ models: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'].map(id => ({ name: `models/${id}`, supportedGenerationMethods: ['generateContent'] })) })
+      if (url.includes('/models?')) return Response.json({ models: ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'].map(id => ({ name: `models/${id}`, supportedGenerationMethods: ['generateContent'] })) })
       const model = new URL(url).pathname.split('/').at(-1)!.split(':')[0]
       attempted.push(model)
-      return Response.json({ candidates: [{ content: { parts: model === 'gemini-3.1-flash-lite' && answers ? [{ text: 'ok' }] : [{ thought: true, text: 'Thinking without an answer.' }] } }] })
+      return Response.json({ candidates: [{ content: { parts: model === 'gemini-3.5-flash-lite' && answers ? [{ text: 'ok' }] : [{ thought: true, text: 'Thinking without an answer.' }] } }] })
     }))
     const result = clerk.addKey(`AQ.${'dummy_'.repeat(8)}`)
     if (answers) {
       const pub = await result
-      expect(pub.keys[0]).toMatchObject({ provider: 'gemini', defaultModel: 'gemini-3.1-flash-lite', status: 'ok' })
+      expect(pub.keys[0]).toMatchObject({ provider: 'gemini', defaultModel: 'gemini-3.5-flash-lite', status: 'ok' })
     } else {
       await expect(result).rejects.toMatchObject({ code: 'no_models' })
       expect(clerk.public().keys).toEqual([])
     }
-    expect(attempted).toEqual(['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])
+    expect(attempted).toEqual(['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'])
   })
 })
 
@@ -50,7 +50,7 @@ describe('filing when a model is busy', () => {
     let checking = true
     const asked: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url.includes('/models?')) return Response.json({ models: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'].map(id => ({ name: `models/${id}`, supportedGenerationMethods: ['generateContent'] })) })
+      if (url.includes('/models?')) return Response.json({ models: ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'].map(id => ({ name: `models/${id}`, supportedGenerationMethods: ['generateContent'] })) })
       const model = new URL(url).pathname.split('/').at(-1)!.split(':')[0]
       if (checking) return Response.json({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] })
       asked.push(model)
@@ -63,10 +63,10 @@ describe('filing when a model is busy', () => {
   }
 
   it('hands a busy model over to the next one', async () => {
-    const { clerk, asked } = await setup((m) => m === 'gemini-3.5-flash-lite')
+    const { clerk, asked } = await setup((m) => m === 'gemini-3.1-flash-lite')
     const f = await clerk.fileEntry('prep for JBATA phone interview', ledgers)
-    expect(f).toMatchObject({ ledgerId: 'l1', model: 'gemini-3.1-flash-lite' })
-    expect(asked).toEqual(['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])
+    expect(f).toMatchObject({ ledgerId: 'l1', model: 'gemini-3.5-flash-lite' })
+    expect(asked).toEqual(['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'])
     expect(clerk.public().keys[0].status).toBe('ok')
   })
 
@@ -83,8 +83,8 @@ describe('filing when a model is busy', () => {
       return real(url, init)
     }))
     const f = await clerk.fileEntry('prep for JBATA phone interview', ledgers)
-    expect(f).toMatchObject({ ledgerId: 'l1', model: 'gemini-3.1-flash-lite' })
-    expect(asked).toEqual(['garbled', 'gemini-3.1-flash-lite'])
+    expect(f).toMatchObject({ ledgerId: 'l1', model: 'gemini-3.5-flash-lite' })
+    expect(asked).toEqual(['garbled', 'gemini-3.5-flash-lite'])
   })
 
   it('says so when no model answers, rather than looking undecided', async () => {

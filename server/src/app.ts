@@ -7,6 +7,7 @@ import { pool } from './db.js'
 import { b64, openEscrow, openWith, sealEscrow, VAULT_CHECK } from './escrow.js'
 import { buildFeed } from './feed.js'
 import { webUrl, withoutWww } from './hosts.js'
+import { onSale } from './sale.js'
 import { mountSite } from './site.js'
 import { mountFeedback } from './feedback.js'
 import { mountAi } from './ai.js'
@@ -58,7 +59,7 @@ app.use('*', (c, next) => {
   const to = withoutWww(c)
   return to ? Promise.resolve(c.redirect(to, 308)) : next()
 })
-mountSite(app, PUBLIC_URL, webUrl())
+mountSite(app, PUBLIC_URL, webUrl(), undefined, onSale)
 mountFeedback(app)
 mountAi(app)
 mountPremium(app)

@@ -378,7 +378,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
           </Area>
 
           {admin && (
-            <Area id="admin" title="Admin" lede="Who has Premium without paying for it, and without a limit. Members are added by email; admins are set on the server and are always members." open={area}>
+            <Area id="admin" title="Admin" lede="What Mayorly's own AI costs, how many pay for Premium, and who has it without paying. Admins are set on the server and are always members." open={area}>
               <AdminPanel open={area === 'admin'} limit={ai.free?.limit || 10} />
             </Area>
           )}
