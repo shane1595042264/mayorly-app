@@ -1,89 +1,89 @@
 # Mayorly notes
 
-The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
+Write what changed in plain words, newest section first. Each device shows each line once. An unmarked line goes to computers. End it with `<!-- mac, windows -->` to choose who sees it. The names are mac, windows, linux, iphone, duo, android, web, watch and vision. Use computers for the first three, phones for iphone and android, or all for everyone. A Duo also gets iPhone news.
 
-A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
+Add `<!-- iphone, android: Other words. -->` to give those devices their own wording. A line of just these comments goes only to those named. You can combine comments on a line or a section title. An unmarked title goes with its lines.
 
-## 0.5 Everything by the keys
+## 0.5 Everything by the keys <!-- iphone, android: An address of its own -->
 
 - Go as far down a list as you like in one go. While you use the keys each row has a number, how far it is: hold J and press 4, and you are four rows down. It works in the flow, a ledger, the chores, the calendar, the shelf, the couch, the AI plans, the supersets and the settings.
 - Every field has a letter. Open a task with Space, and beside each field stands the key that takes you there: T for the title, N for the notes, D for the day it is due. An event, a ledger, a chore, a recipe, a superset and all of Settings have them too.
 - Press F in the deck and a letter comes up on everything there is to press, small buttons and tabs as well. Type it, and that is a click.
 - Esc goes back one step at a time: out of the box, then the sheet, then the deck.
 - Two keys gave way to F: in the calendar the clerk finds room for what is late with Shift+Z, and in an open ledger Shift+T starts the timer on the ledger itself.
-- If you would rather have 4 and then J, as in Vim, Settings, Hotkeys has it under Rows and fields. The tabs are Cmd+1 to Cmd+7 then, Ctrl on a PC, and those work at any time.
-- The browser version has the same keys now: a number beside each row, a letter on each field, F for everything on the page, and ? for the whole list. <!-- phone: On a computer, the browser version at mayorly.app works without a mouse: hold J and press 4 to go four rows down, F puts a letter on everything on the page, and ? shows every key. -->
-- Mayorly has an address of its own, mayorly.app, with a home page you can try it on. <!-- phone: Mayorly has an address of its own, mayorly.app. Open it in any browser and sign in, and your tasks are there. -->
-- <!-- phone: Done on the keyboard adds an event, and that is that. An empty form used to come up right after it. -->
-- <!-- phone: The search in Settings knows more of your words: dark mode, log out, bell and snooze find what they should. -->
+- If you would rather have 4 and then J, as in Vim, Settings, Hotkeys has it under Rows and fields. The tabs are Cmd+1 to Cmd+7 then, and those work at any time. <!-- mac --> <!-- windows, linux: If you would rather have 4 and then J, as in Vim, Settings, Hotkeys has it under Rows and fields. The tabs are Ctrl+1 to Ctrl+7 then, and those work at any time. -->
+- <!-- web: On a computer, the browser version at mayorly.app works without a mouse: hold J and press 4 to go four rows down, F puts a letter on everything on the page, and ? shows every key. -->
+- <!-- iphone, android, web: Mayorly has an address of its own, mayorly.app. Open it in any browser and sign in, and your tasks are there. -->
+- <!-- iphone, android, web: Done on the keyboard adds an event, and that is that. An empty form used to come up right after it. -->
+- <!-- iphone, android, web: The search in Settings knows more of your words: dark mode, log out, bell and snooze find what they should. -->
 
 ## 0.4 Bring your tasks along
 
-- Bring your tasks from another app: the first start asks, and Settings, Your data has it at any time. Sign in to Todoist or TickTick, choose the file that another app writes, or paste a list. You see what comes in before any of it is made, and Undo takes it back. <!-- phone: Bring your tasks from another app: Settings, Bring tasks in. Sign in to Todoist or TickTick, choose the file that another app writes, or paste a list. You see what comes in before any of it is made, and Undo takes it back. -->
-- On a computer Mayorly sees which to-do apps you have, and on your yes takes the tasks right out of them: Things and Reminders on a Mac, Microsoft To Do and TickTick on Windows, Obsidian on both.
-- Mayorly runs on Linux: an AppImage or a deb, for Intel, AMD and Arm. It updates itself there too.
-- What has an AI in it says Premium in Settings. Nothing is sold yet, so everybody has all of it; one day it will be about five dollars a month. All the rest stays free, and so does connecting Claude or ChatGPT. <!-- phone -->
+- Bring your tasks from another app: the first start asks, and Settings, Your data has it at any time. Sign in to Todoist or TickTick, choose the file that another app writes, or paste a list. You see what comes in before any of it is made, and Undo takes it back. <!-- iphone, android, web: Bring your tasks from another app: Settings, Bring tasks in. Sign in to Todoist or TickTick, choose the file that another app writes, or paste a list. You see what comes in before any of it is made, and Undo takes it back. -->
+- Mayorly sees which to-do apps are on this Mac, and on your yes takes the tasks right out of them: Things, Reminders and Obsidian. <!-- mac --> <!-- windows: Mayorly sees which to-do apps are on this PC, and on your yes takes the tasks right out of them: Microsoft To Do, TickTick and Obsidian. -->
+- Mayorly runs on Linux: an AppImage or a deb, for Intel, AMD and Arm. It updates itself there too. <!-- linux -->
+- What has an AI in it says Premium in Settings. Nothing is sold yet, so everybody has all of it; one day it will be about five dollars a month. All the rest stays free, and so does connecting Claude or ChatGPT. <!-- all -->
 - Nobody needs an AI key, so the box for one is folded away in Settings, Clerk. A Claude or ChatGPT plan you pay for answers by itself, and a key of your own still works under Use a key of my own.
-- In a browser Mayorly opens with a third less to load. In a wide window it shows two pages, the timer on the left and your ledgers, calendar or couch on the right.
-- Ask AI (Option+O, Alt+O on a PC) fills its window to the edge: a dark strip was left at its right.
-- After an update this card waits until you stop typing. Before, it could take the rest of your sentence, and Cmd+Q on it quit Mayorly: now that only closes the card.
-- On a PC Alt+F4 closes what is open and leaves the tomato where it is. It took both away.
-- On an iPhone Duo nothing lies under the clock and the camera at its side any more. Unfolded it shows two pages: the timer on the left, your ledgers, calendar or couch on the right. <!-- phone -->
-- On a Mac the tomato can be dragged again however slowly you begin: it let go of the pointer before it had moved. All of it is a handle now, the laptop beside it too.
-- A task you start as you write it always gets a ledger. One that read like a chore or an appointment stayed without any, and the pet called it FREE. What was left like that is filed after this update. <!-- phone: A task you start as you write it always gets a ledger. One that read like a chore or an appointment stayed in the tray. -->
+- In a browser Mayorly opens with a third less to load. In a wide window it shows two pages, the timer on the left and your ledgers, calendar or couch on the right. <!-- web -->
+- Ask AI (Option+O) fills its window to the edge: a dark strip was left at its right. <!-- mac --> <!-- windows, linux: Ask AI (Alt+O) fills its window to the edge: a dark strip was left at its right. -->
+- After an update this card waits until you stop typing. Before, it could take the rest of your sentence, and Cmd+Q on it quit Mayorly: now that only closes the card. <!-- mac --> <!-- windows, linux: After an update this card waits until you stop typing. Before, it could take the rest of your sentence. -->
+- Alt+F4 closes what is open and leaves the tomato where it is. It took both away. <!-- windows, linux -->
+- On an iPhone Duo nothing lies under the clock and the camera at its side any more. Unfolded it shows two pages: the timer on the left, your ledgers, calendar or couch on the right. <!-- duo -->
+- The tomato can be dragged again however slowly you begin: it let go of the pointer before it had moved. All of it is a handle now, the laptop beside it too. <!-- mac -->
+- A task you start as you write it always gets a ledger. One that read like a chore or an appointment stayed without any, and the pet called it FREE. What was left like that is filed after this update. <!-- iphone, android, web: A task you start as you write it always gets a ledger. One that read like a chore or an appointment stayed in the tray. -->
 - When focus ends, the screen lights up in the colour of the task that had most of that block, and says its name. With two tasks by turns it took the colour of whichever was on the desk in the last second. Under the name you see how the minutes were split.
 
 ## 0.3 The AI sets your tasks up
 
-- A new task is filled in by the AI: how much it matters, its section, your own tags, how long it takes. Only what your line leaves out, on any device, with whichever of your AIs files. <!-- phone: A new task is filled in by the AI: how much it matters, its section, your own tags, how long it takes. Only what your line leaves out. -->
-- It can break a task into steps too: turn that on in Settings, Clerk, where each part has its own switch. <!-- phone: It can break a task into steps too: turn that on in Settings, House rules, where each part has its own switch. -->
-- Change what it filled in and it knows for the next one like it. A task's own sheet says what the AI did, and takes all of it off again with one press. <!-- phone -->
+- A new task is filled in by the AI: how much it matters, its section, your own tags, how long it takes. Only what your line leaves out, on any device, with whichever of your AIs files. <!-- iphone, android, web: A new task is filled in by the AI: how much it matters, its section, your own tags, how long it takes. Only what your line leaves out. -->
+- It can break a task into steps too: turn that on in Settings, Clerk, where each part has its own switch. <!-- iphone, android, web: It can break a task into steps too: turn that on in Settings, House rules, where each part has its own switch. -->
+- Change what it filled in and it knows for the next one like it. A task's own sheet says what the AI did, and takes all of it off again with one press. <!-- all -->
 
 ## 0.2 Ask AI in one line
 
-- Option+O (Alt+O on a PC) brings up one line to write in. The window grows with the answer, up to two thirds of the screen, and shrinks again with the next one. Click somewhere else with nothing written in it and it is gone.
+- Option+O brings up one line to write in. The window grows with the answer, up to two thirds of the screen, and shrinks again with the next one. Click somewhere else with nothing written in it and it is gone. <!-- mac --> <!-- windows, linux: Alt+O brings up one line to write in. The window grows with the answer, up to two thirds of the screen, and shrinks again with the next one. Click somewhere else with nothing written in it and it is gone. -->
 - A long question wraps, and Shift+Enter begins a new line. What goes along stands beside it: your screen, with an x to leave it out, and who answers.
 - The panel down the side of the screen is still there, with the button at the window's corner or in Settings, Voice.
-- Mayorly has a version number that says something. 0.2 is this round of news, 0.3 will be the next, and the last number goes up with every update in between. <!-- phone -->
+- Mayorly has a version number that says something. 0.2 is this round of news, 0.3 will be the next, and the last number goes up with every update in between. <!-- all -->
 
 ## Priorities, and sections in a ledger
 
-- A task can say how much it matters. Shift+M goes round p1, p2, p3 and none, for all marked tasks at once, or write p1 in the line. It shows as a small flag. Of two tasks due alike the calendar takes the p1 first, and o puts the flow in that order to look at. The desk still goes by your own order. <!-- phone: A task can say how much it matters: Priority in its sheet, or p1, p2, p3 in the line. It shows as a small flag, and Select gives it to many at once. Of two tasks due alike the calendar takes the p1 first. -->
-- A ledger can have sections, headings with their tasks under them. Shift+N in an open ledger writes one. Drag a task there, or write home/garden: water the ferns. On a heading r renames, Space folds, Shift+J and Shift+K move all of it, and x takes it off while its tasks stay. <!-- phone: A ledger can have sections, headings with their tasks under them. Tap New section at the foot of its page, then hold a task to carry it there. Tap a heading to fold it; its dots rename it, move it or take it off, and its tasks stay. -->
+- A task can say how much it matters. Shift+M goes round p1, p2, p3 and none, for all marked tasks at once, or write p1 in the line. It shows as a small flag. Of two tasks due alike the calendar takes the p1 first, and o puts the flow in that order to look at. The desk still goes by your own order. <!-- iphone, android, web: A task can say how much it matters: Priority in its sheet, or p1, p2, p3 in the line. It shows as a small flag, and Select gives it to many at once. Of two tasks due alike the calendar takes the p1 first. -->
+- A ledger can have sections, headings with their tasks under them. Shift+N in an open ledger writes one. Drag a task there, or write home/garden: water the ferns. On a heading r renames, Space folds, Shift+J and Shift+K move all of it, and x takes it off while its tasks stay. <!-- iphone, android, web: A ledger can have sections, headings with their tasks under them. Tap New section at the foot of its page, then hold a task to carry it there. Tap a heading to fold it; its dots rename it, move it or take it off, and its tasks stay. -->
 - Press n in an open ledger to write a task right there, under the heading you are on.
 - An import keeps the priorities and sections of Todoist, TickTick, Things and Reminders, and what you write out has both.
-- Voice, Siri, Claude and ChatGPT know both: make the dentist priority 1, put the ferns under Garden. A list you share shows its headings. <!-- phone: To Siri you can say "make the dentist priority 1" or "put the ferns under Garden". -->
-- Stopped on a phone without a signal, the couch no longer takes a coin for the time after that. <!-- phone -->
-- Done with a daily task that is alone in its ledger, the desk no longer goes straight on with tomorrow's. It keeps that ledger's own time until you pick something. <!-- phone -->
+- Voice, Siri, Claude and ChatGPT know both: make the dentist priority 1, put the ferns under Garden. A list you share shows its headings. <!-- iphone: To Siri you can say "make the dentist priority 1" or "put the ferns under Garden". -->
+- Stopped on a phone without a signal, the couch no longer takes a coin for the time after that. <!-- iphone, android -->
+- Done with a daily task that is alone in its ledger, the desk no longer goes straight on with tomorrow's. It keeps that ledger's own time until you pick something. <!-- all -->
 
 ## Your own calendars, Reminders, and nothing half typed lost
 
-- The calendar can show what your Mac's own Calendar app has: iCloud, Google, Exchange. The first time you open the calendar, macOS asks you once. Which ones are read is in Settings, Calendar, Calendars on this Mac. The plan goes around them, and nothing on them is ever changed.
-- Your iPhone's own calendars show in Mayorly too, on every device. iOS asks once, as you first open the calendar. Settings, Calendars on this iPhone has a switch for each. <!-- phone -->
-- Bring in Apple Reminders: Settings, Your data, From another app. You see where each list goes before anything is made, and nothing in Reminders is changed. <!-- phone: Bring in your Apple Reminders: Settings, Bring tasks in. You see where each list goes before anything is made, and nothing in Reminders is changed. -->
-- Capture does what you say to it: make my blocks 45 minutes, turn off the sounds, delete the dentist task. The answer stands in the box with Undo, and a line that is a task is still a task. <!-- phone -->
-- What Mayorly reads in a line stands under it as chips: Fri, every Friday, 20 min, a ledger, a tag. Press the x, or Backspace right after the word, and it stays a word. <!-- phone: What Mayorly reads in a line stands under it as chips: Fri, every Friday, 20 min, a ledger, a tag. Tap one and its words stay as you wrote them. -->
-- A day in words Mayorly could not read, such as before the end of the quarter, is now read by your AI and kept. <!-- phone -->
+- The calendar can show what your Mac's own Calendar app has: iCloud, Google, Exchange. The first time you open the calendar, macOS asks you once. Which ones are read is in Settings, Calendar, Calendars on this Mac. The plan goes around them, and nothing on them is ever changed. <!-- mac -->
+- Your iPhone's own calendars show in Mayorly too, on every device. iOS asks once, as you first open the calendar. Settings, Calendars on this iPhone has a switch for each. <!-- iphone -->
+- Bring in Apple Reminders: Settings, Your data, From another app. You see where each list goes before anything is made, and nothing in Reminders is changed. <!-- mac --> <!-- iphone: Bring in your Apple Reminders: Settings, Bring tasks in. You see where each list goes before anything is made, and nothing in Reminders is changed. -->
+- Capture does what you say to it: make my blocks 45 minutes, turn off the sounds, delete the dentist task. The answer stands in the box with Undo, and a line that is a task is still a task. <!-- all -->
+- What Mayorly reads in a line stands under it as chips: Fri, every Friday, 20 min, a ledger, a tag. Press the x, or Backspace right after the word, and it stays a word. <!-- iphone, android, web: What Mayorly reads in a line stands under it as chips: Fri, every Friday, 20 min, a ledger, a tag. Tap one and its words stay as you wrote them. -->
+- A day in words Mayorly could not read, such as before the end of the quarter, is now read by your AI and kept. <!-- all -->
 - Type / in Capture or in Find to see every order with what it does. Do anything knows Rest now, Stand down and Start the flow by the words you would use.
-- Many at once on the phone: tap Select in the flow, a ledger or the tray, tap the tasks you mean, and give them a day, file them, clear or delete them. One Undo takes it all back. <!-- phone -->
-- The notification at the end of a block has buttons: start the rest, done with it, 5 more minutes, or another chore. They work with the phone locked. <!-- phone -->
-- The words are as big as your iPhone's own text size until you set a size in Settings, and go up to twice as big. <!-- phone -->
-- The phone's calendar shows what you really worked, and a ledger can have the hours a week you would like it to have. <!-- phone -->
-- A list you paste into Capture on the phone can be tasks, one task with a checklist, or one line. <!-- phone -->
+- Many at once on the phone: tap Select in the flow, a ledger or the tray, tap the tasks you mean, and give them a day, file them, clear or delete them. One Undo takes it all back. <!-- iphone, android, web -->
+- The notification at the end of a block has buttons: start the rest, done with it, 5 more minutes, or another chore. They work with the phone locked. <!-- iphone, android -->
+- The words are as big as your iPhone's own text size until you set a size in Settings, and go up to twice as big. <!-- iphone -->
+- The phone's calendar shows what you really worked, and a ledger can have the hours a week you would like it to have. <!-- iphone, android, web -->
+- A list you paste into Capture on the phone can be tasks, one task with a checklist, or one line. <!-- iphone, android, web -->
 - Nothing half typed is lost when the deck closes: a title, a number, a ledger's fields, a superset you have not saved.
-- A task you open again or bring back from the trash stands where it stood, in its supersets and with the time you had pinned. One deleted for good by mistake comes back with Undo. <!-- phone: A task you open again or bring back from the trash stands where it stood. -->
+- A task you open again or bring back from the trash stands where it stood, in its supersets and with the time you had pinned. One deleted for good by mistake comes back with Undo. <!-- iphone, android, web: A task you open again or bring back from the trash stands where it stood. -->
 - F files a task: a small list of your ledgers, picked by a number or a letter, for all marked tasks too. Or drag it by its grip onto a ledger. Inside a ledger the rows can be dragged into another order.
-- Shift+B puts your flow into the order of the calendar's plan, once. Cmd+P, Ctrl+P on Windows, prints the flow, today or a ledger with boxes to tick.
-- The plan can go by how long things really take: Settings, Calendar. It is off until you turn it on. <!-- phone: The plan can go by how long things really take: Calendar, the sliders button. It is off until you turn it on. -->
+- Shift+B puts your flow into the order of the calendar's plan, once. Cmd+P prints the flow, today or a ledger with boxes to tick. <!-- mac --> <!-- windows, linux: Shift+B puts your flow into the order of the calendar's plan, once. Ctrl+P prints the flow, today or a ledger with boxes to tick. -->
+- The plan can go by how long things really take: Settings, Calendar. It is off until you turn it on. <!-- iphone, android, web: The plan can go by how long things really take: Calendar, the sliders button. It is off until you turn it on. -->
 - Settings, About this Mayorly: which version it is, whether there is a newer one, Check now, and Privacy. A small cloud shows at the top of the deck when nothing has gone through to your account for an hour, with Try now.
-- Your list can be used from Shortcuts, Zapier or a script of your own: Settings, Your data, API makes a token for it, to read or to read and change, and can tell an address of yours what was added or cleared. <!-- phone: Your list can be used from Shortcuts, Zapier or a script: Settings, In and out, API makes a token for it. -->
+- Your list can be used from Shortcuts, Zapier or a script of your own: Settings, Your data, API makes a token for it, to read or to read and change, and can tell an address of yours what was added or cleared. <!-- iphone, android, web: Your list can be used from Shortcuts, Zapier or a script: Settings, In and out, API makes a token for it. -->
 - When you connect Claude, ChatGPT or another assistant you choose whether it may change your tasks or only read them.
 
 ## What must not be missed, and your plan in Google Calendar
 
-- A reminder can be an alarm. On an iPhone with iOS 26 it rings through silent mode and Focus until you answer it, with Mayorly closed too. Turn on As an alarm under Remind me in a task, or write it: alarm at 7 to take the pills, wake me at 6:30. <!-- phone -->
-- Where the iPhone may not set alarms, or has an older iOS, an alarm comes as a notification, and the task says so. <!-- phone: Where this iPhone may not set alarms, an alarm comes as a notification, and the task says so. -->
-- A task can ring at a place: as you arrive at the shop, or as you leave home. Look a place up, take one you used before, or press Where I am now. The iPhone watches for it by itself, and Mayorly is not told where you are. <!-- phone -->
+- A reminder can be an alarm. On an iPhone with iOS 26 it rings through silent mode and Focus until you answer it, with Mayorly closed too. Turn on As an alarm under Remind me in a task, or write it: alarm at 7 to take the pills, wake me at 6:30. <!-- iphone --> <!-- computers: A reminder can be an alarm. Turn on As an alarm under Remind me in a task, or write it: alarm at 7 to take the pills, wake me at 6:30. -->
+- <!-- iphone: Where this iPhone may not set alarms, an alarm comes as a notification, and the task says so. -->
+- A task can ring at a place: as you arrive at the shop, or as you leave home. Look a place up, take one you used before, or press Where I am now. The iPhone watches for it by itself, and Mayorly is not told where you are. <!-- iphone -->
 - On a computer an alarm strikes its bell four times and comes back every five minutes until you answer it, three times more at most.
 - Your plan can stand in Google Calendar, both ways: Settings, Calendar, under your Google account, Put my plan into Google Calendar. It gets a calendar of its own there, named Mayorly, and is there within half a minute of a change.
 - Move a session or an event in that calendar, on your phone or anywhere, and it moves here too. A new event you write there becomes one of yours, and one you delete there is deleted here. Undo takes any of it back.
@@ -91,60 +91,60 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 ## Who does it, and what is said about it
 
-- On a list you share, people can take a task, "I will do it", and write under it. You read that in the task's sheet and answer there, and the tomato tells you: "Sam on Milk: only the small ones left". <!-- phone -->
-- A task somebody took waits for them, out of your flow, until they give it back. Give one to somebody yourself by writing their name under Waits for. <!-- phone -->
-- The day a week begins on can be chosen: Settings, Calendar, Clock and week. <!-- phone: The day a week begins on can be chosen: Calendar, the sliders at the top. -->
+- On a list you share, people can take a task, "I will do it", and write under it. You read that in the task's sheet and answer there, and the tomato tells you: "Sam on Milk: only the small ones left". <!-- all -->
+- A task somebody took waits for them, out of your flow, until they give it back. Give one to somebody yourself by writing their name under Waits for. <!-- all -->
+- The day a week begins on can be chosen: Settings, Calendar, Clock and week. <!-- iphone, android, web: The day a week begins on can be chosen: Calendar, the sliders at the top. -->
 - Quitting no longer leaves a crash report behind that Mayorly then asks you about.
 
 ## The clock you read, and copies you can put back
 
-- Times are written the way your computer or phone writes them, 5:00 PM or 17:00, dates in the order of your region, and a week begins on the day it begins there. Settings, Calendar, Clock has the other one. You can still type either. <!-- phone: Times are written the way your region writes them, 5:00 PM or 17:00. Settings, Look and text has the other one if you want it. -->
+- Times are written the way your computer or phone writes them, 5:00 PM or 17:00, dates in the order of your region, and a week begins on the day it begins there. Settings, Calendar, Clock has the other one. You can still type either. <!-- iphone, android, web: Times are written the way your region writes them, 5:00 PM or 17:00. Settings, Look and text has the other one if you want it. -->
 - Copies of your tasks, in Settings under Account and data: which there are, on this computer and in your account for the last thirty days, what is in one that you no longer have, and Put it back. What you have now is kept as a copy first, and your other devices follow.
-- If you have a job by day, the welcome asks where its tasks go, and makes a Work ledger if you have none. Signing in halfway through no longer makes your ledgers twice. <!-- phone: If you have a job by day, the welcome asks where its tasks go, and makes a Work ledger if you have none. -->
+- If you have a job by day, the welcome asks where its tasks go, and makes a Work ledger if you have none. Signing in halfway through no longer makes your ledgers twice. <!-- iphone, android, web: If you have a job by day, the welcome asks where its tasks go, and makes a Work ledger if you have none. -->
 - Settings says where Mayorly opens in any browser, with a button to copy the address.
-- <!-- phone: Should Mayorly ever stop drawing, there is a Send a report button. It shows what is in it before you send it: the version and the place in the code, no titles and no names. -->
+- <!-- iphone, android, web: Should Mayorly ever stop drawing, there is a Send a report button. It shows what is in it before you send it: the version and the place in the code, no titles and no names. -->
 - Tab stays inside Capture, Find, Do anything, the import card and the due box, and the deck's Close button no longer slips off the edge of a narrow window.
 
 ## Pictures and files
 
-- Paste a screenshot or a copied file on a task's row or in its notes, drop one on it, or press Add a picture or file. In Capture it goes onto the task the line becomes. A press shows it large. <!-- phone: Put a photo or a file on a task: tap the task, then Add a picture or file under its notes. Tap it to see it large, pinch to zoom, and Share to hand it on. -->
-- Signed in, they are on your other devices too: up to 10 MB each and 100 MB together. A larger one stays on the device you added it on, and says so. <!-- phone -->
-- Where and when a photo was taken is taken out of it before it is kept. <!-- phone -->
+- Paste a screenshot or a copied file on a task's row or in its notes, drop one on it, or press Add a picture or file. In Capture it goes onto the task the line becomes. A press shows it large. <!-- iphone, android, web: Put a photo or a file on a task: tap the task, then Add a picture or file under its notes. Tap it to see it large, pinch to zoom, and Share to hand it on. -->
+- Signed in, they are on your other devices too: up to 10 MB each and 100 MB together. A larger one stays on the device you added it on, and says so. <!-- all -->
+- Where and when a photo was taken is taken out of it before it is kept. <!-- all -->
 - An assistant you connected is told what they are called, never what is in them.
 
 ## The iPhone with Mayorly closed
 
-- What rings on the iPhone, its widgets and its lock screen follow what you change on a computer, without Mayorly being opened there. <!-- phone: What rings here, the widgets and the lock screen follow what you change on a computer, without Mayorly being opened. iOS decides how often it may look. -->
-- <!-- phone: Capture, Timer and Start today can be put in Control Center, on the lock screen or on the Action button, from iOS 18 on. -->
-- <!-- phone: The first task in the wide Today widget has a Start button. -->
-- <!-- phone: Your open tasks are in the iPhone's own search, and a tap opens the task. Settings, Outside the app, turns that off. -->
-- <!-- phone: A reminder set again after you talked to Siri keeps its Start, Done and In 10 minutes buttons. -->
+- <!-- iphone: What rings here, the widgets and the lock screen follow what you change on a computer, without Mayorly being opened. iOS decides how often it may look. -->
+- <!-- iphone: Capture, Timer and Start today can be put in Control Center, on the lock screen or on the Action button, from iOS 18 on. -->
+- <!-- iphone: The first task in the wide Today widget has a Start button. -->
+- <!-- iphone: Your open tasks are in the iPhone's own search, and a tap opens the task. Settings, Outside the app, turns that off. -->
+- <!-- iphone: A reminder set again after you talked to Siri keeps its Start, Done and In 10 minutes buttons. -->
 
 ## Shared, and all of it on the phone
 
-- Share a ledger by a link: the groceries, seen and helped with by whoever you send it to, in any browser, with no account and nothing to install. Press S on a ledger. <!-- phone: Share a ledger by a link: the groceries, seen and helped with by whoever you send it to, in any browser, with no account and nothing to install. Open a ledger and tap Share. -->
-- You choose whether they can add and tick off, or only look. They see that one ledger and nothing else of yours. What somebody adds says who it was. <!-- phone -->
-- A new link ends the old one at once. Stop sharing, deleting the ledger and Sign out everywhere end it too. <!-- phone -->
-- Settings, AI clerk says how Claude and ChatGPT get into Mayorly from outside: the address they ask for, and three steps for each. <!-- phone: Settings says how Claude and ChatGPT get into Mayorly: the address they ask for, and three steps for each. -->
-- What was only set up on a computer is on the phone too now: recipes, supersets, house rules, bringing tasks in and taking them out, and your plan's address for another calendar. <!-- phone: Settings has what only a computer had: recipes, supersets, house rules, bringing tasks in from another app and taking yours out, your plan's address for another calendar, and an address that adds a task. -->
-- <!-- phone: A recipe that is due is made by the phone too while Mayorly is open on it, so no computer has to be on. -->
-- <!-- phone: Tell the clerk in Capture how Mayorly is to work, such as "set work to weekdays 7am to 4pm". It does it or asks first, with Undo. This needs an AI on the phone. -->
+- Share a ledger by a link: the groceries, seen and helped with by whoever you send it to, in any browser, with no account and nothing to install. Press S on a ledger. <!-- iphone, android, web: Share a ledger by a link: the groceries, seen and helped with by whoever you send it to, in any browser, with no account and nothing to install. Open a ledger and tap Share. -->
+- You choose whether they can add and tick off, or only look. They see that one ledger and nothing else of yours. What somebody adds says who it was. <!-- all -->
+- A new link ends the old one at once. Stop sharing, deleting the ledger and Sign out everywhere end it too. <!-- all -->
+- Settings, AI clerk says how Claude and ChatGPT get into Mayorly from outside: the address they ask for, and three steps for each. <!-- iphone, android, web: Settings says how Claude and ChatGPT get into Mayorly: the address they ask for, and three steps for each. -->
+- What was only set up on a computer is on the phone too now: recipes, supersets, house rules, bringing tasks in and taking them out, and your plan's address for another calendar. <!-- iphone, android, web: Settings has what only a computer had: recipes, supersets, house rules, bringing tasks in from another app and taking yours out, your plan's address for another calendar, and an address that adds a task. -->
+- <!-- iphone, android, web: A recipe that is due is made by the phone too while Mayorly is open on it, so no computer has to be on. -->
+- <!-- iphone, android, web: Tell the clerk in Capture how Mayorly is to work, such as "set work to weekdays 7am to 4pm". It does it or asks first, with Undo. This needs an AI on the phone. -->
 
 ## Your own views
 
-- Keep a list you look at often: search the flow, press S and give it a name. It stands beside All and Today on every device, Option+K finds it, and it can have a shortcut. <!-- phone: Keep a list you look at often: on the Flow page, tap the plus beside the views. It is there on every device. -->
-- The search in the flow knows two things more: -word is without it, and ~15 is what takes fifteen minutes or less. <!-- phone -->
-- "Every 3 weeks after it's done" and Todoist's "every! 3 weeks" are read as you mean them: a number of days counts from the day you did it. <!-- phone -->
+- Keep a list you look at often: search the flow, press S and give it a name. It stands beside All and Today on every device, Option+K finds it, and it can have a shortcut. <!-- iphone, android, web: Keep a list you look at often: on the Flow page, tap the plus beside the views. It is there on every device. -->
+- The search in the flow knows two things more: -word is without it, and ~15 is what takes fifteen minutes or less. <!-- all -->
+- "Every 3 weeks after it's done" and Todoist's "every! 3 weeks" are read as you mean them: a number of days counts from the day you did it. <!-- all -->
 - What "ask AI" and your own words type into another app comes out letter for letter, also when that app is slow.
 - The browser inside Mayorly and the server have the newest security fixes.
 
 ## Until you answer
 
-- A task's reminder can ring again after 5, 10, 15 or 30 minutes, three times at most, until you answer it on any device. It is off until you choose it: Settings, Calendar, Reminders. <!-- phone: A task's reminder can ring again until you answer it, here or on a computer: Settings, Reminders. -->
+- A task's reminder can ring again after 5, 10, 15 or 30 minutes, three times at most, until you answer it on any device. It is off until you choose it: Settings, Calendar, Reminders. <!-- iphone, android, web: A task's reminder can ring again until you answer it, here or on a computer: Settings, Reminders. -->
 
 ## In the light
 
-- Mayorly on the iPhone and in a browser can be light, dark, or as the device is: Settings, Look and text. <!-- phone: Mayorly can be light too, or as your phone is: Settings, Look and text. It stays dark unless you choose. -->
+- Mayorly on the iPhone and in a browser can be light, dark, or as the device is: Settings, Look and text. <!-- iphone, android, web: Mayorly can be light too, or as your phone is: Settings, Look and text. It stays dark unless you choose. -->
 
 ## An address of your own
 
@@ -152,38 +152,38 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 ## It comes back, from anywhere
 
-- An event can come back: every day, on weekdays, every other Friday, on the 1st of the month, every year. Say so in its form, or write it all in the title: standup every weekday at 9:30. <!-- phone -->
-- Move, change or delete one of them, that one and the later ones, or all of them, each with Undo. <!-- phone -->
+- An event can come back: every day, on weekdays, every other Friday, on the 1st of the month, every year. Say so in its form, or write it all in the title: standup every weekday at 9:30. <!-- all -->
+- Move, change or delete one of them, that one and the later ones, or all of them, each with Undo. <!-- all -->
 - Recipes are made by hand too: what is added, on which days, with which key, its notes and its checklist. Keep as a recipe on any task makes a template of it, and Option+K, then "make", has one there at any time.
 - Selected text in any app becomes a task: Option+Shift+N opens Capture with the words in it and where they are from. On a Mac it needs Accessibility, as the other apps' Stop buttons do.
 - The Chrome extension adds the page you are on, a link or a selection: from its button, a right click, or Option+Shift+M. While Mayorly is closed it keeps the line.
-- An address opens with a press wherever it stands, and a title that is only an address is shown by its site and page. <!-- phone -->
+- An address opens with a press wherever it stands, and a title that is only an address is shown by its site and page. <!-- all -->
 - Links from Shortcuts, Raycast or a note can add a task with its notes and day, start one by its name, or open a page. None can clear, delete or spend.
 - A button copies the whole list as text, or what you marked.
-- Plan the day and close it with a thumb: one task at a time, thrown to the right for today and to the left for tomorrow, and each can be taken back. It is under the flow's Today and at the foot of the Desk. <!-- phone -->
+- Plan the day and close it with a thumb: one task at a time, thrown to the right for today and to the left for tomorrow, and each can be taken back. It is under the flow's Today and at the foot of the Desk. <!-- all -->
 - Your plan in another calendar also has each task on the moment it is due, and every time an event comes back.
 
 ## Quick, and never lost
 
 - Mayorly stays quick with years in it. What you do reaches each window as a few hundred bytes, where it was the whole account, and the small windows come up about twice as fast.
-- Two devices that ended a block in one very rare way could stop syncing with each other. Mended. <!-- phone -->
+- Two devices that ended a block in one very rare way could stop syncing with each other. Mended. <!-- all -->
 - When a part of Mayorly breaks it draws itself again, and if that does not help it says so in a small card, with Try again and a report you can send. It asks once whether reports may go to its maker: they hold the version and the place in the code, no titles, no names.
 - A power cut in the middle of saving leaves your last save, your sign-in and your AI keys whole. A save that is lost is said before anything opens, never taken for a first run.
-- Sign out everywhere now also ends your calendar address. Make a new one in Settings if a calendar app was reading it. <!-- phone -->
+- Sign out everywhere now also ends your calendar address. Make a new one in Settings if a calendar app was reading it. <!-- all -->
 - A browser extension Mayorly does not know is asked about before it is let in. The titles of your AI sessions go to the server only when a phone or a browser is signed in to show them.
 - Behind a locked screen nothing is looked for, and it all starts again as you are back. On a battery the AI plans are read less often.
-- The privacy policy says all that is kept, where, and for how long. <!-- phone -->
+- The privacy policy says all that is kept, where, and for how long. <!-- all -->
 
 ## The iPhone, whole
 
-- Widgets for the home screen and the lock screen: what is on the desk with its clock, what is for today, and one that opens Capture. Press and hold the home screen to add them. <!-- phone -->
-- Share a text, a link or a page from any app on the iPhone and it is a task. With no network it is kept and added when you next open Mayorly. <!-- phone -->
-- Pause, Resume, Skip rest and Done are on the lock screen, in the Dynamic Island and in the desk widget, and the lock screen goes on when a block ends. <!-- phone -->
-- The whole flow is a list there: everything, today, late, later and what waits. Hold a task and carry it to another place. <!-- phone -->
-- History, trash and the record, by day, week and month. A search shows a task as well as starting it, and finds everything you ever cleared. <!-- phone -->
-- A task's sheet has where you left off, tags, what it waits for and its links; the timer says where you left off. <!-- phone -->
-- Capture comes up with the keyboard, Return adds a line and the next one can be typed at once. <!-- phone -->
-- Settings say who is signed in to your account and can sign any of them out, and the iPhone says so when its notifications are off. Your sign-in and AI keys are in the iPhone's keychain now. <!-- phone -->
+- Widgets for the home screen and the lock screen: what is on the desk with its clock, what is for today, and one that opens Capture. Press and hold the home screen to add them. <!-- iphone -->
+- Share a text, a link or a page from any app on the iPhone and it is a task. With no network it is kept and added when you next open Mayorly. <!-- iphone -->
+- Pause, Resume, Skip rest and Done are on the lock screen, in the Dynamic Island and in the desk widget, and the lock screen goes on when a block ends. <!-- iphone -->
+- The whole flow is a list there: everything, today, late, later and what waits. Hold a task and carry it to another place. <!-- all -->
+- History, trash and the record, by day, week and month. A search shows a task as well as starting it, and finds everything you ever cleared. <!-- all -->
+- A task's sheet has where you left off, tags, what it waits for and its links; the timer says where you left off. <!-- all -->
+- Capture comes up with the keyboard, Return adds a line and the next one can be typed at once. <!-- all -->
+- Settings say who is signed in to your account and can sign any of them out, and the iPhone says so when its notifications are off. Your sign-in and AI keys are in the iPhone's keychain now. <!-- all -->
 
 ## A task holds more
 
@@ -198,8 +198,8 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 ## A first minute, and Help
 
-- Somebody new is shown round in about a minute: what Mayorly is, a few ledgers for the parts of a life, when they get things done, signing in or not, and a first task written with the real shortcut. Every step can be skipped. The iPhone has its own three screens. <!-- phone: Somebody new gets a short welcome that ends with a first task on the timer. -->
-- Help: press i or F1 in the deck, or choose it in the menu bar. What every word means, how to do the ten most common things, your keys as they are set now, and what is kept where, with one search over all of it. <!-- phone: Help in Settings: how things are done, and what every word means. -->
+- Somebody new is shown round in about a minute: what Mayorly is, a few ledgers for the parts of a life, when they get things done, signing in or not, and a first task written with the real shortcut. Every step can be skipped. The iPhone has its own three screens. <!-- iphone, android, web: Somebody new gets a short welcome that ends with a first task on the timer. -->
+- Help: press i or F1 in the deck, or choose it in the menu bar. What every word means, how to do the ten most common things, your keys as they are set now, and what is kept where, with one search over all of it. <!-- iphone, android, web: Help in Settings: how things are done, and what every word means. -->
 - The menu bar says what is on the desk and until when. Its Switch and Done do exactly what Option+Q and Option+C do.
 - A click on the tomato opens the deck. Dragging it still moves it, a right click is still the menu.
 
@@ -219,7 +219,7 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 ## In any browser
 
-- Mayorly opens in any browser now, on Linux, a Chromebook, Android or a computer that is not yours: mayorly-api-production.up.railway.app/app. Sign in with Google and your tasks, your calendar and your timer are there, and what you do there is on your computers in a second. <!-- phone -->
+- Mayorly opens in any browser now, on Linux, a Chromebook, Android or a computer that is not yours: mayorly-api-production.up.railway.app/app. Sign in with Google and your tasks, your calendar and your timer are there, and what you do there is on your computers in a second. <!-- all -->
 - Install it from the browser's menu and it has a window of its own. It opens with no network too, and catches up later.
 - It rings there also when it is closed: the end of a block, and your reminders, with Done and In 10 minutes on them.
 - Share a page or some words to Mayorly on Android and they wait in the box for you.
@@ -236,21 +236,21 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 ## Tasks that come back
 
-- A task can come back: type "send the hours every friday at 5pm" or "remind me to stretch every weekday at 3pm" in any box, or say it. Clear it and it is done, with its tomatoes; the next one waits for its day. <!-- phone -->
-- Nothing piles up. One you missed stays the one to do, and is for the next day once that comes. Skip this one goes straight to the next. <!-- phone -->
-- On a computer press D on a task, or open it: Comes back. On the iPhone it is in the task's sheet. <!-- phone: It is in a task's sheet, under Comes back. -->
-- A reminder that comes back rings on each of its days, on the iPhone too. Put off, it rings later that one time only. <!-- phone -->
+- A task can come back: type "send the hours every friday at 5pm" or "remind me to stretch every weekday at 3pm" in any box, or say it. Clear it and it is done, with its tomatoes; the next one waits for its day. <!-- all -->
+- Nothing piles up. One you missed stays the one to do, and is for the next day once that comes. Skip this one goes straight to the next. <!-- all -->
+- On a computer press D on a task, or open it: Comes back. On the iPhone it is in the task's sheet. <!-- iphone, android, web: It is in a task's sheet, under Comes back. -->
+- A reminder that comes back rings on each of its days, on the iPhone too. Put off, it rings later that one time only. <!-- all -->
 - What repeats in the app you come from is a task that comes back here, with its notes and its checklist. As a chore or a recipe is still a choice.
 
 ## Quick with years in it, and a proper task on the iPhone
 
-- Mayorly stays quick however much is in it: a note typed, a switch, a pause and opening the app no longer go through everything you ever did. History opens at once with thousands of cleared tasks. <!-- phone: Mayorly stays quick however many years are in it. -->
-- A task on the iPhone opens to all of it: notes, checklist, due day, first day, reminder, ledger, estimate, switch rules and its place in the flow. <!-- phone -->
-- Tap a task's circle to clear it, or swipe it right. Swipe left to start it, put it off until tomorrow or delete it. Each has an Undo. <!-- phone -->
-- Reminders ring on the iPhone too, with Start, Done and In 10 minutes on the lock screen. Settings, Reminders. <!-- phone -->
-- Paste a list into Capture on the iPhone and each line can be a task of its own. <!-- phone: Paste a list into Capture and each line can be a task of its own. -->
-- The iPhone's Settings has a text size, and VoiceOver says which task is on the desk and finds its way in and out of every sheet. <!-- phone: Settings has a text size, and VoiceOver finds its way in and out of every sheet. -->
-- If the save on the iPhone is ever damaged, Mayorly opens today's or yesterday's copy and says so, and a new version that breaks can go back to the one before. <!-- phone -->
+- Mayorly stays quick however much is in it: a note typed, a switch, a pause and opening the app no longer go through everything you ever did. History opens at once with thousands of cleared tasks. <!-- iphone, android, web: Mayorly stays quick however many years are in it. -->
+- A task on the iPhone opens to all of it: notes, checklist, due day, first day, reminder, ledger, estimate, switch rules and its place in the flow. <!-- iphone, android, web -->
+- Tap a task's circle to clear it, or swipe it right. Swipe left to start it, put it off until tomorrow or delete it. Each has an Undo. <!-- all -->
+- Reminders ring on the iPhone too, with Start, Done and In 10 minutes on the lock screen. Settings, Reminders. <!-- iphone -->
+- Paste a list into Capture on the iPhone and each line can be a task of its own. <!-- iphone, android, web: Paste a list into Capture and each line can be a task of its own. -->
+- The iPhone's Settings has a text size, and VoiceOver says which task is on the desk and finds its way in and out of every sheet. <!-- iphone, android, web: Settings has a text size, and VoiceOver finds its way in and out of every sheet. -->
+- If the save on the iPhone is ever damaged, Mayorly opens today's or yesterday's copy and says so, and a new version that breaks can go back to the one before. <!-- iphone -->
 - When your save cannot be written, because the disk is full for example, Mayorly says so and tries again every ten seconds.
 
 ## Move in, move out, and sturdier underneath
@@ -260,9 +260,9 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - Paste a list into Capture, Find or the Flow's box and each line is a task of its own, or all of it one task with a checklist. It used to become one long title.
 - Your tasks go out as CSV or Markdown, and the time log as CSV, a line for each run of the timer.
 - Importing a Mayorly export now asks: put it together with what is here, or in its place.
-- A big tray is sorted twenty lines at a time, and what is filed stays filed should the AI stop answering. <!-- phone -->
+- A big tray is sorted twenty lines at a time, and what is filed stays filed should the AI stop answering. <!-- all -->
 - Settings, Your data, Who is signed in lists your devices and connected assistants, and signs out one alone.
-- An account can grow to 32 MB instead of 8, a long one syncs about six times lighter, and the server keeps it as each of the last 30 days left it. <!-- phone -->
+- An account can grow to 32 MB instead of 8, a long one syncs about six times lighter, and the server keeps it as each of the last 30 days left it. <!-- all -->
 - When the server has signed a computer out, Mayorly says so instead of quietly no longer syncing.
 - An update that does not go in gives you Mayorly back within half a minute, and a version that fails to start twice looks for a newer one by itself. New versions go out only once every check has passed and the finished app has started on a Mac and on Windows.
 
@@ -276,7 +276,7 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 ## Change many tasks at once, say when, and undo
 
 - Mark several tasks and change them together: click a row's number, or press v, or Shift with the arrows. A strip at the bottom then files them, sets a day, moves them to tomorrow, clears or deletes them, all in one go. A marks every one, Esc lets go.
-- Say the day as you add something: "send the form by friday 5pm", "call the plumber tomorrow", "sort photos next week". Mayorly takes the day out of the title and keeps it as the due date, and every list shows it. A task for a later day waits its turn: the flow skips it until then. <!-- phone: Say the day as you add something: "send the form by friday 5pm", "call the plumber tomorrow". Mayorly takes the day out of the title and keeps it as the due date. A task for a later day waits until then. -->
+- Say the day as you add something: "send the form by friday 5pm", "call the plumber tomorrow", "sort photos next week". Mayorly takes the day out of the title and keeps it as the due date, and every list shows it. A task for a later day waits its turn: the flow skips it until then. <!-- iphone, android, web: Say the day as you add something: "send the form by friday 5pm", "call the plumber tomorrow". Mayorly takes the day out of the title and keeps it as the due date. A task for a later day waits until then. -->
 - d on a row sets its day, z moves it to tomorrow, ! puts it up next. Space opens everything about it: notes, checklist, days, how long, and its switch rules.
 - Undo. Option+U (Alt+U on a PC) takes back what you did last, from anywhere: a cleared task, a deleted one, a move, a rename. Inside the deck Cmd+Z works too, and a line with Undo shows after each change.
 - Renaming a task no longer writes an old name over one changed on another device, and moving a task past a ledger on the way to the right one teaches the clerk nothing wrong.
@@ -287,7 +287,7 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - It takes a whole sentence as well, "move the dentist to Friday", and answers there. Undo is right under the answer.
 - Any line in that box can have its own shortcut, from any app: press Tab on it, then the keys. In Settings every setting has a Key mark that does the same, and the Keymap lists them all.
 - The numbers in the swap menu work in every arm now. In Mode and Orders they did nothing.
-- A line you had begun in Capture, Find or a form is still there when the box closes on you and you open it again. <!-- phone: A line you had begun in Capture is still there when the sheet closes and you open it again. -->
+- A line you had begun in Capture, Find or a form is still there when the box closes on you and you open it again. <!-- iphone, android, web: A line you had begun in Capture is still there when the sheet closes and you open it again. -->
 - Force mode for tips starts off for new people, whose first clicks it swallowed. Yours stays as you have it.
 
 ## Spoken questions to ChatGPT count, and a key for the eye break
@@ -297,7 +297,7 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 ## Flow is a normal Pomodoro
 
-- Starting the flow used to count up from zero and never rested. Now it runs like any Pomodoro: focus counts down, then a rest. It works down your whole list: clear a task and the next one is on, with the clock where it was. <!-- phone: Flow, called Blitz until now, runs like any Pomodoro: focus counts down, then a rest. Clear a task and the next one on your list is on, with the clock where it was. -->
+- Starting the flow used to count up from zero and never rested. Now it runs like any Pomodoro: focus counts down, then a rest. It works down your whole list: clear a task and the next one is on, with the clock where it was. <!-- iphone, android, web: Flow, called Blitz until now, runs like any Pomodoro: focus counts down, then a rest. Clear a task and the next one on your list is on, with the clock where it was. -->
 - Blitz is called Flow everywhere now. Your estimates still shape the calendar.
 
 ## Gemini's app counts now
@@ -317,8 +317,8 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 ## Whose usage it is
 
-- Gemini's bar shows what Gemini does in Mayorly and for your other AIs now. It said 0 while Gemini was hard at work, because Google counts that apart from the Gemini app, and only the app's page was read. The AI tab shows both. <!-- phone: Gemini's bar shows what Gemini does in Mayorly and for your other AIs. It said 0 while Gemini was hard at work, because Google counts that apart from the Gemini app. -->
-- Skydive has no limit of its own: it shares one week with ChatGPT and Codex. What ChatGPT used of it is in ChatGPT's green on Skydive's bar now, and blue is Skydive alone. Point at the bar and it says how much each took. <!-- phone: Skydive shares one week with ChatGPT and Codex. On its bar green is what ChatGPT used, and blue is Skydive alone. -->
+- Gemini's bar shows what Gemini does in Mayorly and for your other AIs now. It said 0 while Gemini was hard at work, because Google counts that apart from the Gemini app, and only the app's page was read. The AI tab shows both. <!-- iphone, android, web: Gemini's bar shows what Gemini does in Mayorly and for your other AIs. It said 0 while Gemini was hard at work, because Google counts that apart from the Gemini app. -->
+- Skydive has no limit of its own: it shares one week with ChatGPT and Codex. What ChatGPT used of it is in ChatGPT's green on Skydive's bar now, and blue is Skydive alone. Point at the bar and it says how much each took. <!-- iphone, android, web: Skydive shares one week with ChatGPT and Codex. On its bar green is what ChatGPT used, and blue is Skydive alone. -->
 - While an AI works for another one, its bar is read every few minutes, and Mayorly holds its updates back until they are through. An update used to stop them in the middle.
 
 ## The leader picks the model
@@ -344,11 +344,11 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 - The AI tab has Orchestrator mode. Turn it on and pick who leads, Claude or ChatGPT. Tell that one what you want in a new session of its own app: it plans, hands the pieces to your other AIs on the plans you pay for, and checks what comes back, so its own usage lasts longer.
 - Write what each AI is for beside its name. Work goes to the one that fits, else in the order of your AIs, and when one reaches its limit the next goes on where it stopped.
-- The tab shows what each of them is on, with a Stop button and its report, and every session you have in Claude's and ChatGPT's apps, pinned ones first. A click opens one. <!-- phone: The AI plans sheet shows what your AIs are working on, on your computer, and the sessions you have in Claude's and ChatGPT's apps, pinned ones first. -->
+- The tab shows what each of them is on, with a Stop button and its report, and every session you have in Claude's and ChatGPT's apps, pinned ones first. A click opens one. <!-- iphone, android, web: The AI plans sheet shows what your AIs are working on, on your computer, and the sessions you have in Claude's and ChatGPT's apps, pinned ones first. -->
 
 ## Your AI plans on the phone
 
-- The Desk on your phone shows what is left of Claude, ChatGPT, Skydive and Gemini, with a mark for each day and the time until each resets. Tap it for more. A computer with Mayorly open reads them, half an hour ago at most while you are at it. <!-- phone -->
+- The Desk on your phone shows what is left of Claude, ChatGPT, Skydive and Gemini, with a mark for each day and the time until each resets. Tap it for more. A computer with Mayorly open reads them, half an hour ago at most while you are at it. <!-- all -->
 - The AI tab has a switch for it: Show them on my phone too.
 
 ## Google Calendar by signing in
@@ -361,7 +361,7 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 ## The clerk works on the AI plans you pay for
 
-- No API key needed any more: where you are signed in to ChatGPT or Claude, that plan reads what you capture, sorts the tray and does what you ask in Capture. They go in the order of your AIs, and a key or a free filing steps in when neither answers. <!-- phone: No API key needed any more: a line captured here is read by a computer of yours that is signed in to ChatGPT or Claude, a second or two after it hears of it, while Mayorly is open there. -->
+- No API key needed any more: where you are signed in to ChatGPT or Claude, that plan reads what you capture, sorts the tray and does what you ask in Capture. They go in the order of your AIs, and a key or a free filing steps in when neither answers. <!-- iphone, android, web: No API key needed any more: a line captured here is read by a computer of yours that is signed in to ChatGPT or Claude, a second or two after it hears of it, while Mayorly is open there. -->
 - Capture says which AI reads your line, in the top right corner.
 - Gemini's plan is left out for the clerk: Google lets its program answer you, but not work behind another app. A Gemini key still can.
 
@@ -431,14 +431,14 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - The thunder is made from the shape of the bolt, so that is another one each time too.
 - The video you are watching pauses as an eye break goes black and goes on after it: in any browser, on any site, and in players, with no extension needed. On a Mac, music plays on. Settings, Timer, Eye break turns it off.
 
-## Chores that keep coming <!-- phone: Chores that keep coming -->
+## Chores that keep coming <!-- iphone, android, web: Chores that keep coming -->
 
-- Capture files chores now. "Do the laundry" goes on the chore list by itself, once a week. "Chore: descale the kettle" always goes there, just as you typed it. <!-- phone -->
-- Done with a chore and the rest is not over? It asks for the next one. Add one in the middle of a rest and it is asked for in that rest. Settings, Timer, Chores turns this off. <!-- phone: Done with a chore and the rest is not over? It asks for the next one. Add one in the middle of a rest and it is asked for in that rest. Settings, Chores turns this off. -->
-- Miss a chore's day and it stays on the list, marked overdue. Doing it once settles it. <!-- phone -->
-- Or have missed ones add up, for things like one practice problem a week: miss two weeks and there are two to make up. It is beside how often, under "If you miss one", and each choice says what it means. <!-- phone -->
-- The clerk picks how often, and whether missed ones add up. Change it by hand and it learns from that. <!-- phone -->
-- A task can move to the chores from its ledger menu, and a chore back to a ledger from its edit screen. <!-- phone -->
+- Capture files chores now. "Do the laundry" goes on the chore list by itself, once a week. "Chore: descale the kettle" always goes there, just as you typed it. <!-- all -->
+- Done with a chore and the rest is not over? It asks for the next one. Add one in the middle of a rest and it is asked for in that rest. Settings, Timer, Chores turns this off. <!-- iphone, android, web: Done with a chore and the rest is not over? It asks for the next one. Add one in the middle of a rest and it is asked for in that rest. Settings, Chores turns this off. -->
+- Miss a chore's day and it stays on the list, marked overdue. Doing it once settles it. <!-- all -->
+- Or have missed ones add up, for things like one practice problem a week: miss two weeks and there are two to make up. It is beside how often, under "If you miss one", and each choice says what it means. <!-- all -->
+- The clerk picks how often, and whether missed ones add up. Change it by hand and it learns from that. <!-- all -->
+- A task can move to the chores from its ledger menu, and a chore back to a ledger from its edit screen. <!-- all -->
 - Shadow plays as you start, Fire when a task is done and Great wave when a rest begins. A style you had picked yourself stays. Settings, Sound and impact changes any of them.
 
 ## Lightning
@@ -454,12 +454,12 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - Your rules stay as you set them, and prompts in apps such as Claude Code still switch.
 - With the next version of the browser extension, 1.14: its button shows the same switches and says OFF while they are all off, and a YouTube video on your screen pauses as an eye break goes black and plays on from there after it. A video that was already paused stays paused.
 
-## Chores of their own, and supersets in the Flow <!-- phone: Chores have a place of their own -->
+## Chores of their own, and supersets in the Flow <!-- iphone, android, web: Chores have a place of their own -->
 
-- Chores have their own tab. A chore is done once and off the list. Say how often and it comes back on its day: type "clean the bathroom every Sunday", or pick it under the box. <!-- phone: Ledgers, Chores: your chores have a list of their own. A chore is done once and off the list. Say how often and it comes back on its day: type "clean the bathroom every Sunday", or pick it under the box. -->
-- A chore that repeats stays on the list from its day until it is done. Miss a Sunday and it is there once, not twice. Rests pick from what is on the list now. <!-- phone -->
-- "Not today" puts a chore off until tomorrow. <!-- phone: Tap a chore for Not today, how often it comes up, or to take it off the list. The circle is Done. -->
-- Voice, Siri and Claude know how often, too: "scrub the shower every Sunday, put that in the chores". <!-- phone -->
+- Chores have their own tab. A chore is done once and off the list. Say how often and it comes back on its day: type "clean the bathroom every Sunday", or pick it under the box. <!-- iphone, android, web: Ledgers, Chores: your chores have a list of their own. A chore is done once and off the list. Say how often and it comes back on its day: type "clean the bathroom every Sunday", or pick it under the box. -->
+- A chore that repeats stays on the list from its day until it is done. Miss a Sunday and it is there once, not twice. Rests pick from what is on the list now. <!-- all -->
+- "Not today" puts a chore off until tomorrow. <!-- iphone, android, web: Tap a chore for Not today, how often it comes up, or to take it off the list. The circle is Done. -->
+- Voice, Siri and Claude know how often, too: "scrub the shower every Sunday, put that in the chores". <!-- all -->
 - The supersets moved into the Flow tab, beside the flow: one press puts one on the desk, its name opens it, and M goes there and back.
 
 ## Aside
@@ -474,14 +474,14 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - Ask again while it is open, and it goes on in the same chat.
 - "Quit" closes it.
 
-## Ask AI on your own plan, and a search that understands you <!-- phone: Search Settings in your own words -->
+## Ask AI on your own plan, and a search that understands you <!-- iphone, android, web: Search Settings in your own words -->
 
 - "Ask AI" answers on a plan you already pay for, with no key: Claude's through Claude Code, or ChatGPT's through its app. Settings, Voice, Ask AI says which is signed in. An AI key is used only where neither is.
 - Pick the model, in Settings or at the foot of the panel.
 - The answer comes up down the side of the screen, as in a browser. Drag it to the other side, or make it a window.
 - "Screen on" there sends a picture of your screen with each question, so you can ask "what does this mean?". macOS asks you to allow that once.
 - "Quit" closes it.
-- Search Settings in your own words: "font size" finds Text size, "make it stop talking" finds Narration. All of it happens on this device. <!-- phone -->
+- Search Settings in your own words: "font size" finds Text size, "make it stop talking" finds Narration. All of it happens on this device. <!-- all -->
 - What voice asks out loud is called Narration now. "Narration off" and "narration on" work, too.
 - "Switch to IEM", or any other name said as letters, is no longer lost when it was heard as "I am".
 
@@ -514,16 +514,16 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - It no longer stops for its own voice when the sound goes off in the middle of what it says, as the eye break's force mode does, or when you play through other speakers than before.
 - You can answer right after a long sentence of your own, and typing no longer makes it go quiet.
 
-## Ask for anything in Mayorly, out loud <!-- phone: Ask Siri for anything in Mayorly -->
+## Ask for anything in Mayorly, out loud <!-- iphone, android, web: Ask Siri for anything in Mayorly -->
 
-- Voice does nearly everything in Mayorly now, in your own words: "move the dentist to Friday at three", "the report is due tomorrow and takes two hours", "a new list for the garden", "make my blocks 45 minutes". Several things in one breath are fine. <!-- phone: Say "Ask Mayorly", then anything: "move the dentist to Friday at three", "the report is due tomorrow and takes two hours", "a new list for the garden". Several things in one breath are fine, and so is a locked iPhone. -->
-- Ask it, too: "what's left today", "how many coins do I have", "how long did I work this week". <!-- phone -->
-- When something is missing it asks, and you just answer. Or ask for something else first in your own words: it does that, and its question waits. A short command, such as "pause", drops the question. <!-- phone: When something is missing she asks, and you just answer. Undo takes back what can be taken back. -->
+- Voice does nearly everything in Mayorly now, in your own words: "move the dentist to Friday at three", "the report is due tomorrow and takes two hours", "a new list for the garden", "make my blocks 45 minutes". Several things in one breath are fine. <!-- iphone, android, web: Say "Ask Mayorly", then anything: "move the dentist to Friday at three", "the report is due tomorrow and takes two hours", "a new list for the garden". Several things in one breath are fine, and so is a locked iPhone. -->
+- Ask it, too: "what's left today", "how many coins do I have", "how long did I work this week". <!-- all -->
+- When something is missing it asks, and you just answer. Or ask for something else first in your own words: it does that, and its question waits. A short command, such as "pause", drops the question. <!-- iphone, android, web: When something is missing she asks, and you just answer. Undo takes back what can be taken back. -->
 - The screen shows every change it made, and "undo" takes them back; what you have changed by hand since stays. It asks first before what cannot be taken back, such as a deleted list or an emptied trash, and before it deletes or finishes more than three things at once.
-- "Add buy stamps tomorrow" has tomorrow as its due day now, and "never mind" stops whatever it is working on. <!-- phone: "Add buy stamps tomorrow" has tomorrow as its due day now. -->
+- "Add buy stamps tomorrow" has tomorrow as its due day now, and "never mind" stops whatever it is working on. <!-- iphone, android, web: "Add buy stamps tomorrow" has tomorrow as its due day now. -->
 - "Increase my pet size" makes the tomato one step bigger, and again each time you say it; "make my pet smaller" goes the other way.
-- "Tell the people who make you that ..." sends feedback. It reads it back to you first, and it goes when you say yes. <!-- phone: "Tell the people who make you that ..." sends feedback. She reads it back to you first, and it goes when you say yes. -->
-- These take two to four seconds, since your AI reads them twice. For them it gets more of what is in Mayorly, such as your calendar and settings: Settings, Voice says what, and turns it off. <!-- phone: Your AI key reads them, and for them it gets more of what is in Mayorly, such as your calendar and settings: Settings, Siri says what, and turns it off. -->
+- "Tell the people who make you that ..." sends feedback. It reads it back to you first, and it goes when you say yes. <!-- iphone, android, web: "Tell the people who make you that ..." sends feedback. She reads it back to you first, and it goes when you say yes. -->
+- These take two to four seconds, since your AI reads them twice. For them it gets more of what is in Mayorly, such as your calendar and settings: Settings, Voice says what, and turns it off. <!-- iphone, android, web: Your AI key reads them, and for them it gets more of what is in Mayorly, such as your calendar and settings: Settings, Siri says what, and turns it off. -->
 
 ## Say it while Mayorly is still talking
 
@@ -533,11 +533,11 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - When it could not make out what you said, it asks "Which one?" once more and waits a moment, instead of reading on.
 - It learns how your speakers sound in your room and remembers it, on this computer. The very first question in a new room is the hardest for it.
 
-## An eye over the tomato, and Mayorly asks out loud <!-- phone: An eye of its own, beside the tomato -->
+## An eye over the tomato, and Mayorly asks out loud <!-- iphone, android, web: An eye of its own, beside the tomato -->
 
-- With the eye break on, your eyes are a stat now, like a character's in a game: an eye in a black disc over the tomato, with a thick bar round it that runs out over your 20 minutes. The ring round the tomato is gone. <!-- phone: With the eye break on, your eyes are a stat now, like a character's in a game: an eye in a black disc beside the tomato on the Desk, with a thick bar round it that runs out over your 20 minutes. The ring round the tomato is gone. -->
-- In the last two minutes its lid comes down and it turns amber. When a break is due, the eye has an X. Any rest fills it, in blue, in 20 seconds. <!-- phone -->
-- The black screen, Immersive and your iPhone have the same eye. It shows only while the eye break is on: Settings, Timer on a computer, Settings on your iPhone. <!-- phone: The lock screen and the Dynamic Island have the same eye, and it goes on by itself while the phone is locked. It shows only while the eye break is on: Settings, Eye break. -->
+- With the eye break on, your eyes are a stat now, like a character's in a game: an eye in a black disc over the tomato, with a thick bar round it that runs out over your 20 minutes. The ring round the tomato is gone. <!-- iphone, android, web: With the eye break on, your eyes are a stat now, like a character's in a game: an eye in a black disc beside the tomato on the Desk, with a thick bar round it that runs out over your 20 minutes. The ring round the tomato is gone. -->
+- In the last two minutes its lid comes down and it turns amber. When a break is due, the eye has an X. Any rest fills it, in blue, in 20 seconds. <!-- all -->
+- The black screen, Immersive and your iPhone have the same eye. It shows only while the eye break is on: Settings, Timer on a computer, Settings on your iPhone. <!-- iphone, android, web: The lock screen and the Dynamic Island have the same eye, and it goes on by itself while the phone is locked. It shows only while the eye break is on: Settings, Eye break. -->
 - When voice is not sure what you mean, it asks out loud now: "Which one? One, wash the dishes. Two, ..." You need not wait for it. Start to speak and it stops and listens; what you say is the answer, or anything else you want done.
 - Say "shut up" and it is quiet this once. Say "shut up forever" and it never asks out loud again; it still listens. "You can talk again" brings it back, and so does the switch in Settings, Voice. Option+Shift+V (Alt+Shift+V on a PC) turns the talking off and on.
 - It keeps quiet in a call, and about anything it only half heard. Talk in another room no longer puts questions on the screen either.
@@ -545,16 +545,16 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - Also new, in Settings, Timer, Eye break: Force mode. Every 20 minutes the screen goes black for 20 seconds, whatever you are doing: typing, a call, a game, a film. The computer's sound is off meanwhile and comes back with the screen.
 - It has a clock of its own that runs as long as the computer is on and unlocked. Your blocks, rests and pauses change nothing, an update of Mayorly does not start it over, and the pet says it five seconds before. Esc or Skip still ends a break; to have no way out, choose No skipping there.
 - With Force mode off, the eye break is as it was: it waits for a pause in your typing and stays away from calls, games and films. If yours was on and never came: three minutes without touching the computer count as a rest and start the 20 minutes over.
-- Your iPhone tells you what changed too now: a card like this one, once for each thing that is new there. <!-- phone: This card is new as well: it comes once for each thing that is new on your phone. Settings, This app brings it back. -->
+- Your iPhone tells you what changed too now: a card like this one, once for each thing that is new there. <!-- iphone, android, web: This card is new as well: it comes once for each thing that is new on your phone. Settings, This app brings it back. -->
 - The pet costs your computer far less, with a timer running and without.
 
 ## Hey Siri, switch to the dishes in Mayorly
 
-- Signed in, your iPhone does it with Mayorly closed and the screen locked. "Switch back in Mayorly", "Pause my task in Mayorly" and "What's on in Mayorly" work too. <!-- phone -->
-- Say "Ask Mayorly" and she asks what to do. Answer in any words: "I'm gonna cook now", "that one's finished", "add buy milk", or just a task's name. When several fit, she asks which one. <!-- phone -->
-- The words no command has are read by the AI key you gave Mayorly, as on your computers. Settings, Siri on your iPhone says what is sent and turns it off. <!-- phone: The words no command has are read by the AI key you gave Mayorly. Settings, Siri says what is sent and turns it off. -->
-- Shorter still: make a shortcut with Switch Task in it and call it Switch. Then "Hey Siri, switch" is enough. Settings, Siri on your iPhone has the list, and a button to Shortcuts. It needs iOS 17 or later. <!-- phone: Shorter still: make a shortcut with Switch Task in it and call it Switch. Then "Hey Siri, switch" is enough. Settings, Siri has the list, and a button to Shortcuts. It needs iOS 17 or later. -->
-- Hold the Dynamic Island and the clock is whole again, with your task on a line of its own. <!-- phone -->
+- Signed in, your iPhone does it with Mayorly closed and the screen locked. "Switch back in Mayorly", "Pause my task in Mayorly" and "What's on in Mayorly" work too. <!-- all -->
+- Say "Ask Mayorly" and she asks what to do. Answer in any words: "I'm gonna cook now", "that one's finished", "add buy milk", or just a task's name. When several fit, she asks which one. <!-- all -->
+- The words no command has are read by the AI key you gave Mayorly, as on your computers. Settings, Siri on your iPhone says what is sent and turns it off. <!-- iphone, android, web: The words no command has are read by the AI key you gave Mayorly. Settings, Siri says what is sent and turns it off. -->
+- Shorter still: make a shortcut with Switch Task in it and call it Switch. Then "Hey Siri, switch" is enough. Settings, Siri on your iPhone has the list, and a button to Shortcuts. It needs iOS 17 or later. <!-- iphone, android, web: Shorter still: make a shortcut with Switch Task in it and call it Switch. Then "Hey Siri, switch" is enough. Settings, Siri has the list, and a button to Shortcuts. It needs iOS 17 or later. -->
+- Hold the Dynamic Island and the clock is whole again, with your task on a line of its own. <!-- all -->
 
 ## An eye over the tomato
 
@@ -579,12 +579,12 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 ## The same everywhere, or only here
 
-- Settings now say whose they are. Universal is the same on all your devices. This device stays on the one where you set it. So rests can start on their own on your laptop and wait for you on your phone. <!-- phone -->
-- Click the word beside a setting on your computer, or tap the setting on your iPhone, to turn it round. Each device chooses for itself. Change your mind within five minutes and your other devices have back what they had. <!-- phone: Tap a setting to turn it round. Each device chooses for itself. Change your mind within five minutes and your other devices have back what they had. -->
-- Nothing changes until you do. What your devices shared is still Universal, and what each kept to itself, such as sounds, hotkeys and the auto switch rules, is This device. <!-- phone: Nothing changes until you do. What your devices shared is still Universal, and what each kept to itself, such as sounds, is This device. -->
-- Turn a setting back to Universal and it is what your other devices have; what you had here comes back if you turn it round again. Make one of a computer's own settings Universal and your other devices follow. <!-- phone -->
+- Settings now say whose they are. Universal is the same on all your devices. This device stays on the one where you set it. So rests can start on their own on your laptop and wait for you on your phone. <!-- all -->
+- Click the word beside a setting on your computer, or tap the setting on your iPhone, to turn it round. Each device chooses for itself. Change your mind within five minutes and your other devices have back what they had. <!-- iphone, android, web: Tap a setting to turn it round. Each device chooses for itself. Change your mind within five minutes and your other devices have back what they had. -->
+- Nothing changes until you do. What your devices shared is still Universal, and what each kept to itself, such as sounds, hotkeys and the auto switch rules, is This device. <!-- iphone, android, web: Nothing changes until you do. What your devices shared is still Universal, and what each kept to itself, such as sounds, is This device. -->
+- Turn a setting back to Universal and it is what your other devices have; what you had here comes back if you turn it round again. Make one of a computer's own settings Universal and your other devices follow. <!-- all -->
 - The calendar is one plan, so its settings stay the same on every device.
-- With a longer focus on one device than on another, each block you finish is one tomato, whichever device it was on. <!-- phone -->
+- With a longer focus on one device than on another, each block you finish is one tomato, whichever device it was on. <!-- all -->
 - Update Mayorly on your other computers too. One that has not updated yet counts by the shared settings, also what your phone did.
 
 ## Close the laptop, keep the timer going
@@ -593,11 +593,11 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - When you come back, a line by the pet says what ended and when, instead of an alarm hours late. Locked, the computer still rings when a block ends; closed, it is asleep and cannot. Open Mayorly on your iPhone once after you close it, and the iPhone rings instead. Capturing a line there does not start the next block.
 - It is off until you turn it on, and each computer has its own. Off, closing or locking pauses the timer, as before.
 
-## Rest your eyes, on your iPhone <!-- phone: Rest your eyes -->
+## Rest your eyes, on your iPhone <!-- iphone, android, web: Rest your eyes -->
 
-- The eye break is on your iPhone too: 20 minutes into a focus block that runs on it, 20 seconds to look at something 20 feet away. Turn it on in Settings, Eye break. It is this iPhone's own switch, apart from your computers'. <!-- phone -->
-- With Mayorly open the screen goes black and counts down, with a sound and a tap in the hand when it is over. Locked, or in another app, one notification says to look away and the next that it is over. <!-- phone -->
-- It waits while you are typing or have a sheet open, and a rest starts the 20 minutes over. A timer you left running goes quiet with its last block, and does not ping through the night. <!-- phone -->
+- The eye break is on your iPhone too: 20 minutes into a focus block that runs on it, 20 seconds to look at something 20 feet away. Turn it on in Settings, Eye break. It is this iPhone's own switch, apart from your computers'. <!-- all -->
+- With Mayorly open the screen goes black and counts down, with a sound and a tap in the hand when it is over. Locked, or in another app, one notification says to look away and the next that it is over. <!-- all -->
+- It waits while you are typing or have a sheet open, and a rest starts the 20 minutes over. A timer you left running goes quiet with its last block, and does not ping through the night. <!-- all -->
 - Your phone and your computer each count only the focus blocks they run. On Any time, your computer counts whenever you are at it.
 
 ## Rest your eyes
@@ -608,9 +608,9 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 ## A chore for your rest
 
-- Write a list of chores in Settings (Timer on your computers, Chores on your iPhone), or paste one, one a line. When a rest starts, Mayorly asks for one of them: a small card beside the pet, under the timer on your iPhone, and in the notification your iPhone shows when a focus block ends. <!-- phone: Write a list of chores in Settings, Chores, or paste one, one a line. When a rest starts, Mayorly asks for one of them: in a card under the timer, and in the notification that says a focus block is over. -->
-- Press Done, or Option+C (Alt+C on Windows) as for a task. Another gives you a different one, Not now leaves you to rest. No coins, and nothing is counted: one you leave just waits its turn. <!-- phone: Press Done, as for a task. Another gives you a different one, Not now leaves you to rest. No coins, and nothing is counted: one you leave just waits its turn. -->
-- Two choices in Settings: which one it asks for (in turn, random, or you pick from the list) and when one you did is asked for again (the next day, or when its turn comes). <!-- phone -->
+- Write a list of chores in Settings (Timer on your computers, Chores on your iPhone), or paste one, one a line. When a rest starts, Mayorly asks for one of them: a small card beside the pet, under the timer on your iPhone, and in the notification your iPhone shows when a focus block ends. <!-- iphone, android, web: Write a list of chores in Settings, Chores, or paste one, one a line. When a rest starts, Mayorly asks for one of them: in a card under the timer, and in the notification that says a focus block is over. -->
+- Press Done, or Option+C (Alt+C on Windows) as for a task. Another gives you a different one, Not now leaves you to rest. No coins, and nothing is counted: one you leave just waits its turn. <!-- iphone, android, web: Press Done, as for a task. Another gives you a different one, Not now leaves you to rest. No coins, and nothing is counted: one you leave just waits its turn. -->
+- Two choices in Settings: which one it asks for (in turn, random, or you pick from the list) and when one you did is asked for again (the next day, or when its turn comes). <!-- all -->
 - Claude and other assistants with the Mayorly connector can read the list, add to it, change it and mark a chore done.
 - With no chores written, nothing changes. A switch turns the asking off and keeps the list.
 - What you wrote on a new computer or iPhone before signing in (a couch item, something for sale, an event) now joins your account. It used to be replaced by it.
@@ -618,8 +618,8 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 ## See where your feedback stands
 
-- Feedback has a second side, History, on your computers and your iPhone: everything you sent and whether it is waiting, being worked on or done. What you sent before this update is there too. <!-- phone -->
-- It also lists what else is on Mayorly's to-do list and what was finished in the last month, so you can see what is coming. Choose Yours for only what you sent. <!-- phone -->
+- Feedback has a second side, History, on your computers and your iPhone: everything you sent and whether it is waiting, being worked on or done. What you sent before this update is there too. <!-- all -->
+- It also lists what else is on Mayorly's to-do list and what was finished in the last month, so you can see what is coming. Choose Yours for only what you sent. <!-- all -->
 - Other people do not see what you wrote, unless its ticket is made public; then they see its title. You need to be signed in: what you send signed out cannot be followed.
 
 ## Tell Claude to switch

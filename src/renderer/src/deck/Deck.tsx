@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import { motion, useReducedMotion } from 'motion/react'
 import { ChatCircleText, Question, X } from '@phosphor-icons/react'
 import { balance, type MayorlyState } from '@core/index'
-import type { BuildInfo } from '../../../shared/bridge'
+import type { BuildNotes } from '../../../shared/bridge'
+import { AGAIN, newsFor } from '../../../shared/notes'
+import { BUILD } from '../../../shared/build'
 import { bridge } from '../bridge'
 import { useShownCoins } from '../lib/coinView'
 import { hasCalendarAsk, onCalendarAsk } from '../lib/calendarAsk'
@@ -27,7 +29,7 @@ import { tip } from '../lib/tips'
 import { openHelp } from '../lib/welcome'
 import { closeOne, dropMarks } from '../lib/marks'
 import { dropCount } from '../lib/count'
-import { IS_MAC } from '../lib/keys'
+import { IS_LINUX, IS_MAC } from '../lib/keys'
 import { counting } from '../lib/steps'
 import { useFilesCaught } from '../lib/filesDesk'
 import { UndoBar } from './UndoBar'
@@ -55,19 +57,22 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
     return hasCalendarAsk() ? 'Calendar' : s.ledgers.length === 0 && remembered === 'Flow' ? 'Shelf' : remembered
   })
   const [keymap, setKeymap] = useState(false)
-  // What changed: the first time a build launches on this machine the deck opens on the card.
-  // Seen once it is shown, however it is closed, so it never comes back on its own for this build.
-  const [news, setNews] = useState<BuildInfo | null>(null)
+  const [news, setNews] = useState<BuildNotes[] | null>(null)
+  const openNotes = () => setNews(newsFor(BUILD.sections, [IS_MAC ? 'mac' : IS_LINUX ? 'linux' : 'windows']).slice(0, AGAIN))
   useEffect(() => {
     let on = true
-    void bridge.whatsNew().then(async (fresh) => {
-      if (!(takeNews() || fresh) || !on) return
-      bridge.seenBuild()
-      setNews(await bridge.getBuild())
+    void bridge.whatsNew().then((fresh) => {
+      if (!on) return
+      const asked = takeNews()
+      if (fresh.length) setNews(fresh)
+      else if (asked) openNotes()
     })
     return () => void (on = false)
   }, [])
-  const openNotes = () => void bridge.getBuild().then(setNews)
+  // Closing the deck itself also puts the card away.
+  useEffect(() => {
+    if (news) return () => bridge.seenBuild()
+  }, [news])
   // A request for the clerk about the calendar arrives: that tab, now.
   useEffect(() => onCalendarAsk(() => setTab('Calendar')), [])
   // The schedule hotkey with the deck already open: that tab, now.
@@ -232,7 +237,7 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
         </motion.div>
         <UndoBar s={s} />
         {keymap && <Keymap s={s} close={() => setKeymap(false)} />}
-        {news && <WhatsNew build={news} close={closeNotes} />}
+        {news && <WhatsNew news={news} close={closeNotes} />}
         {feedback && !news && <Feedback shot={feedback.shot} close={() => setFeedback(null)} />}
       </motion.section>
     </motion.div>

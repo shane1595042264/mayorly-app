@@ -13,7 +13,7 @@ const devCsp = (): Plugin => ({
 })
 
 const alias = { '@core': resolve('src/core') }
-/** The build stamp every bundle carries: version, commit, time, the top of NOTES.md. */
+/** The build stamp every bundle carries: version, commit, time, recent sections of NOTES.md. */
 const define = { __MAYORLY_BUILD__: JSON.stringify(buildInfo()) }
 
 export default defineConfig({

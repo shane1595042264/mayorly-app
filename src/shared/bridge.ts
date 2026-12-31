@@ -1,3 +1,4 @@
+import type { NewsSection } from './notes'
 import type { AddOp } from './adding'
 import type { ExportKind } from './export'
 import type { FilesHere } from './files'
@@ -273,7 +274,7 @@ export interface AppInfo {
   region?: string | null
 }
 
-/** The top section of NOTES.md, stamped into the build. */
+/** One section as this device shows it. */
 export interface BuildNotes {
   title: string
   lines: string[]
@@ -285,9 +286,8 @@ export interface BuildInfo {
   commit: string
   /** Epoch ms of the build; 0 when unstamped. */
   builtAt: number
-  notes: BuildNotes | null
-  /** On a phone in their place: the newest sections with something for a phone (notes.ts). */
-  news?: BuildNotes[]
+  /** The newest sections for the devices this bundle runs on. */
+  sections: NewsSection[]
 }
 
 /** What a black screen of an eye break shows: when it is over, how full the eye is as it begins (0 to 1), and whether this screen makes the sound that says so. */
@@ -476,11 +476,11 @@ export interface Bridge {
   helpers?: { get(): Promise<HelperView[]>; onView(fn: (all: HelperView[]) => void): () => void; again(id: HelperId): void }
   /** This build: version, commit, build time and its notes. */
   getBuild(): Promise<BuildInfo>
-  /** True the first time this build runs on this machine, until seenBuild. */
-  whatsNew(): Promise<boolean>
+  /** Unread lines for this computer, newest section first. */
+  whatsNew(): Promise<BuildNotes[]>
   /** True once the notes may come up by themselves, which on a computer is as somebody's hands rest; false where they were seen by then. */
   newsTime(): Promise<boolean>
-  /** The notes were shown; do not show them again for this build. */
+  /** The card was closed. Remember its lines here. */
   seenBuild(): void
   /** Writes the whole state as JSON where the user says; the path, or null when cancelled. */
   exportState(): Promise<string | null>

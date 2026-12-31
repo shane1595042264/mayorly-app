@@ -10,6 +10,15 @@ interface Watch {
 }
 const watch = registerPlugin<Watch>('MayorlyWatch')
 
+// The native plugin asks WatchConnectivity about the app on the paired watch.
+export async function watchInstalled(port: Pick<Watch, 'status'> = watch): Promise<boolean> {
+  try {
+    return (await port.status()).installed === true
+  } catch {
+    return false
+  }
+}
+
 /** A watch asks for its own session, never the phone's bearer token. */
 export function watchLink(port: Pick<Watch, 'status' | 'deliver' | 'forget'>, token: () => string | null, make: (token: string) => Promise<string>) {
   let busy = false

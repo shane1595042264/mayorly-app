@@ -14,7 +14,7 @@ import { privacyAt } from '../../shared/words'
 import { accountsAvailable, deleteAccount, linkWithCode, signInWithApple, signInWithGoogle, signOut, useAccount } from '../account'
 import { googleAvailable } from '../google'
 import { apkOf, checkForUpdate, restartIntoUpdate, useUpdates } from '../updater'
-import { hasNews, openNews } from '../news'
+import { openNews, useHasNews } from '../news'
 import { openHelp } from '../welcome'
 import { tap } from '../feel'
 import { API_URL, native, onThisDevice, thisDevice, web } from '../platform'
@@ -511,6 +511,7 @@ function Birthdays() {
 }
 
 function About() {
+  const hasNews = useHasNews()
   const u = useUpdates()
   let line = ''
   if (u.phase === 'checking') line = 'Checking for an update'

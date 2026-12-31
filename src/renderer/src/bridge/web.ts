@@ -11,6 +11,7 @@ import type { AiPublic, Bridge, ClerkNotice, Command, Effect, EyeShow, Layout, U
 import { eyeClock, eyeDesk, eyeForced, eyeFrom, eyeNow, eyeRing, eyeSays, eyeSkipped, eyeStep, sameRing, type EyeClock, type EyeLook, type EyeRing } from '../../../shared/eyes'
 import { deskSeen, impactFor, nextStrike, previewImpact, voiceImpact, type Impact, type Strike } from '../../../shared/impact'
 import { LOOK, choreBox, clampAnchor, cornerAnchor, homeAnchor, lookAt, petBox, sideOf, type Point } from '../../../shared/pet'
+import { newsFor, remembered, seenMarks, unread } from '../../../shared/notes'
 import { BUILD } from '../../../shared/build'
 import { sampleHistory } from '../../../shared/feedback'
 import { machineZone, replanAction } from '../../../shared/windows'
@@ -38,7 +39,7 @@ import { takenFrom } from '../../../shared/source'
 import { playedShares } from '../../../shared/share'
 import { playedApi } from '../../../shared/api'
 import { laterMin, Ringer, type RingAnswer, type RingsShow } from '../../../shared/ringer'
-import { IS_MAC, physicalKey } from '../lib/keys'
+import { IS_LINUX, IS_MAC, physicalKey } from '../lib/keys'
 import { sfx } from '../lib/sfx'
 import { demoState } from './demo'
 
@@ -50,9 +51,9 @@ const ON: On = { mac: IS_MAC, app: false }
 /** What the page calls a shortcut's work, where that is another word. */
 const COMMAND: Partial<Record<HotkeyAction, string>> = { switch: 'switcher' }
 const SEEN = 'mayorly.web.seen'
-function readSeen(): string | null {
+function readSeen(): string[] | null {
   try {
-    return localStorage.getItem(SEEN)
+    return seenMarks(JSON.parse(localStorage.getItem(SEEN) ?? 'null'))
   } catch {
     return null
   }
@@ -77,9 +78,21 @@ export function createWebBridge(): Bridge {
   const scratch = demo || params.has('fresh') || params.has('art')
   const demoClerk = scratch && params.has('clerk')
   const demoMembers: string[] = ['friend@example.com']
-  let state: MayorlyState = demo
-    ? demoState(Date.now(), newId)
-    : (!scratch && load()) || firstRunState(Date.now(), newId)
+  const saved = scratch ? null : load()
+  let state: MayorlyState = demo ? demoState(Date.now(), newId) : saved ?? firstRunState(Date.now(), newId)
+  const here = newsFor(BUILD.sections, [IS_MAC ? 'mac' : IS_LINUX ? 'linux' : 'windows'])
+  const seen = scratch ? null : readSeen()
+  let pending = scratch && !params.has('notes') ? [] : unread(here, seen)
+  function seenBuild() {
+    pending = []
+    if (scratch) return
+    try {
+      localStorage.setItem(SEEN, JSON.stringify(remembered(seen, here)))
+    } catch {
+      /* storage unavailable */
+    }
+  }
+  if (!scratch && !saved) seenBuild()
   let lastBeat = Date.now()
   const stateSubs = new Set<(s: MayorlyState) => void>()
   const eventSubs = new Set<(e: HudEvent[]) => void>()
@@ -561,17 +574,9 @@ export function createWebBridge(): Bridge {
     getInfo: async () => ({ version: BUILD.version, platform: 'web', arch: '', dataDir: 'this browser', packaged: false, commit: BUILD.commit, builtAt: BUILD.builtAt, device: 'web', region: params.get('region') ?? regionOf(navigator.language) }),
     ...(trouble ? { updates: trouble.updates, helpers: trouble.helpers } : {}),
     getBuild: async () => BUILD,
-    // ?demo&notes or ?fresh&notes shows the card; a real preview shows it once per build like the app.
-    whatsNew: async () => (scratch ? params.has('notes') : readSeen() !== BUILD.commit),
+    whatsNew: async () => pending,
     newsTime: async () => true,
-    seenBuild: () => {
-      if (scratch) return
-      try {
-        localStorage.setItem(SEEN, BUILD.commit)
-      } catch {
-        /* storage unavailable */
-      }
-    },
+    seenBuild,
     exportState: async () => {
       // A browser can still hand the state over: as a download.
       const blob = new Blob([JSON.stringify({ app: 'mayorly', exportedAt: new Date().toISOString(), state: accountCopy(state) }, null, 2)], { type: 'application/json' })

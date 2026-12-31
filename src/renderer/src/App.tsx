@@ -339,12 +339,12 @@ export function App() {
   // capture line closes itself right after the order, so the open waits a beat to come after.
   useEffect(() => onCalendarAsk(() => void setTimeout(() => setMode('deck'), 40)), [setMode])
 
-  // The first launch of a new build opens the deck, which shows what changed: once nobody is in the middle of writing.
+  // Unread news opens the deck once nobody is in the middle of writing.
   const news = useRef(false)
   useEffect(() => {
     void bridge.whatsNew().then(async (fresh) => {
-      news.current = fresh
-      if (fresh && (await bridge.newsTime()) && modeRef.current === 'field') setMode('deck')
+      news.current = fresh.length > 0
+      if (news.current && (await bridge.newsTime()) && modeRef.current === 'field') setMode('deck')
     })
   }, [setMode])
 

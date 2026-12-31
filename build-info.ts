@@ -1,12 +1,9 @@
 import { execFileSync, execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import type { BuildInfo } from './src/shared/bridge'
-import { parseNews, parseNotes } from './src/shared/notes'
+import { COMPUTERS, newest, parseSections, PHONE_PAGE } from './src/shared/notes'
 
-// Stamped into every bundle at build time as __MAYORLY_BUILD__: the version, the commit,
-// the moment of the build, and the top section of NOTES.md; for the phone what its newest sections have for a
-// phone (src/shared/notes.ts). The app shows the notes once per build and the build in Settings, so a machine
-// always knows what it is running.
+// Each bundle has the same stamp on every device that runs it. The device picks its own lines at run time.
 
 function git(args: string): string {
   try {
@@ -36,5 +33,6 @@ export function buildInfo(phone = false): BuildInfo {
   }
   // CI works it out once for all of a release's builds (dist.yml), and ship:mac for the app and its pages.
   const version = process.env.MAYORLY_VERSION || versionHere(md)
-  return { version, commit, builtAt: Date.now(), notes: phone ? null : parseNotes(md), ...(phone ? { news: parseNews(md) } : {}) }
+  const sections = newest(parseSections(md), phone ? PHONE_PAGE : COMPUTERS)
+  return { version, commit, builtAt: Date.now(), sections }
 }

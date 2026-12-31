@@ -97,6 +97,16 @@ describe('the workflows', () => {
     for (const p of ['apple', 'web']) expect(of(`${p}.yml`), p).not.toMatch(/name: release-/)
   })
 
+  it('say with each release what is new and for whom, and hold none back for it', () => {
+    const before = of('dist.yml').split('\n  publish:\n')[1].split('- name: Publish the release')[0]
+    const news = before.split('- name: The news')[1]
+    expect(news).toContain('continue-on-error: true')
+    expect(news).toContain('node scripts/news.mjs --version "$MAYORLY_VERSION" --commit "$SOURCE" > ../mayorly-news.json')
+    // Under the name the apps ask for (src/main/updatenews.ts).
+    expect(readFileSync(new URL('../../src/main/updatenews.ts', import.meta.url), 'utf8')).toContain('/mayorly-news.json`')
+    for (const file of ['NOTES.md', 'scripts/news.mjs', 'src/shared/notes.ts']) expect(before).toContain(`            ${file}\n`)
+  })
+
   it('put the server up from main alone, once its commit has passed, one after the other', () => {
     const text = of('web.yml')
     expect(/^ {2}checks:\n((?: {4}.*\n)+)/m.exec(text)![1]).toMatch(/if: github\.ref == 'refs\/heads\/main'[\s\S]*uses: \.\/\.github\/workflows\/checks\.yml/)

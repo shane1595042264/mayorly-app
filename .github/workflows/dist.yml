@@ -177,11 +177,36 @@ jobs:
           ls -l release
           { ls release/latest-mac.yml || ls release/mayorly-mac.yml; } && ls release/latest.yml release/mayorly-phone.json || { echo "::error title=Not released::The Mac, Windows and the iPhone have to be in it. Not through: ${went:-none}."; exit 1; }
           [ -z "$went" ] || echo "::warning title=Released without::$went"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.version.outputs.source }}
+          path: src
+          persist-credentials: false
+          sparse-checkout: |
+            NOTES.md
+            package.json
+            scripts/cws-publish.mjs
+            scripts/news.mjs
+            src/shared/notes.ts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # What is new, and for whom: an installed app reads it before it asks about the update, and asks nothing where there is
+      # nothing for that computer. A release without it is asked about as ever, so this never holds one back.
+      - name: The news
+        continue-on-error: true
+        working-directory: src
+        run: |
+          node scripts/news.mjs --version "$MAYORLY_VERSION" --commit "$SOURCE" > ../mayorly-news.json
+          node scripts/news.mjs --text > ../news.md
+          jq -e --arg is "$MAYORLY_VERSION" '.version == $is and (.sections | length) > 0' ../mayorly-news.json > /dev/null
+          mv ../mayorly-news.json ../release/
       # A draft until every file is up, so no app ever reads a half-uploaded release.
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          NOTES: ${{ github.event.head_commit.message }}
+          PUSHED: ${{ github.event.head_commit.message }}
         run: |
           # A run from before, its failed jobs run again after newer ones went out, would hand every app the older build.
           out=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || echo none)
@@ -194,18 +219,13 @@ jobs:
           # push that touches the app cancels this run: the tag goes there. An earlier commit's always may be so.
           moved=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE...main" --jq '[.files[]?.filename | select(startswith(".github/workflows/"))] | length')
           target=$([ "$moved" = 0 ] && [ "$SOURCE" = "$GITHUB_SHA" ] && echo "$SOURCE" || echo main)
-          [ -n "$NOTES" ] || NOTES="The app as it was at $SOURCE."
-          gh release create "v$MAYORLY_VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$target" --title "Mayorly $MAYORLY_VERSION" --notes "$NOTES" --draft
+          # What this push is about, then the newest section's lines, each under whom it is for.
+          { printf '%s\n\n' "${PUSHED:-The app as it was at $SOURCE.}" | head -1; echo; cat news.md 2>/dev/null || true; } > release.md
+          gh release create "v$MAYORLY_VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$target" --title "Mayorly $MAYORLY_VERSION" --notes-file release.md --draft
           gh release edit "v$MAYORLY_VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
       # A new extension version goes to the Chrome Web Store for review, and from there to everyone who
       # installed it. Does nothing until the store's secrets are set, when the store has this version, or
       # while an earlier version is in review (the first release after that review sends the newest).
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          path: src
-          persist-credentials: false
-          sparse-checkout: scripts/cws-publish.mjs
-          sparse-checkout-cone-mode: false
       - name: Chrome Web Store
         continue-on-error: true
         env:

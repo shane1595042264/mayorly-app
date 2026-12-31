@@ -24,7 +24,7 @@ function Section({ note, whole }: { note: BuildNotes; whole: boolean }) {
   const more = note.lines.length - lines.length
   return (
     <section className="news-section">
-      <h3>{note.title}</h3>
+      {note.title && <h3>{note.title}</h3>}
       <ul>
         {lines.map((l) => <li key={l}>{l}</li>)}
       </ul>
@@ -76,7 +76,7 @@ export function WhatsNew({ card, close }: { card: Card; close: () => void }) {
           <p className="num">Mayorly {BUILD.version}, {builtOn(BUILD)}</p>
         </header>
         <div className="news-body">
-          {card.news.map((note, i) => <Section key={note.title} note={note} whole={i === 0} />)}
+          {card.news.map((note, i) => <Section key={i} note={note} whole={i === 0} />)}
         </div>
         <motion.button type="button" className="btn white news-ok" onClick={() => { tap(); close() }} whileTap={{ scale: 0.96 }}>Got it</motion.button>
       </motion.div>

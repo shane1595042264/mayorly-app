@@ -44,6 +44,10 @@ import { birthdayReader, contactsBin } from './birthdays'
 import { datesBin, macDates } from './dates'
 import { soonFor } from '../shared/datesread'
 import { leagueRule, ownLeagueMatchNow } from './leaguewatch'
+import { newsFor } from '../shared/notes'
+import { updateDetail } from '../shared/updatenews'
+import { updateNews } from './updatenews'
+import { readNews } from './readnews'
 import { newsCard, REST_MS } from './newscard'
 import { pace } from './pace'
 import { streamRule } from './streamwatch'
@@ -304,8 +308,12 @@ function boot() {
     }
   }
   // After an update the card with what changed comes up by itself, over everything and with the keyboard (newscard.ts).
+  const computer = process.platform === 'darwin' ? 'mac' : linux ? 'linux' : 'windows'
+  const here = newsFor(BUILD.sections, [computer])
+  const notes = readNews(join(dataDir, 'notes.json'), here, engine.fresh)
+  const whatsNew = () => app.isPackaged ? notes.pending() : []
   const news = newsCard({
-    due: () => app.isPackaged && seenBuild() !== BUILD.commit,
+    due: () => whatsNew().length > 0,
     free: () => {
       const { status, block } = engine.state.desk
       return overlay.mode === 'field' && !dialogOpen && !quitting && !engine.away && !eyes.up() && !engine.state.settings.gaming && ownLeagueMatchNow() !== true && !(status === 'running' && block?.kind === 'focus')
@@ -1282,32 +1290,14 @@ function boot() {
     setSession(null)
   })
   ipcMain.handle(IPC.getInfo, () => ({ version: BUILD.version, platform: process.platform, arch: process.arch, dataDir, packaged: app.isPackaged, commit: BUILD.commit, builtAt: BUILD.builtAt, device: device.id, region: regionHere(), wayland: linux && wayland(process.env) }))
-  // What changed: once per build on this machine. notes.json beside the save remembers the
-  // build last seen. A first run has nothing to compare with and is not an update.
-  const notesFile = join(dataDir, 'notes.json')
-  const seenBuild = (): string | null => {
-    try {
-      return (JSON.parse(readFileSync(notesFile, 'utf8')) as { seen?: string }).seen ?? null
-    } catch {
-      return null
-    }
-  }
-  const markSeen = () => {
-    try {
-      writeFileSync(notesFile, JSON.stringify({ seen: BUILD.commit, at: new Date().toISOString() }))
-    } catch (err) {
-      console.warn('[notes] could not write notes.json:', err)
-    }
-  }
-  if (engine.fresh) markSeen()
   feeds.start()
   planOut.start()
   ipcMain.handle(IPC.getBuild, () => BUILD)
-  ipcMain.handle(IPC.whatsNew, () => app.isPackaged && seenBuild() !== BUILD.commit)
+  ipcMain.handle(IPC.whatsNew, whatsNew)
   ipcMain.handle(IPC.newsTime, () => news.time())
   ipcMain.on(IPC.seenBuild, () => {
-    log.info('[notes]', 'what changed is shown')
-    markSeen()
+    log.info('[notes]', 'what changed was closed')
+    notes.close()
   })
   const exportState = async () => {
     dialogOpen = true
@@ -2357,6 +2347,7 @@ function boot() {
   // works for another one (team.ts): that stops for good as Mayorly goes down, and on 2026-12-26 a
   // yes to this question cut off two pieces of twenty minutes each. Said yes to meanwhile, it is
   // installed once they are through.
+  const releases = updateNews((url, init) => net.fetch(url, init))
   let offered: string | null = null
   let agreed = false
   const atWork = () => team.view().jobs.some((j) => j.state === 'runs')
@@ -2373,14 +2364,18 @@ function boot() {
     if (status === 'running' && block?.kind === 'focus') return
     if (overlay.mode !== 'field') return
     if (agreed) return updateNow()
+    const sections = releases.get(version)
+    if (sections === undefined) return
     offered = version
+    const detail = updateDetail(sections, computer, here, notes.seen())
+    if (!detail) return
     dialogOpen = true
     try {
       const options: MessageBoxOptions = {
         type: 'info',
         title: 'Mayorly update',
         message: `Mayorly ${version} is ready`,
-        detail: 'Update now? Mayorly restarts and comes straight back.',
+        detail,
         buttons: ['Update now', 'Later'],
         defaultId: 0,
         cancelId: 1,
@@ -2436,7 +2431,7 @@ function boot() {
     say: (text, oops) => say({ phase: 'done', text, oops, stay: 9000 }),
   })
   onFieldMode = () => void offerUpdate()
-  updates.onReady(() => void offerUpdate())
+  updates.onReady((version) => void releases.load(version).then(offerUpdate))
   engine.on(() => void offerUpdate())
   const tray = createTray(engine, overlay, { quit: () => quit('its menu'), command, togglePause, dataDir, updates: { ...updates, install: updateNow }, voice })
   trayAgain = tray.again

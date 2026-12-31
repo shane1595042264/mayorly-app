@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('./account', () => ({ onSessionToken: vi.fn(), sessionToken: () => null }))
 vi.mock('./platform', () => ({ API_URL: '', native: false, platformName: 'web' }))
-import { watchLink } from './watch'
+import { watchInstalled, watchLink } from './watch'
 
 describe('a watch sign-in', () => {
   it('sends a code only to an installed watch asking for one', async () => {
@@ -32,4 +32,11 @@ describe('a watch sign-in', () => {
     expect(port.deliver).not.toHaveBeenCalled()
     expect(port.forget).toHaveBeenCalledOnce()
   })
+})
+
+it('requires a positive installation status for watch news, regardless of sign-in', async () => {
+  for (const installed of [true, false]) {
+    expect(await watchInstalled({ status: async () => ({ installed, needsSignIn: true }) })).toBe(installed)
+  }
+  expect(await watchInstalled({ status: async () => { throw new Error('Unavailable') } })).toBe(false)
 })
