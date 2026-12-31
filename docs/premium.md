@@ -47,7 +47,7 @@ With managed payments Stripe is the seller. It works out, collects and pays the 
 Only you can do the first three steps: they are about your name, your bank and Stripe's terms.
 
 1. Make an account at https://dashboard.stripe.com/register and finish **Verify your account** in its setup guide (who you are, and the bank account that is paid).
-2. Open https://dashboard.stripe.com/settings/managed-payments, choose **Get started**, read its terms and turn it on. As long as it is off Stripe refuses every purchase, and Mayorly sells nothing (step 6).
+2. Open https://dashboard.stripe.com/settings/managed-payments, read what it is and, where it asks, turn it on. The page may go on saying **Get started** although it works, as it did on 31 December 2026; step 6 tells for certain.
 3. Open https://dashboard.stripe.com/apikeys, choose **Create secret key**, name it `mayorly-api`, and of its permissions give it these and nothing else (Stripe called one like that a restricted key until 2026):
 
    | | |
@@ -72,13 +72,15 @@ Only you can do the first three steps: they are about your name, your bank and S
    curl -s https://mayorly-api-production.up.railway.app/premium
    ```
 
-   `"sells":true` means that it can be bought, `"ready":true` that Mayorly has an AI of its own to answer with. The server finds out by itself: as it starts, once a day, and every ten minutes while Stripe refuses, it opens a page to pay on for nobody and ends it at once. `false` with the key in place means that Stripe refuses it. Then nothing is locked and no button to pay shows, and Settings, Admin says why and opens the page in Stripe where it is mended; Refresh there looks again at once.
+   `"sells":true` means that it can be bought, `"ready":true` that Mayorly has an AI of its own to answer with. The server finds out by itself: as it starts, once a day, and every ten minutes while Stripe refuses, it opens a page to pay on for nobody and ends it at once. `false` with the key in place means that Stripe refuses it. Then nothing is locked and no button to pay shows, and Settings, Admin says why and opens the page in Stripe where it is mended; Refresh there looks again at once. The server's log also says whose sale it is: `[premium] it can be bought, and Stripe sells it in its own name, with the sales tax`.
 
-The product and its price are made in Stripe by the server the first time somebody buys. You need to make neither.
+The product and its price are made in Stripe by the server the first time it looks. You need to make neither.
 
 **Try it first without money.** Stripe has a sandbox with keys of its own (they have `_test_` in them). With such a key everything is as above and the card 4242 4242 4242 4242, any later date and any three digits pays. While it is in, anybody can have Premium with that card, so put the real key in soon after. Your own account is an admin's and has Premium anyway: buy with another one.
 
 **Mayorly's own AI** needs a key of a project that is paid for (for Gemini: billing turned on). On its free tier Google may use what is sent to it, and the privacy page says that it does not.
+
+Whether the key answers is no guess: the server has it say one word as it starts and once a day, for less than a thousandth of a cent, and writes what came of it to its log (`[house] Google Gemini: the key answers, lines go to … and questions to …`). A key its maker refuses counts as none, so nobody waits for an answer that cannot come, and an admin reads the maker's words on the AI tab and in Settings, Admin, with a button to where keys are made. One at a limit, or with nothing left to pay with, shuts nothing and is told the same way. The server looks again every ten minutes, and as an admin opens either place.
 
 ## The server's variables
 

@@ -69,7 +69,7 @@ export async function price(): Promise<string> {
 }
 
 /** A page of Stripe's to pay on. */
-export const checkout = (more: Record<string, string | number | boolean>): Promise<{ id: string; url: string }> => stripe('POST', '/checkout/sessions', {
+export const checkout = (more: Record<string, string | number | boolean>): Promise<{ id: string; url: string; automatic_tax?: { liability?: { type?: string } | null } }> => stripe('POST', '/checkout/sessions', {
   mode: 'subscription',
   'line_items[0][quantity]': 1,
   // Stripe sells it in its own name, and has the sales tax of each country in hand.

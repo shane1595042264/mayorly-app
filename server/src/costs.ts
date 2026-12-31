@@ -61,7 +61,7 @@ export interface PremiumStatusConfig {
 }
 
 /** All that the admin's page shows, by UTC days. */
-export async function readAdminCosts(provider: AiProvider | null, premiumCfg: PremiumStatusConfig, now = Date.now()): Promise<AdminCosts> {
+export async function readAdminCosts(provider: AiProvider | null, key: AdminCosts['key'], premiumCfg: PremiumStatusConfig, now = Date.now()): Promise<AdminCosts> {
   const today = utcDay(now)
   const month = today.slice(0, 7)
   const monthStart = `${month}-01`
@@ -129,6 +129,7 @@ export async function readAdminCosts(provider: AiProvider | null, premiumCfg: Pr
   const prem = premRes.rows[0]
   return {
     provider,
+    key,
     today: { micro: Number(sum?.today_micro ?? 0), uses: sum?.today_uses ?? 0 },
     month: { micro: Number(sum?.month_micro ?? 0), uses: sum?.month_uses ?? 0 },
     total: { micro: Number(sum?.total_micro ?? 0), uses: sum?.total_uses ?? 0 },

@@ -2,7 +2,7 @@ import type { SaleIs } from '../../src/shared/admin'
 import { checkout, price, selling, stripe, StripeError } from './stripe.js'
 
 // Whether somebody could buy Premium now (MAYOR-159). The key alone does not say so: Stripe refuses the page to pay on
-// while its managed payments are not turned on, or where the key may not make one, and Premium would then shut what nobody
+// while something in the account is not finished, or where the key may not make one, and Premium would then shut what nobody
 // can buy. So the server opens such a page by itself, as it starts and now and then, and ends it again at once: nobody
 // sees it and nothing is paid. As long as Stripe refuses it, Premium is not on sale. Nothing is locked, no button leads to
 // a page that is not there, and an admin reads why (Settings, Admin).
@@ -26,25 +26,26 @@ export const onSale = (): boolean => ['on', 'asking'].includes(saleNow().is)
 export function refusal(err: unknown): Sale | null {
   if (!(err instanceof StripeError) || err.status < 400 || err.status > 403) return null
   if (err.status === 401) return { is: 'key', said: null }
-  if (/managed.?payment/i.test(`${err.param ?? ''} ${err.said}`)) return { is: 'managed', said: null }
+  const said = err.said.replace(/\b[a-z]{2,4}_(live|test)_\S+/g, 'the key').slice(0, 200) || null
+  if (/managed.?payment/i.test(`${err.param ?? ''} ${err.said}`)) return { is: 'managed', said }
   // It names what the key would need, and part of the key, which goes no further.
   if (err.status === 403) return { is: 'rights', said: [...new Set(err.said.match(/rak_\w+/g) ?? [])].map((r) => r.slice(4).replace(/_/g, ' ')).join(', ') || null }
-  return { is: 'other', said: err.said.replace(/\b[a-z]{2,4}_(live|test)_\S+/g, 'the key').slice(0, 200) || err.message }
+  return { is: 'other', said: said ?? err.message }
 }
 
 const WORDS: Record<SaleIs, string> = {
   off: 'nothing is sold', asking: 'not known yet whether it can be bought', on: 'it can be bought',
-  managed: 'nobody can buy it: Managed Payments is not turned on in Stripe', key: 'nobody can buy it: Stripe does not know the key', rights: 'nobody can buy it: the key may not make a page to pay on', other: 'nobody can buy it: Stripe refuses the page to pay on',
+  managed: 'nobody can buy it: Stripe refuses it for its managed payments', key: 'nobody can buy it: Stripe does not know the key', rights: 'nobody can buy it: the key may not make a page to pay on', other: 'nobody can buy it: Stripe refuses the page to pay on',
 }
-function now(next: Sale) {
-  if (next.is !== sale.is) console.log(`[premium] ${WORDS[next.is]}${next.said ? ` (${next.said})` : ''}`)
+function now(next: Sale, more = '') {
+  if (next.is !== sale.is) console.log(`[premium] ${WORDS[next.is]}${more}${next.said ? ` (${next.said})` : ''}`)
   sale = next
 }
 
 /** Somebody has just tried to buy it, and this came of it. */
-export function heard(err: unknown | null) {
+export function heard(err: unknown | null, more = '') {
   const no = err ? refusal(err) : { is: 'on' as const, said: null }
-  if (no) now(no)
+  if (no) now(no, more)
 }
 
 /** Opens a page to pay on for nobody, and ends it. One look at a time. */
@@ -54,7 +55,8 @@ export function look(): Promise<void> {
   return (looks ??= (async () => {
     try {
       const s = await checkout({ 'line_items[0][price]': await price() })
-      heard(null)
+      // The dashboard does not say whose sale it is, only this does: its page on managed payments says Get started where they work as well.
+      heard(null, s.automatic_tax?.liability?.type === 'stripe' ? ', and Stripe sells it in its own name, with the sales tax' : ', in the name of whoever runs this server, with the sales tax theirs')
       await stripe('POST', `/checkout/sessions/${s.id}/expire`).catch(() => {})
     } catch (err) {
       heard(err)

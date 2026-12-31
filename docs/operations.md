@@ -42,7 +42,7 @@ The log is on Railway: project `mayorly`, `mayorly-api`, Deployments, the active
 
 **Crash reports.** `GET /crash`, signed in as an admin (`ADMIN_EMAILS`), lists what the apps sent, the latest first: version, commit, system, the kind of error, the frames of the stack, how often, first and last seen. A crash not seen before is also a `[crash] new in` line in the log. Kept 90 days after it was last seen.
 
-**AI costs.** `GET /admin/costs`, also for admins only (`ADMIN_EMAILS`), returns what Mayorly's own AI key has cost from `house_days` (UTC day, model and kind, with no account in it), this month's totals by account from `ai_months` (top twenty), and how many accounts pay for Premium.
+**AI costs.** `GET /admin/costs`, also for admins only (`ADMIN_EMAILS`), returns what Mayorly's own AI key has cost from `house_days` (UTC day, model and kind, with no account in it), this month's totals by account from `ai_months` (top twenty), how many accounts pay for Premium, whether it can be bought just now, and whether the key answers (`docs/premium.md`).
 
 What is in one is made in the app (`src/shared/crash.ts`) and read again by the same rules at the server: no message, no folder. A computer keeps it (`crashes.json` beside the save, eight at most, two weeks) and sends it once somebody has said yes: always, or this once. The iPhone and the browser keep none: they send one only when somebody presses Send a report on the screen that says Mayorly stopped (`src/phone/report.ts`). So a crash seen once may have happened to many who said nothing, and one that never comes is not a crash that never was.
 

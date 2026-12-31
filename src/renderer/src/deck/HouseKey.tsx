@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react'
-import { ArrowSquareOut } from '@phosphor-icons/react'
+import { ArrowSquareOut, Warning } from '@phosphor-icons/react'
 import {
-  dayLine, dollars, fillDays, HOUSE_BILLING_URL, HOUSE_KIND_LABEL, shortDay,
+  dayLine, dollars, fillDays, HOUSE_BILLING_URL, HOUSE_KIND_LABEL, keyTrouble, shortDay,
   type AdminCosts, type CostDay, type HouseKind,
 } from '../../../shared/admin'
 import { PROVIDER_LABEL } from '../../../shared/ai/detect'
@@ -69,7 +69,8 @@ export function HouseKey({ state, now, selected }: { state: HouseCostsState; now
     (sum, r) => ({ uses: sum.uses + r.uses, micro: sum.micro + r.micro }),
     { uses: 0, micro: 0 },
   )
-  const before = byKind('before')
+  const rest = (['check', 'before'] as const).map((kind) => ({ kind, ...byKind(kind) })).filter((r) => r.uses > 0)
+  const trouble = costs && keyTrouble(costs)
 
   return (
     <section
@@ -94,6 +95,13 @@ export function HouseKey({ state, now, selected }: { state: HouseCostsState; now
 
       {costs && costs.provider === null && (
         <p className="ai-say">Mayorly has no AI of its own on this server.</p>
+      )}
+
+      {trouble && (
+        <p className="ai-say ai-house-trouble" role="status">
+          <Warning size={16} weight="fill" aria-hidden />
+          <span>{trouble.why}{trouble.said && <span className="dim"> It says: {trouble.said}</span>}</span>
+        </p>
       )}
 
       {costs && costs.provider !== null && (
@@ -153,15 +161,15 @@ export function HouseKey({ state, now, selected }: { state: HouseCostsState; now
                 </div>
               )
             })}
-            {before.uses > 0 && (
-              <div>
-                <dt>{HOUSE_KIND_LABEL.before}</dt>
+            {rest.map((r) => (
+              <div key={r.kind}>
+                <dt>{HOUSE_KIND_LABEL[r.kind]}</dt>
                 <dd className="mono num">
-                  <span className="dim">{before.uses}</span>
-                  <span>{dollars(before.micro)}</span>
+                  <span className="dim">{r.uses}</span>
+                  <span>{dollars(r.micro)}</span>
                 </dd>
               </div>
-            )}
+            ))}
           </dl>
         </>
       )}
@@ -173,8 +181,8 @@ export function HouseKey({ state, now, selected }: { state: HouseCostsState; now
             <button type="button" className="btn small" disabled={busy} onClick={() => void read()}>Read again</button>
           )}
           {costs?.provider && (
-            <button type="button" className="btn small" onClick={() => openHouseBilling(costs)}>
-              <ArrowSquareOut size={14} aria-hidden /> Open billing
+            <button type="button" className="btn small" onClick={() => (trouble ? bridge.openLink(trouble.at) : openHouseBilling(costs))}>
+              <ArrowSquareOut size={14} aria-hidden /> {trouble?.open ?? 'Open billing'}
             </button>
           )}
         </div>

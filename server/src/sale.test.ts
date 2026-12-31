@@ -53,10 +53,11 @@ it('opens a page to pay on as somebody would, and ends it at once', async () => 
   expect(Object.keys(asked[1].form).filter((k) => /customer|client_reference|metadata/.test(k))).toEqual([])
 })
 
-it('sells nothing while Managed Payments is not turned on: nothing is shut, and an admin reads why', async () => {
+it('sells nothing while Stripe refuses the page to pay on: nothing is shut, and an admin reads why', async () => {
   says = refuses(400, { type: 'invalid_request_error', param: 'managed_payments[enabled]', message: 'Managed Payments is not enabled on your account.' })
   await look()
   expect(onSale()).toBe(false)
+  expect(saleNow()).toEqual({ is: 'managed', said: 'Managed Payments is not enabled on your account.' })
   const p = await call('somebody@example.com', 'GET', '/premium')
   expect(p.body).toMatchObject({ sells: false, on: false })
   expect(locked(premiumOf(p.body), Date.now(), Date.now())).toBe(false)
@@ -67,6 +68,18 @@ it('sells nothing while Managed Payments is not turned on: nothing is shut, and 
   says = opens
   expect(((await call('founder@example.com', 'GET', '/admin/costs')).body as AdminCosts).premium).toMatchObject({ sale: 'on', said: null })
   expect((await call('third@example.com', 'GET', '/premium')).body).toMatchObject({ sells: true })
+})
+
+it('has the log say whose sale it is, which no page of Stripe\'s does', async () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  for (const [type, words] of [['stripe', 'Stripe sells it in its own name'], ['self', 'in the name of whoever runs this server']] as const) {
+    says = refuses(400, { message: 'Not finished.' })
+    await look()
+    says = () => Response.json({ id: 'cs_live_2', url: 'https://checkout.stripe.com/2', automatic_tax: { enabled: true, liability: { type } } })
+    await look()
+    expect(log.mock.lastCall?.[0]).toContain(words)
+  }
+  log.mockRestore()
 })
 
 it('tells a key that may not, or is not known, from a Stripe that does not answer', async () => {

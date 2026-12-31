@@ -12,6 +12,7 @@ import { commitOf } from './health.js'
 import { settleHooks, startHooks } from './hooks.js'
 import { letGo } from './live.js'
 import { sealAnew } from './reseal.js'
+import { startHouse } from './house.js'
 import { startSale } from './sale.js'
 import { dropOldSessions } from './sessions.js'
 import { goDown } from './stop.js'
@@ -43,6 +44,7 @@ void startPush()
 void startPocket()
 void startHooks()
 startSale()
+startHouse()
 
 const DAY_MS = 86_400_000
 const sweep = () => {

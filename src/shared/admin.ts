@@ -1,4 +1,4 @@
-import type { AiProvider } from './ai/detect'
+import { PROVIDER_LABEL, type AiProvider } from './ai/detect'
 
 // The admin page's calls to mayorly-api (server/src/admin.ts): everyone split into the members,
 // who file without the free limit, and the rest; adding and removing a member by email; and what
@@ -29,10 +29,14 @@ export interface AdminPeople {
 export interface Spent { micro: number; uses: number }
 /** Whether somebody could buy Premium now: no key, not known yet, yes, or what Stripe refuses the page to pay on for (server/src/sale.ts). */
 export type SaleIs = 'off' | 'asking' | 'on' | 'managed' | 'key' | 'rights' | 'other'
-export type HouseKind = 'lines' | 'siri' | 'questions' | 'before'
+/** Whether Mayorly's own key answers: no key, not known yet, yes, its maker does not let it in, or it is at a limit or has nothing left to pay with, which Google says in one sentence (server/src/house.ts). */
+export type KeyIs = 'off' | 'asking' | 'in' | 'refused' | 'spent'
+export type HouseKind = 'lines' | 'siri' | 'questions' | 'check' | 'before'
 export interface AdminCosts {
   /** Whose key it is; null where Mayorly has no AI of its own. */
   provider: AiProvider | null
+  /** Whether it answers, and its maker's words where it does not. Missing from a server that did not ask yet. */
+  key?: { is: KeyIs; said: string | null }
   today: Spent
   month: Spent
   total: Spent
@@ -53,6 +57,7 @@ export const HOUSE_KIND_LABEL: Record<HouseKind, string> = {
   lines: 'Lines and voice',
   siri: 'Siri',
   questions: 'Ask AI',
+  check: 'Checks of the key',
   before: 'Earlier total',
 }
 
@@ -61,6 +66,21 @@ export const HOUSE_BILLING_URL: Record<AiProvider, string> = {
   openai: 'https://platform.openai.com/usage',
   anthropic: 'https://platform.claude.com/usage',
   xai: 'https://console.x.ai',
+}
+const HOUSE_KEYS_URL: Record<AiProvider, string> = {
+  gemini: 'https://aistudio.google.com/api-keys',
+  openai: 'https://platform.openai.com/api-keys',
+  anthropic: 'https://platform.claude.com/settings/keys',
+  xai: 'https://console.x.ai',
+}
+
+/** What is wrong with the key, in words, and where that is mended; null while it answers, and as long as nobody knows. */
+export function keyTrouble(c: AdminCosts): { why: string; said: string | null; open: string; at: string } | null {
+  if (!c.provider || !c.key) return null
+  const maker = PROVIDER_LABEL[c.provider]
+  if (c.key.is === 'refused') return { why: `${maker} refuses this key, so Mayorly's own AI answers nobody.`, said: c.key.said, open: 'Open keys', at: HOUSE_KEYS_URL[c.provider] }
+  if (c.key.is === 'spent') return { why: 'The key is at a limit just now, or has nothing left to pay with.', said: c.key.said, open: 'Open billing', at: HOUSE_BILLING_URL[c.provider] }
+  return null
 }
 
 const DAY_MS = 86_400_000
@@ -126,7 +146,7 @@ export async function adminRemove(apiUrl: string, token: string | null, email: s
 }
 
 /** Sample figures for ?demo&admin previews, deterministic and consistent with the UTC calendar. */
-export function sampleAdminCosts(now = Date.now(), sale: SaleIs = 'on'): AdminCosts {
+export function sampleAdminCosts(now = Date.now(), sale: SaleIs = 'on', key: KeyIs = 'in'): AdminCosts {
   const d = new Date(now)
   const end = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
   const dayAt = (ago: number) => new Date(end - ago * DAY_MS).toISOString().slice(0, 10)
@@ -167,6 +187,7 @@ export function sampleAdminCosts(now = Date.now(), sale: SaleIs = 'on'): AdminCo
   ].filter((x) => x.uses > 0)
   return {
     provider: 'gemini',
+    key: { is: key, said: key === 'refused' ? 'API key not valid. Please pass a valid API key.' : key === 'spent' ? 'You exceeded your current quota, please check your plan and billing details.' : null },
     today: { micro: today.micro, uses: today.uses },
     month,
     total,

@@ -1951,6 +1951,8 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .ai-house .ai-name > span:first-of-type { min-width: 0; }
 .ai-house .ai-plan { margin-left: auto; }
 .ai-house-err { font-size: 13px; color: var(--ink-2); }
+.ai-house-trouble { display: flex; gap: 8px; }
+.ai-house-trouble > svg { flex: none; margin-top: 2px; color: var(--accent); }
 .ai-house-chart { display: grid; grid-template-rows: auto minmax(56px, 1fr); gap: 5px; flex: 1 1 auto; max-height: 250px; }
 .ai-house-tip { font-size: 12px; color: var(--ink-2); min-height: 1.25em; }
 .ai-house-bars { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 2px; border-bottom: 1px solid var(--line); }

@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { PushPin } from '@phosphor-icons/react'
-import { adminCosts, dollars, sampleAdminCosts, shortDay, type AdminCosts } from '../../shared/admin'
+import { adminCosts, dollars, keyTrouble, sampleAdminCosts, shortDay, type AdminCosts, type KeyIs } from '../../shared/admin'
 import { PROVIDER_LABEL } from '../../shared/ai/detect'
 import type { AiJob, Away } from '../../shared/aireport'
 import { PLAN_NAME } from '../../shared/ai/plans'
@@ -94,7 +94,7 @@ function HouseKeyCard() {
     if (!admin) return
     const params = !native ? new URLSearchParams(location.search) : null
     if (params?.has('demo') && params.has('admin')) {
-      setCosts(sampleAdminCosts())
+      setCosts(sampleAdminCosts(Date.now(), 'on', (params.get('key') as KeyIs | null) ?? 'in'))
       setFailed(false)
       return
     }
@@ -110,11 +110,13 @@ function HouseKeyCard() {
 
   if (!admin || (!costs && !failed)) return null
   const { icon: Mark, color } = HOUSE_LOOK
+  const trouble = costs && keyTrouble(costs)
   return (
     <section className="ais-card" style={{ '--plan': color } as CSSProperties} aria-label="Mayorly's AI key">
       <h3><Mark size={20} weight="fill" aria-hidden />Mayorly's AI key{costs?.provider && <span>{PROVIDER_LABEL[costs.provider]}</span>}</h3>
       {failed && !costs && <p className="ais-say dim">Could not be read just now.</p>}
       {costs && costs.provider === null && <p className="ais-say">Mayorly has no AI of its own on this server.</p>}
+      {trouble && <p className="ais-say">{trouble.why}{trouble.said && <span className="dim"> It says: {trouble.said}</span>}</p>}
       {costs && costs.provider !== null && (
         <>
           <p className="ais-big num"><b>{dollars(costs.month.micro)}</b> this month</p>

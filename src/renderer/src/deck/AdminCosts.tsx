@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { ArrowSquareOut, ArrowsClockwise, Warning } from '@phosphor-icons/react'
 import {
-  dayLine, dollars, fillDays, HOUSE_KIND_LABEL, shortDay,
+  dayLine, dollars, fillDays, HOUSE_KIND_LABEL, keyTrouble, shortDay,
   type AdminCosts as AdminCostsData, type CostDay, type SaleIs,
 } from '../../../shared/admin'
 import { PROVIDER_LABEL } from '../../../shared/ai/detect'
@@ -17,7 +17,7 @@ const num = (n: number) => n.toLocaleString('en-US')
 
 /** Why nobody can buy Premium now, and where in Stripe that is mended. */
 const REFUSED: Partial<Record<SaleIs, { why: string; at: string }>> = {
-  managed: { why: 'Nobody can buy Premium yet: Managed Payments is not turned on in Stripe. Until it is, nothing with an AI in it is shut.', at: 'https://dashboard.stripe.com/settings/managed-payments' },
+  managed: { why: 'Nobody can buy Premium: Stripe refuses it for its Managed Payments. Until that is mended nothing with an AI in it is shut.', at: 'https://dashboard.stripe.com/settings/managed-payments' },
   key: { why: 'Nobody can buy Premium: Stripe does not know the key on the server.', at: 'https://dashboard.stripe.com/apikeys' },
   rights: { why: 'Nobody can buy Premium: the key on the server may not open a page to pay on.', at: 'https://dashboard.stripe.com/apikeys' },
   other: { why: 'Nobody can buy Premium: Stripe refuses the page to pay on.', at: 'https://dashboard.stripe.com/' },
@@ -48,6 +48,7 @@ export function AdminCosts({
   const [tip, setTip] = useState<CostDay | null>(null)
   const days = costs ? fillDays(costs.days, 30, now) : []
   const peak = Math.max(0, ...days.map((d) => d.micro))
+  const trouble = costs && keyTrouble(costs)
 
   return (
     <section className="admin-costs" style={{ '--plan': HOUSE_LOOK.color } as CSSProperties} aria-labelledby="admin-costs-title">
@@ -102,6 +103,14 @@ export function AdminCosts({
               <span className="admin-stat-note">{premiumNote(costs.premium)}</span>
             </div>
           </div>
+
+          {trouble && (
+            <div className="admin-refused" role="status">
+              <Warning size={18} weight="fill" aria-hidden />
+              <p>{trouble.why}{trouble.said && <span> It says: {trouble.said}</span>}</p>
+              <button type="button" className="btn small" onClick={() => bridge.openLink(trouble.at)}><ArrowSquareOut size={14} aria-hidden /> {trouble.open}</button>
+            </div>
+          )}
 
           {REFUSED[costs.premium.sale] && (
             <div className="admin-refused" role="status">

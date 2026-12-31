@@ -1043,6 +1043,7 @@ body:has(.toast) .cal-scroll, body.toasted .cal-scroll { padding-bottom: 110px; 
 .ais-say { font-size: calc(15 * var(--px)); color: var(--muted); }
 .ais-say b { font-weight: 600; color: var(--text); }
 .ais-say.dim { font-size: calc(13 * var(--px)); color: var(--meta); }
+.ais-say .dim { color: var(--meta); }
 .ais-small { display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid rgb(var(--veil) / 0.08); font-size: calc(14 * var(--px)); color: var(--muted); }
 .ais-list { display: grid; gap: 1px; margin: 0; padding: 0; overflow: hidden; border-radius: var(--r-row); list-style: none; }
 .ais-list li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 14px; background: var(--raised); }
