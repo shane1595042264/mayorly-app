@@ -39,7 +39,8 @@ export const settingsShape = {
   calendar: z.strictObject({
     time_zone: z.string().max(64).optional().describe('An IANA zone, such as America/Chicago.'),
     your_hours: week.optional().describe('When tasks may be planned, by day: {"monday": ["09:00-12:00","13:00-17:00"], "sunday": []}. Days left out stay as they are; [] is a day off.'),
-    work_hours: week.optional().describe('The hours of the job, in the same form. Only entries of the work ledgers are planned there.'),
+    work_hours: week.optional().describe('Blocked hours, such as those of a job, in the same form. Nothing is planned in them, unless work_tasks is inside.'),
+    work_tasks: z.enum(['around', 'inside', 'off']).optional().describe('What becomes of the entries of the work ledgers. around: planned like all others, outside the blocked hours. inside: planned in the blocked hours, and nothing else is. off: not planned.'),
     work_ledgers: z.array(z.string().max(100)).max(20).optional().describe('The ledgers that are work, by code. Replaces the list.'),
     us_holidays_off: on,
     week_begins: z.enum(['system', 'sunday', 'monday', 'saturday']).optional().describe('The day a week begins on, on the calendar and in the record. system: as each device has it.'),

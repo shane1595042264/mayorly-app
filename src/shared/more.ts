@@ -231,7 +231,7 @@ const SETTING: Record<string, { is: string; unit?: 'min' | '%'; words?: Record<s
   'reminders.on': { is: 'Reminders' }, 'reminders.events': { is: 'A reminder before an event' }, 'reminders.event_min': { is: 'Before an event it rings', unit: 'min', hint: 'so long ahead' }, 'reminders.due': { is: 'A reminder before a task is due' }, 'reminders.due_min': { is: 'Before a task is due it rings', unit: 'min', hint: 'so long ahead' },
   'reminders.morning': { is: 'What the day holds, in the morning' }, 'reminders.morning_at': { is: 'The word in the morning', hint: '"09:00"; also when a reminder for a day with no time rings' }, 'reminders.outside_events': { is: 'Reminders for outside calendars' }, 'reminders.planned_sessions': { is: 'A reminder as a planned session begins' },
   'reminders.again_min': { is: 'A reminder nobody answers', says: (v) => (v ? `A reminder nobody answers rings again after ${v} min` : 'Reminders ring once'), hint: 'rings again after so many minutes until it is answered; 0: once' },
-  'calendar.time_zone': { is: 'Time zone' }, 'calendar.your_hours': { is: 'Your hours', hint: 'when tasks outside work may be planned' }, 'calendar.work_hours': { is: 'Work hours', hint: 'the hours of the job' }, 'calendar.work_ledgers': { is: 'Work ledgers' },
+  'calendar.time_zone': { is: 'Time zone' }, 'calendar.your_hours': { is: 'Your hours', hint: 'when tasks may be planned' }, 'calendar.work_hours': { is: 'Blocked hours', hint: 'when they are at work, or want nothing planned' }, 'calendar.work_tasks': { is: 'Tasks for work', words: { around: 'planned around the blocked hours', inside: 'planned in the blocked hours', off: 'left off the plan' }, hint: 'of the work ledgers; inside: and nothing else is planned there' }, 'calendar.work_ledgers': { is: 'Work ledgers' },
   'calendar.us_holidays_off': { is: 'US holidays off' }, 'calendar.week_begins': { is: 'A week begins', words: { system: 'as the system has it', sunday: 'on Sunday', monday: 'on Monday', saturday: 'on Saturday' }, hint: 'on the calendar and in the record' }, 'calendar.days_ahead': { is: 'Days planned ahead' }, 'calendar.order': { is: 'The plan', says: (v) => (v === 'rotate' ? 'The plan goes round the ledgers' : 'The plan goes by due date'), hint: 'done: by due date; rotate: one task per ledger in turn' },
   'calendar.plan_past_due': { is: 'Tasks past their due date stay planned' }, 'calendar.plan_by_real_length': { is: 'The plan goes by how long things really take', hint: 'an estimate counts for what the last tasks of its ledger took of theirs' }, 'calendar.session_min': { is: 'The shortest session', unit: 'min' }, 'calendar.session_max': { is: 'The longest session', unit: 'min' },
   'clerk.may_start_ledgers': { is: 'The clerk may start ledgers' }, 'clerk.may_fold_ledgers': { is: 'The clerk may fold ledgers' }, 'clerk.min_confidence': { is: 'How sure the clerk must be', unit: '%', hint: 'null: tuned by itself' },
@@ -336,7 +336,7 @@ ask: only when a change cannot be made without something they did not say and yo
 - of a chore (h): title, repeat (as in add_chores, or "once"), day (the day it comes onto the list: "not today" is tomorrow's date), adds_up (as in add_chores), ledger (it is no chore but a task there; "tray" for none); of a market item (m): title, price, note; of a filing rule (u): text; of an outside calendar (o): label, keep_titles
 - of a superset (s): name, slots, rounds, rest_min, round_rest_min, order ("fixed" or "shuffle")
 - of a daily task (r): name, line, ledger, daily, estimate_min, start, enabled
-- of a ledger: name, criterion (its purpose), color (${LEDGER_THEMES.join(', ')}), icon, code, pays_coins, work (planned in work hours), weekly_hours (of focus they would like it to have; null for none), add_sections [...] or remove_sections [...] (headings inside it, by name; what stood under one stays in the ledger), sections [...] (all of them, for another order; {"from": "Shed", "to": "Tool shed"} for one that is to be called otherwise)
+- of a ledger: name, criterion (its purpose), color (${LEDGER_THEMES.join(', ')}), icon, code, pays_coins, work (it is part of their job), weekly_hours (of focus they would like it to have; null for none), add_sections [...] or remove_sections [...] (headings inside it, by name; what stood under one stays in the ledger), sections [...] (all of them, for another order; {"from": "Shed", "to": "Tool shed"} for one that is to be called otherwise)
 "later_min" moves an event, or when a task is due, by so many minutes from the time it is set for: "an hour later" is 60, "half an hour earlier" -30, "a day later" 1440
 {"op": "done", "id": ...} a task or a chore is finished. {"op": "not_done", "id": ...} it is not after all (d, h)
 {"op": "delete", "id": ...} anything with an id. Of an event that comes back also "which" and "day", as in edit: "cancel the standup tomorrow" is "one". A ledger's tasks go to the tray, or with "into" to another ledger. What is in the trash (t) is then gone for good
@@ -514,7 +514,7 @@ function refOf(raw: unknown, refs: Refs, s: MayorlyState): Ref | null {
   return l && l !== 'tray' ? { kind: 'l', id: l.id } : null
 }
 
-/** What keeps a day free for somebody who has set no work hours. */
+/** What keeps a day free for somebody who has blocked no hours. */
 const DAY_OFF = 'Day off'
 /** A day with no time of day. */
 const DAY_ALONE = /^\s*\d{4}-\d{2}-\d{2}\s*$/
@@ -1067,20 +1067,20 @@ function carriedOut(d: Draft, op: Op): Did[] {
       let kept = false
       for (const t of days) {
         edits.setWorkDay(d, dayText(t, tz).slice(4), off)
-        // With no work hours there is no work to take off: such a day is kept free as any other time is, by an event.
+        // With no hours blocked there is no work to take off: such a day is kept free as any other time is, by an event.
         const is = d.s.calendar.events.filter((e) => e.start === t && e.end - t > DAY / 2 && foldSearch(e.title) === foldSearch(DAY_OFF))
         if (off && !works && !is.length) edits.addEvent(d, { title: DAY_OFF, ...wholeDay(t, tz) })
         if (!off) for (const e of is) edits.deleteEvent(d, e.id)
         kept ||= off ? !works : is.length > 0
       }
       const day = `${sayDay(days[0], now, tz)}${days.length > 1 ? ` to ${sayDay(days.at(-1)!, now, tz)}` : ''}`
-      return [{ what: '', as: `${day[0].toUpperCase()}${day.slice(1)}: ${off ? (kept ? 'kept free' : 'no work') : kept && !works ? 'not kept free any more' : `${days.length > 1 ? 'work days' : 'a work day'}${works ? '' : ', once you have set your work hours'}`}` }]
+      return [{ what: '', as: `${day[0].toUpperCase()}${day.slice(1)}: ${off ? (kept ? 'kept free' : 'no work') : kept && !works ? 'not kept free any more' : `${days.length > 1 ? 'work days' : 'a work day'}${works ? '' : ', once you have blocked your hours at work'}`}` }]
     }
     case 'add_ledger': {
       const p = pick<edits.LedgerEdit>(op, LEDGER)
       const sections = [...sectionsNamed(p.sections).map((x) => (typeof x === 'string' ? x : x.to)), ...(p.add_sections ?? [])]
       const l = edits.createLedger(d, { ...known(p), sections: undefined, remove_sections: undefined, add_sections: sections, name: op.name as string, criterion: (op.criterion as string) ?? '' }).ledger
-      const more = [p.work ? ', planned in work hours' : '', p.pays_coins === false ? ', which pays no coins' : '', l.sections.length ? `, with the ${l.sections.length === 1 ? 'section' : 'sections'} ${names(l.sections)}` : ''].join('')
+      const more = [p.work ? (d.s.settings.calendar.work.tasks === 'inside' ? ', planned in the blocked hours' : ', for work') : '', p.pays_coins === false ? ', which pays no coins' : '', l.sections.length ? `, with the ${l.sections.length === 1 ? 'section' : 'sections'} ${names(l.sections)}` : ''].join('')
       return [{ what: l.name, as: `A new ledger: {} (${l.code})${more}`, ask: `Start a ledger called {}${more}` }]
     }
     case 'add_chores': {
@@ -1367,7 +1367,7 @@ function edited(d: Draft, op: Op, r: Ref, tz: string, now: number): Did[] {
         p.sections = [...given, ...(was.sections ?? []).map((x) => x.name).filter((name) => !given.some((x) => foldSearch(typeof x === 'string' ? x : x.from) === foldSearch(name)))]
       }
       const l = edits.updateLedger(d, was.code, p).ledger
-      return [{ what: was.name, as: `{}: ${[p.name ? `now called ${l.name}` : '', p.code ? `its code is ${l.code}` : '', p.criterion !== undefined ? `for ${line(l.criterion, 80)}` : '', p.color ? l.color : '', p.icon ? 'a new icon' : '', p.pays_coins !== undefined ? (l.pays_coins ? 'pays coins' : 'pays no coins') : '', p.work !== undefined ? (l.work ? 'planned in work hours' : 'no longer work') : '', p.weekly_hours !== undefined ? (l.weekly_hours ? `${l.weekly_hours} hours a week` : 'no hours a week') : '', p.sections || p.add_sections || p.remove_sections ? (l.sections.length ? `its sections are ${names(l.sections)}` : 'no sections') : ''].filter(Boolean).join(', ')}` }]
+      return [{ what: was.name, as: `{}: ${[p.name ? `now called ${l.name}` : '', p.code ? `its code is ${l.code}` : '', p.criterion !== undefined ? `for ${line(l.criterion, 80)}` : '', p.color ? l.color : '', p.icon ? 'a new icon' : '', p.pays_coins !== undefined ? (l.pays_coins ? 'pays coins' : 'pays no coins') : '', p.work !== undefined ? (l.work ? 'for work' : 'no longer for work') : '', p.weekly_hours !== undefined ? (l.weekly_hours ? `${l.weekly_hours} hours a week` : 'no hours a week') : '', p.sections || p.add_sections || p.remove_sections ? (l.sections.length ? `its sections are ${names(l.sections)}` : 'no sections') : ''].filter(Boolean).join(', ')}` }]
     }
     default: throw new ToolError('That cannot be changed')
   }

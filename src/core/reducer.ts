@@ -1,5 +1,6 @@
 import { LEDGER_THEMES, type DeepPartial, type DeviceOrder, type CalBlock, type CalendarSettings, type ClerkSettings, type CalEvent, type CalFeed, type ClerkCommand, type Wait, type Epoch, type ExternalEvent, type HoursWindow, type Interval, type LedgerTheme, type Overflow, type Calendar, type ClerkAllow, type Recipe, type RecipeWhen, type ImpactMoment, type ImpactSettings, type ImpactStyle, type Asker, type TeamSettings, type VoiceTrigger } from './model'
 import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTask } from './schedule'
+import { blockedNow } from './blocked'
 import { ASKERS, DEFAULT_SETTINGS, hotkeysOf } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Fill, type Filing } from './clerk'
 import type {
@@ -303,6 +304,9 @@ function migrateSync(raw: unknown, local: MayorlyState, now: Epoch): MayorlyStat
     const here = new Map(local.calendar.events.map((e) => [e.id, e]))
     migrated.calendar = { ...migrated.calendar, events: migrated.calendar.events.map((e) => withSeries(e, here.get(e.id))) }
   }
+  // And for what becomes of work on the plan: what an app from before that sends has the hours as they are kept here.
+  const sent = (raw as Partial<MayorlyState>).settings?.calendar
+  if (sent?.work && !sent.work.tasks) migrated.settings.calendar = { ...migrated.settings.calendar, ...(Array.isArray(sent.hours) ? { hours: sent.hours } : {}), work: { ...migrated.settings.calendar.work, tasks: local.settings.calendar.work.tasks } }
   // And for who added a task.
   const added = new Map([...local.entries, ...local.trash].flatMap((e) => (e.by ? [[e.id, e.by] as const] : [])))
   migrated.entries = migrated.entries.map((e) => withBy(e, added.get(e.id)))
@@ -1709,7 +1713,9 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     }
     case 'settings/update': {
       const was = s.settings
-      return { state: withOwn(forgetOwn(sayCommon({ ...s, settings: sanitiseSettings(setHere({ ...was, ...action.patch }, action.patch, ctx.device)) }, was), was), ctx.device), events: ev }
+      const settings = sanitiseSettings(setHere({ ...was, ...action.patch }, action.patch, ctx.device))
+      if (action.patch.calendar) settings.calendar = blockedNow(was.calendar, settings.calendar)
+      return { state: withOwn(forgetOwn(sayCommon({ ...s, settings }, was), was), ctx.device), events: ev }
     }
     case 'settings/scope': {
       let next = rescoped(s, action.key, action.scope, action.back)
@@ -3133,6 +3139,7 @@ function sanitiseCalendar(c: Partial<CalendarSettings> | undefined): CalendarSet
     mode: c?.mode === 'rotate' || c?.mode === 'done' ? c.mode : base.mode,
     work: {
       hours: cleanHours(Array.isArray(w?.hours) ? w!.hours : base.work.hours),
+      tasks: w?.tasks === 'inside' || w?.tasks === 'off' ? w.tasks : base.work.tasks,
       ledgerIds: Array.isArray(w?.ledgerIds) ? [...new Set(w!.ledgerIds.filter((x) => typeof x === 'string'))].slice(0, 20) : [],
       usHolidays: w?.usHolidays === undefined ? base.work.usHolidays : !!w.usHolidays,
     },
@@ -3345,7 +3352,7 @@ function applyClerkCommand(s: MayorlyState, ctx: Ctx, c: ClerkCommand): boolean 
       if (start === null || len === null) return false
       const end = start + len * 60_000
       if (overlapsFixed(s, start, end)) return false
-      // Work time holds work: anything else the clerk places there is refused.
+      // Nothing goes into blocked hours, but for work where that is planned in them.
       if (!isWorkEntry(s, e) && overlapsWork(s, start, end)) return false
       s.calendar.events = s.calendar.events.filter((x) => !(x.entryId === e.id && x.origin === 'clerk'))
       s.calendar.events.push({ id: ctx.newId(), title: e.title, origin: 'clerk', entryId: e.id, start, end, createdAt: now, seq: 0 })
@@ -3366,12 +3373,12 @@ function overlapsFixed(s: MayorlyState, start: number, end: number): boolean {
   return false
 }
 
-/** True when [start, end) crosses work time in the last plan's range. */
+/** True when [start, end) crosses blocked hours in the last plan's range. */
 function overlapsWork(s: MayorlyState, start: number, end: number): boolean {
   return (s.calendar.workTime ?? []).some((w) => w.start < end && w.end > start)
 }
 
-const isWorkEntry = (s: MayorlyState, e: Entry) => e.ledgerId !== null && s.settings.calendar.work.ledgerIds.includes(e.ledgerId)
+const isWorkEntry = (s: MayorlyState, e: Entry) => e.ledgerId !== null && s.settings.calendar.work.tasks === 'inside' && s.settings.calendar.work.ledgerIds.includes(e.ledgerId)
 
 /** A cleared or deleted entry leaves the calendar: its blocks go now (the replan would drop them anyway), its clerk pins go, its user events lose the link. */
 function tidyCalendar(s: MayorlyState, entryId: Id) {
@@ -3409,6 +3416,10 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
     ...eventsIn(state, now - 86_400_000, horizonEnd).map((e) => ({ start: e.start, end: e.end })),
     ...cal.external.filter((x) => !x.allDay && !x.free).map((x) => ({ start: x.start, end: x.end })),
   ]
+  // The blocked hours, and the ledgers whose tasks go another way than all others because of them.
+  const hasWork = settings.work.hours.some((d) => d.length > 0)
+  const workLedgers = new Set(hasWork && settings.work.tasks !== 'around' ? settings.work.ledgerIds : [])
+  const forWork = (ledgerId: Id | null) => ledgerId !== null && workLedgers.has(ledgerId)
   const tasks: PlanTask[] = []
   const assumedIds = new Set<Id>()
   // The entry the desk is on, and the minutes it really has left: the planner counts what it has
@@ -3431,7 +3442,7 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
   // What an estimate comes to, where the plan goes by how long things really take: once a plan, for every ledger.
   const times = settings.asTaken ? usualTimes(state) : null
   for (const e of openFlow(state)) {
-    if (e.offCalendar) continue
+    if (e.offCalendar || (settings.work.tasks === 'off' && forWork(e.ledgerId))) continue
     // No estimate: one shortest session, so the plan never waits for a number.
     const estimate = e.estimateMin ? Math.round(e.estimateMin * (times?.get(e.ledgerId) ?? 1)) : sMin
     if (!e.estimateMin) assumedIds.add(e.id)
@@ -3464,7 +3475,7 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
       group: e.ledgerId,
     })
   }
-  // A change in how the plan is made (the mode, the session lengths, your hours, the work schedule
+  // A change in how the plan is made (the mode, the session lengths, your hours, the blocked ones
   // and the days marked off or on) releases future placements, but keeps the current block and the
   // old blocks below so moved feed items retain their ids and increment their sequences.
   const plannedWith = JSON.stringify([PLAN_VERSION, settings.mode, sMin, sMax, settings.work, settings.hours, cal.workMarks ?? [], ...(settings.asTaken ? ['as taken'] : [])])
@@ -3484,12 +3495,11 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
   const owe = (id: Id, n: number) => void (owed[id] = (owed[id] ?? 0) + n)
   for (const o of cal.overflow) if (o.kind === 'no-room') owe(o.entryId, o.minutes)
   for (const b of last) if (!kept(b) && b.start >= now) owe(b.entryId, Math.round((b.end - b.start) / 60_000))
-  // Work time holds the work ledgers' entries and nothing else; everything else goes in your
-  // own hours outside it. Without a work schedule there is one plan, as before.
+  // Nothing goes into the blocked hours: one plan, in your own hours around them. Where work is planned in them it is
+  // two, since they hold that and nothing else, and it goes nowhere else.
   const work = normalize(workIn).filter((w) => w.end > now - 86_400_000 && w.start < horizonEnd)
-  const hasWork = settings.work.hours.some((d) => d.length > 0)
-  const workLedgers = new Set(settings.work.ledgerIds)
-  const isWork = (t: PlanTask) => hasWork && t.group !== null && workLedgers.has(t.group)
+  const inside = hasWork && settings.work.tasks === 'inside'
+  const isWork = (t: PlanTask) => forWork(t.group)
   // A superset moves the desk from slot to slot by itself: the session at now of an entry this sitting
   // has worked and moved on from is the desk's doing, not the plan's, and gives way to the desk's.
   const sitting = desk.plan?.mode === 'superset' && desk.sittingId
@@ -3504,7 +3514,7 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
     // The desk's entry may be shown at now outside its own time, so the other part is planned first
     // and is busy to it: the two never overlap, and the desk never moves the other part's blocks.
     let runs: PlanResult[]
-    if (!hasWork) runs = [part(tasks, windowsIn)]
+    if (!inside) runs = [part(tasks, hasWork ? subtract(normalize(windowsIn), work) : windowsIn)]
     else {
       const jobs = tasks.filter(isWork)
       const mine = tasks.filter((t) => !isWork(t))

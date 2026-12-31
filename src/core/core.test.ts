@@ -543,9 +543,52 @@ describe('the calendar', () => {
     expect(w.entry('drills').maxChunkMin).toBe(40)
   })
 
-  it('work time holds only the work ledgers, and the rest goes around it', () => {
+  it('nothing is planned in blocked hours, what is for work neither; that is left out where somebody says so', () => {
     const w = calWorld()
-    w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, work: { hours: [[], [{ start: 420, end: 960 }], [], [], [], [], []], ledgerIds: [w.ledger('LGL').id], usHolidays: true } } } })
+    const blocked = (tasks: 'around' | 'off') => w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, work: { hours: [[], [{ start: 420, end: 960 }], [], [], [], [], []], tasks, ledgerIds: [w.ledger('LGL').id], usHolidays: true } } } })
+    blocked('around')
+    w.do({ type: 'entry/capture', text: 'legal: job ~60' })
+    w.do({ type: 'entry/capture', text: 'dance: fun ~120' })
+    const work = [{ start: w.now + 90 * MIN, end: w.now + 180 * MIN }]
+    replan(w, work)
+    const of = (t: string) => w.s.calendar.blocks.filter((b) => b.entryId === w.entry(t).id).map((b) => [(b.start - w.now) / MIN, (b.end - w.now) / MIN])
+    expect(of('job')).toEqual([[0, 60]])
+    expect(of('fun')).toEqual([[60, 90], [180, 270]])
+    expect(w.s.calendar.workTime).toEqual(work)
+    // The clerk does not put anything there either; a hand may.
+    w.do({ type: 'schedule/apply', log: 'x', commands: [{ op: 'place', entryId: w.entry('job').id, start: w.now + 100 * MIN, minutes: 30 }, { op: 'block', title: 'Gym', start: w.now + 120 * MIN, minutes: 30 }] })
+    expect(w.s.calendar.events).toEqual([])
+    w.do({ type: 'calendar/event-add', title: '', start: w.now + 100 * MIN, end: w.now + 130 * MIN, entryId: w.entry('job').id })
+    expect(w.s.calendar.events).toHaveLength(1)
+    w.do({ type: 'calendar/event-delete', id: w.s.calendar.events[0].id })
+    // Off the plan altogether, and said nowhere to have no room.
+    blocked('off')
+    replan(w, work)
+    expect(of('job')).toEqual([])
+    expect(of('fun')).toEqual([[0, 90], [180, 210]])
+    expect(w.s.calendar.overflow).toEqual([])
+    // With nothing blocked it is a ledger as any other.
+    w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, work: { ...w.s.settings.calendar.work, hours: [[], [], [], [], [], [], []] } } } })
+    replan(w)
+    expect(of('job')).toEqual([[0, 60]])
+  })
+
+  it('worked on in blocked hours, a task shows there for as long as the desk is on it', () => {
+    const w = calWorld()
+    w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, work: { hours: [[], [{ start: 420, end: 960 }], [], [], [], [], []], tasks: 'around', ledgerIds: [], usHolidays: true } } } })
+    w.do({ type: 'entry/capture', text: 'dance: fun ~60' })
+    const work = [{ start: w.now, end: w.now + 180 * MIN }]
+    replan(w, work)
+    const first = () => w.s.calendar.blocks[0]
+    expect((first().start - w.now) / MIN).toBe(180)
+    w.do({ type: 'desk/select', entryId: w.entry('fun').id })
+    replan(w, work)
+    expect(first()).toMatchObject({ entryId: w.entry('fun').id, start: w.now, pulled: true })
+  })
+
+  it('work time holds only the work ledgers, and the rest goes around it, where work is planned in it', () => {
+    const w = calWorld()
+    w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, work: { hours: [[], [{ start: 420, end: 960 }], [], [], [], [], []], tasks: 'inside', ledgerIds: [w.ledger('LGL').id], usHolidays: true } } } })
     w.do({ type: 'entry/capture', text: 'legal: job ~60' })
     w.do({ type: 'entry/capture', text: 'dance: fun ~120' })
     const work = [{ start: w.now + 60 * MIN, end: w.now + 180 * MIN }]
@@ -563,7 +606,7 @@ describe('the calendar', () => {
 
   it('the clerk cannot place anything but work in work time', () => {
     const w = calWorld()
-    w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, work: { hours: [[], [{ start: 420, end: 960 }], [], [], [], [], []], ledgerIds: [w.ledger('LGL').id], usHolidays: true } } } })
+    w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, work: { hours: [[], [{ start: 420, end: 960 }], [], [], [], [], []], tasks: 'inside', ledgerIds: [w.ledger('LGL').id], usHolidays: true } } } })
     w.do({ type: 'entry/capture', text: 'legal: job ~60' })
     w.do({ type: 'entry/capture', text: 'dance: fun ~60' })
     replan(w, [{ start: w.now + 60 * MIN, end: w.now + 180 * MIN }])
@@ -931,7 +974,7 @@ describe('the calendar', () => {
     const w = calWorld()
     const career = w.ledger('CAR').id
     const cal = w.s.settings.calendar
-    w.do({ type: 'settings/update', patch: { calendar: { ...cal, work: { ...cal.work, hours: cal.hours.map(() => [{ start: 9 * 60 + 30, end: 13 * 60 }]), ledgerIds: [career] } } } })
+    w.do({ type: 'settings/update', patch: { calendar: { ...cal, work: { ...cal.work, hours: cal.hours.map(() => [{ start: 9 * 60 + 30, end: 13 * 60 }]), tasks: 'inside', ledgerIds: [career] } } } })
     for (const text of ['career: job ~60', 'dance: p ~45']) w.do({ type: 'entry/capture', text })
     const t0 = w.now
     const work = [{ start: t0 + 30 * MIN, end: t0 + 4 * 60 * MIN }]
@@ -1044,8 +1087,8 @@ describe('the calendar', () => {
 
   it('calendar settings are sanitised and an old save loads with defaults', () => {
     const w = world()
-    w.do({ type: 'settings/update', patch: { calendar: { tz: 'America/Chicago', hours: [[], [{ start: 600, end: 540 }, { start: 480, end: 720 }, { start: 700, end: 900 }], [], [], [], [], []], breakMin: 7, minChunkMin: 2, horizonDays: 99, spill: false, defaultMin: 1000, mode: 'rotate', work: { hours: [[], [{ start: 420, end: 960 }, { start: 900, end: 1000 }], [], [], [], [], []], ledgerIds: ['a', 'a', 3 as never], usHolidays: false }, sessionMin: 47, sessionMax: 20, weekBegins: 'someday' as never, asTaken: 1 as never } } })
-    expect(w.s.settings.calendar).toEqual({ tz: 'America/Chicago', hours: [[], [{ start: 480, end: 900 }], [], [], [], [], []], breakMin: 5, minChunkMin: 5, horizonDays: 28, spill: false, defaultMin: 240, mode: 'rotate', work: { hours: [[], [{ start: 420, end: 1000 }], [], [], [], [], []], ledgerIds: ['a'], usHolidays: false }, sessionMin: 45, sessionMax: 45, weekBegins: 'system', asTaken: false })
+    w.do({ type: 'settings/update', patch: { calendar: { tz: 'America/Chicago', hours: [[], [{ start: 600, end: 540 }, { start: 480, end: 720 }, { start: 700, end: 900 }], [], [], [], [], []], breakMin: 7, minChunkMin: 2, horizonDays: 99, spill: false, defaultMin: 1000, mode: 'rotate', work: { hours: [[], [{ start: 420, end: 960 }, { start: 900, end: 1000 }], [], [], [], [], []], tasks: 'inside', ledgerIds: ['a', 'a', 3 as never], usHolidays: false }, sessionMin: 47, sessionMax: 20, weekBegins: 'someday' as never, asTaken: 1 as never } } })
+    expect(w.s.settings.calendar).toEqual({ tz: 'America/Chicago', hours: [[], [{ start: 480, end: 900 }], [], [], [], [], []], breakMin: 5, minChunkMin: 5, horizonDays: 28, spill: false, defaultMin: 240, mode: 'rotate', work: { hours: [[], [{ start: 420, end: 1000 }], [], [], [], [], []], tasks: 'inside', ledgerIds: ['a'], usHolidays: false }, sessionMin: 45, sessionMax: 45, weekBegins: 'system', asTaken: false })
     w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, weekBegins: 'monday' } } })
     expect(w.s.settings.calendar).toMatchObject({ weekBegins: 'monday', mode: 'rotate' })
     const old = JSON.parse(JSON.stringify(w.s)) as Record<string, unknown>

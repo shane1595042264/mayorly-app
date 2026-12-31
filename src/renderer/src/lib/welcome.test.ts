@@ -52,7 +52,9 @@ describe('the welcome on a computer', () => {
     before.toStep('here')
     const w = await load()
     expect([w.welcomeDue(state), w.welcomeNow().picked.offers]).toEqual(['here', ['Home']])
-    act({ type: 'settings/update', patch: { calendar: withHours(state, 'job')! } })
+    // Whoever has the tasks of the job planned in its hours, as it was for all until 2026-12-31.
+    const job = withHours(state, 'job')!
+    act({ type: 'settings/update', patch: { calendar: { ...job, work: { ...job.work, tasks: 'inside' } } } })
     w.openWelcome('here')
     // Left there: what was gone on from is meant, and the job has a ledger to be done in.
     w.endWelcome()

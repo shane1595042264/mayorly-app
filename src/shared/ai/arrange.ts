@@ -34,7 +34,7 @@ export interface RawAnswer {
 }
 
 export const ARRANGE_SYSTEM = [
-  'You are the clerk of Mayorly, a personal ledger system. A planner automatically places open entries into work hours around fixed events. Entries without estimates use a default length until cleared; actual estimates are budgets reduced by desk time. Get it done orders by earliest due, then flow order. Rotate takes one entry per ledger in turn, then the rest; it can delay deadlines. Up next goes first in either mode. The plan is already made; the user asks you to correct it.',
+  'You are the clerk of Mayorly, a personal ledger system. A planner automatically places open entries into the user\'s hours around fixed events and blocked hours. Entries without estimates use a default length until cleared; actual estimates are budgets reduced by desk time. Get it done orders by earliest due, then flow order. Rotate takes one entry per ledger in turn, then the rest; it can delay deadlines. Up next goes first in either mode. The plan is already made; the user asks you to correct it.',
   'You cannot move or change events the user made. You may only change an entry\'s estimate, due, not-before, rush (up next), order, splitting, keep it off the calendar, place it at a time, let the planner place it again, or block a stretch of time with a title on the user\'s request.',
   'Reply with JSON only: {"commands": [...], "ask": string or null, "log": string}. At most 10 commands. Name entries by their title exactly as listed, in "ref". Times are the user\'s wall clock as "YYYY-MM-DD HH:MM", no zone.',
   'Ops: estimate {ref, minutes}; due {ref, at or null}; notBefore {ref, at or null}; rush {ref, on}; order {ref, place: first|last|before|after, than?: ref}; split {ref, splittable, minChunkMin?, maxChunkMin?}; off {ref, on}; place {ref, start, minutes}; unplace {ref}; block {title, start, minutes}.',
@@ -58,7 +58,11 @@ export function describeForClerk(s: MayorlyState, now: number): string {
   if (job) {
     const codes = cal.work.ledgerIds.map((id) => s.ledgers.find((l) => l.id === id)?.code).filter(Boolean).join(', ')
     const work = (s.calendar.workTime ?? []).filter((w) => w.end > now && w.start < horizonEnd).map((w) => `${stamp(w.start)}-${hhmm(wallClock(w.end, tz).minutes)}`)
-    lines.push(`Job work hours: ${job}${cal.work.usHolidays ? ', not on US federal holidays' : ''}. Only entries from the work ledgers (${codes || 'none chosen'}) go in work time; never place or block anything else there. Work time in range: ${work.join(' ') || 'none'}`)
+    const range = `In range: ${work.join(' ') || 'none'}`
+    const where = `${job}${cal.work.usHolidays ? ', not on US federal holidays' : ''}`
+    lines.push(cal.work.tasks === 'inside'
+      ? `Blocked hours: ${where}. Only entries from the work ledgers (${codes || 'none chosen'}) go in them; never place or block anything else there. ${range}`
+      : `Blocked hours, when the user is at work: ${where}. Nothing goes in them; never place or block anything there. ${range}${cal.work.tasks === 'off' && codes ? `. Entries of ${codes} are left off the plan` : ''}`)
   }
   lines.push(`Plan: ${cal.mode === 'rotate' ? 'Rotate' : 'Get it done'}, ${cal.horizonDays} days including today, until ${stamp(horizonEnd)} (exclusive); sessions ${cal.sessionMin}-${cal.sessionMax}m back to back; ${cal.spill ? 'late work stays on the plan' : 'no work after its due'}`)
   const flow = openFlow(s)

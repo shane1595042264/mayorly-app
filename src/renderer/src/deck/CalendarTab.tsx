@@ -2,9 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarBlank, CaretLeft, CaretRight, GearSix, Sparkle, Warning, X } from '@phosphor-icons/react'
 import { eventsIn, type EventOn } from '@core/calevents'
 import { nextLevel, openFlow, tomorrowIn, type Entry, type EntryPatch, type Id, type MayorlyState } from '@core/index'
-import {
-  addDays, dayTimeLabel, firstWeekday, hoursOn, lengthLabel, MIN, minuteOn, newEventTimes, shortDate, startEntry, troubles, wallMinutes, weekDays, weekStart, workedDay, type Trouble, type Worked,
-} from '../../../shared/daylayout'
+import { addDays, dayTimeLabel, firstWeekday, hasWork, hoursOn, lengthLabel, MIN, minuteOn, newEventTimes, shortDate, startEntry, type Trouble, troubles, wallMinutes, weekDays, weekStart, type Worked, workedDay } from '../../../shared/daylayout'
 import { alsoOthers, type Alone } from '../../../shared/eventform'
 import { startOfDayIn } from '../../../shared/windows'
 import { bridge } from '../bridge'
@@ -388,7 +386,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
     else if (a === 'cal.all') also('all')
     else if (a === 'cal.dayOff') {
       const h = hoursOn(s, day, tz)
-      if (h.scheduled) setWorkDay(day, tz, !h.off)
+      if (h.scheduled || hasWork(s)) setWorkDay(day, tz, h.scheduled && !h.off)
     } else return
     e.preventDefault()
     recordUse(a)
@@ -423,7 +421,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
           <button type="button" className="icon-btn" aria-label="Next week" onClick={() => turn(1)} {...tip('cal.nextWeek', 'the week after')}><CaretRight size={16} /></button>
           <button type="button" className="btn ghost" onClick={back} {...tip('cal.today', weekOffset ? 'back to this week' : 'back to now')}>{weekOffset ? 'Today' : 'Now'}</button>
           <button type="button" className="btn ghost" onClick={write} {...tip('cal.new', 'a new event of your own')}>New event</button>
-          <button type="button" className={`icon-btn ${panel ? 'on' : ''}`} aria-label="Plan settings" aria-pressed={panel} title="Plan settings: work, your hours, sessions" onClick={() => setPanel((p) => !p)} {...tip('cal.settings', "the plan's settings: work, your hours, sessions")}><GearSix size={16} /></button>
+          <button type="button" className={`icon-btn ${panel ? 'on' : ''}`} aria-label="Plan settings" aria-pressed={panel} title="Plan settings: blocked hours, your hours, sessions" onClick={() => setPanel((p) => !p)} {...tip('cal.settings', "the plan's settings: work, your hours, sessions")}><GearSix size={16} /></button>
           <span className="cal-planned dim">
             {lastDay ? `Planned to ${lastDay}` : 'Not planned yet'}
             {!tz && '  (no zone yet; it is set on the first launch)'}

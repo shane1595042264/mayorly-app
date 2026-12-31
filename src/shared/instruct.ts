@@ -1,13 +1,15 @@
-import { dayTime, foldSearch, searchWords, type Action, type ClerkAllow, type HotkeyAction, type MayorlyState, type Recipe, type RecipeWhen } from '../core/index'
+import { dayText, dayTime, epochOf, foldSearch, searchWords, type Action, type ClerkAllow, type HotkeyAction, type MayorlyState, type Recipe, type RecipeWhen } from '../core/index'
 import { KNOBS, patchOf, saidOf, valueFrom, valueOf, type On, type Value } from './commands'
 import { recipeSaid, recipeWhen } from './recipes'
-import { dayKey, wallClock, zonedEpoch } from './windows'
+import { byItself, dayKey, wallClock, workOn, zonedEpoch } from './windows'
 
 // An instruction typed into Alt+N: the clerk reads it into a few typed steps, and this file
 // turns those into reducer actions, each with its undo, under the permission for its kind.
 // Nothing here writes state; main applies what may be done at once and the capture box asks
 // about the rest. A calendar request goes to the calendar's own clerk, which shows its plan.
 
+/** From when to when, as people type it: 9 to 5, 8:30am-4. */
+const HOURS_SAID = String.raw`\d{1,2}(:\d\d)?\s*(am|pm|a\.m\.|p\.m\.)?\s*(to|until|till|-)\s*\d`
 /**
  * Lines that read as orders about how Mayorly works, not things to do. A bare verb is not enough:
  * "make an app for the stream overlay" and "switch phone plans" are tasks, so a verb counts only
@@ -19,7 +21,10 @@ const LOOKS_LIKE = new RegExp(
   String.raw`^((set|change|make|turn|switch|update)\s+((my|the|a|an)\s+)?${MAYORLY_THING}` +
     String.raw`|add a (recipe|rule|shortcut|hotkey)|auto(matically)?\s+(create|add|make|start|file|schedule)\b` +
     String.raw`|(every|each)\s+(day|workday|weekday|morning|evening|week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b.*\b(create|add|make|start|remind)\b` +
-    String.raw`|whenever|from now on|in the future|when i press|create a (shortcut|hotkey|recipe|rule)|no work|i('m| am)? off|take (today|tomorrow|[a-z]+day) off|clear my (day|calendar|schedule)|move my (work|schedule|calendar)|my work (schedule|hours|days)\b|work (schedule|hours) )`,
+    String.raw`|whenever|from now on|in the future|when i press|create a (shortcut|hotkey|recipe|rule)|no work|i('m| am)? off|take (today|tomorrow|[a-z]+day) off|clear my (day|calendar|schedule)|move my (work|schedule|calendar)|my work (schedule|hours|days)\b|work (schedule|hours) ` +
+    // The hours of a job, and that nothing is to be planned in them.
+    String.raw`|(un)?block (off )?((my|the|these|all|all my) )?((work|working|office|school|job|blocked) )?hours\b|(un)?block (off )?(from )?${HOURS_SAID}|i work (from )?${HOURS_SAID}|no more (blocked|work|working) hours\b` +
+    String.raw`|(don't|dont|do not|never|stop) (plan|planning|schedule|scheduling) (anything|something|things|stuff|tasks|my tasks|my stuff|work|me)\b)`,
   'i',
 )
 
@@ -35,7 +40,7 @@ export const stripInstruction = (text: string) => text.trim().replace(/^(!|do:)\
 
 /**
  * What becomes of a line that is said to Mayorly and is no task. `set`: one setting, named so plainly that nobody has to
- * read it. `clerk`: work hours, days off, sessions, recipes, the calendar, which the clerk reads into steps. `tell`: all
+ * read it. `clerk`: blocked hours, days off, sessions, recipes, the calendar, which the clerk reads into steps. `tell`: all
  * else, the way a sentence typed into Do anything goes (tell.ts).
  */
 export type OrderWay = { way: 'set'; path: string; value: Value } | { way: 'clerk' } | { way: 'tell' }
@@ -152,8 +157,8 @@ export const INSTRUCT_SYSTEM = [
   'Turn it into operations. Reply with JSON only: {"kind": "ops" or "task", "say": one short line in machine-log voice, "ops": [...]}.',
   'kind is "task" when the line is something the user has to do rather than an instruction about how Mayorly works; ops is then empty.',
   'Operations:',
-  '{"op": "work", "days": [weekday numbers, 0 is Sunday], "start": "HH:MM", "end": "HH:MM", "ledgers": [ledger codes] or null}: the job\'s work hours; days not listed have no work; ledgers are the work ledgers, null keeps them.',
-  '{"op": "dayOff", "date": "YYYY-MM-DD", "off": true or false}: no work that day, or work back on.',
+  '{"op": "work", "days": [weekday numbers, 0 is Sunday], "start": "HH:MM", "end": "HH:MM", "tasks": "around", "inside", "off" or null, "ledgers": [ledger codes] or null}: the blocked hours, when the user is at work and nothing is planned; days not listed are not blocked, and days is [] when nothing is to be blocked any more. tasks is what becomes of the tasks of their job: around, planned like all others outside these hours; inside, planned in them, only when the user asks for work tasks there; off, not planned at all; null keeps it. ledgers are the work ledgers, null keeps them.',
+  '{"op": "dayOff", "date": "YYYY-MM-DD", "off": true or false}: a day off work, so nothing is blocked that day, or blocked again.',
   '{"op": "sessions", "min": minutes or null, "max": minutes or null}: the shortest and longest planned session.',
   '{"op": "recipe", "name": a few words, "when": {"kind": "daily", "days": "workdays", "weekdays" or "everyday", "at": "HH:MM", "holidays": true or false} or {"kind": "repeat", "often": "every friday", "at": "HH:MM"} or {"kind": "key", "key": "Alt+H"}, "line": the entry as typed into the capture line, "estimateMin": minutes or null, "start": true or false, "notes": text or left out, "steps": [the checklist, one text each] or left out}: something to add again on its own.',
   'For a recipe: line keeps a ledger prefix such as "PRO: " when the user gave one, and writes the date as {date} wherever the user wants today\'s date (date.today(), today, the date). workdays means the work schedule\'s days (Monday to Friday without one); holidays false skips US federal holidays. Any other days are kind repeat, with often in words such as "every friday", "every mon and thu", "every 3 days", "every 2 weeks on mon", "every month on the 1st", "every year". at is when the entry is added; without a time given use 06:00. A key recipe has start true unless the user says otherwise, and its key is written like Alt+H. One tomato is the focus length given below; an estimate in tomatoes is that many times it, in minutes.',
@@ -174,7 +179,7 @@ export function instructContext(s: MayorlyState, now: number): string {
     `Today: ${DAY[w.weekday]} ${dayKey(now, cal.tz)}, ${hhmm(w.minutes)} (${cal.tz || 'local time'}).`,
     `The days ahead: ${ahead.join(', ')}.`,
     `Ledgers: ${s.ledgers.map((l) => `${l.code} (${l.name})`).join(', ') || 'none'}.`,
-    `Work hours: ${week(cal.work.hours) || 'none set'}; work ledgers: ${codes(cal.work.ledgerIds) || 'none'}; ${cal.work.usHolidays ? 'no work on US federal holidays' : 'holidays are workdays'}.`,
+    `Blocked hours: ${week(cal.work.hours) || 'none set'}; tasks for work are ${{ around: 'planned around them', inside: 'planned in them', off: 'not planned' }[cal.work.tasks]}; work ledgers: ${codes(cal.work.ledgerIds) || 'none'}; ${cal.work.usHolidays ? 'nothing blocked on US federal holidays' : 'holidays are workdays'}.`,
     `Sessions: ${cal.sessionMin} to ${cal.sessionMax} minutes. One tomato is ${s.settings.focusMin} minutes.`,
     `Keys in use: ${Object.values(s.settings.hotkeys).join(', ')}${s.recipes.some((r) => r.when.kind === 'key') ? `, ${s.recipes.flatMap((r) => (r.when.kind === 'key' ? [r.when.key] : [])).join(', ')}` : ''}.`,
     s.recipes.length ? `Recipes: ${s.recipes.map((r) => r.name).join('; ')}.` : '',
@@ -227,17 +232,25 @@ export function resolveInstruction(raw: RawAnswer, s: MayorlyState, now: number,
       const days = Array.isArray(o.days) ? [...new Set(o.days.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : []
       const start = minutesOf(o.start)
       const end = minutesOf(o.end)
+      if (Array.isArray(o.days) && !o.days.length && working.work.hours.some((d) => d.length)) {
+        const next = { ...working, work: { ...working.work, hours: Array.from({ length: 7 }, () => []) } }
+        steps.push({ scope: 'settings', says: 'No hours blocked any more', actions: [calendarAction(next)], undo: [calendarAction(working)] })
+        working = next
+        continue
+      }
       if (!days.length || start === null || end === null || end <= start) {
-        refused.push('work hours I could not read')
+        refused.push('blocked hours I could not read')
         continue
       }
       const ledgerIds = Array.isArray(o.ledgers) ? o.ledgers.map(code).filter((l) => l !== null).map((l) => l!.id) : null
       const hours = Array.from({ length: 7 }, (_, d) => (days.includes(d) ? [{ start, end }] : []))
       const keep = ledgerIds && ledgerIds.length ? ledgerIds : working.work.ledgerIds.length ? working.work.ledgerIds : s.ledgers.filter((l) => l.pays === false).map((l) => l.id)
-      const next = { ...working, work: { ...working.work, hours, ledgerIds: keep } }
+      const tasks = o.tasks === 'around' || o.tasks === 'inside' || o.tasks === 'off' ? o.tasks : working.work.tasks
+      const next = { ...working, work: { ...working.work, hours, tasks, ledgerIds: keep } }
       const names = days.length === 5 && days.join() === '1,2,3,4,5' ? 'Monday to Friday' : days.map((d) => DAY[d]).join(', ')
       const ledgers = keep.map((id) => s.ledgers.find((l) => l.id === id)?.code).filter(Boolean).join(', ')
-      steps.push({ scope: 'settings', says: `Work ${names}, ${clock(start)} to ${clock(end)}${ledgers ? `; work ledgers ${ledgers}` : '; no work ledgers yet'}`, actions: [calendarAction(next)], undo: [calendarAction(working)] })
+      const forWork = tasks === 'inside' ? (ledgers ? `; only tasks of ${ledgers} are planned in them` : '; no work ledgers yet') : tasks === 'off' && ledgers ? `; ${ledgers} left off the plan` : ''
+      steps.push({ scope: 'settings', says: `Blocked ${names}, ${clock(start)} to ${clock(end)}${forWork}`, actions: [calendarAction(next)], undo: [calendarAction(working)] })
       working = next
     } else if (o.op === 'dayOff') {
       const day = String(o.date ?? '')
@@ -246,12 +259,20 @@ export function resolveInstruction(raw: RawAnswer, s: MayorlyState, now: number,
         continue
       }
       const off = o.off !== false
+      const noon = epochOf({ day, min: 12 * 60 }, cal.tz)
+      const [h] = workOn(working, [{ day, off, at: now }], noon).hours
+      const said = dayText(day, dayKey(now, cal.tz))
+      const on = /^To/.test(said) ? said.toLowerCase() : `on ${said}`
+      if (!off && !h) {
+        refused.push(`a work day ${on}: no hours are blocked in your week yet`)
+        continue
+      }
       const had = s.calendar.workMarks?.find((m) => m.day === day)
       steps.push({
         scope: 'settings',
-        says: off ? `No work on ${day}` : `Work back on for ${day}`,
+        says: off ? `A day off: nothing blocked ${on}` : `Blocked ${on}, ${clock(h.start)} to ${clock(h.end)}`,
         actions: [{ type: 'calendar/work-day', day, off }],
-        undo: [{ type: 'calendar/work-day', day, off: had ? had.off : !off }],
+        undo: [{ type: 'calendar/work-day', day, off: had ? had.off : byItself(cal, noon) }],
       })
     } else if (o.op === 'sessions') {
       const n = (v: unknown) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) / 5) * 5)

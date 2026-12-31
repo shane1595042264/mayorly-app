@@ -1,4 +1,4 @@
-import { ALARM_TONES, cleanViews, DEFAULT_HOTKEYS, mergeSettings, REMINDERS, type CalendarSettings, type ClerkSettings, type DeepPartial, type HotkeyAction, type HoursWindow, type MayorlyState, type Settings, type TimerSettings, type WeekBegins } from '../core/index'
+import { ALARM_TONES, cleanViews, DEFAULT_HOTKEYS, mergeSettings, REMINDERS, type CalendarSettings, type ClerkSettings, type DeepPartial, type HotkeyAction, type HoursWindow, type MayorlyState, type Settings, type TimerSettings, type WeekBegins, type WorkTasks } from '../core/index'
 import { findLedger, ledgerOf, ToolError, zoneOf } from './views'
 import { webAllOff, webSet, webUntil } from './weboff'
 
@@ -17,7 +17,7 @@ export interface AccountEdit {
   chores?: { on?: boolean; pick?: Settings['chores']['pick']; keep_asking?: boolean }
   reminders?: { on?: boolean; events?: boolean; event_min?: number; due?: boolean; due_min?: number; morning?: boolean; morning_at?: string; outside_events?: boolean; planned_sessions?: boolean; again_min?: number }
   calendar?: {
-    time_zone?: string; your_hours?: Week; work_hours?: Week; work_ledgers?: string[]; us_holidays_off?: boolean; week_begins?: WeekBegins; days_ahead?: number
+    time_zone?: string; your_hours?: Week; work_hours?: Week; work_tasks?: WorkTasks; work_ledgers?: string[]; us_holidays_off?: boolean; week_begins?: WeekBegins; days_ahead?: number
     order?: CalendarSettings['mode']; plan_past_due?: boolean; plan_by_real_length?: boolean; session_min?: number; session_max?: number
   }
   clerk?: { may_start_ledgers?: boolean; may_fold_ledgers?: boolean; min_confidence?: number | null; instructions_settings?: ClerkSettings['allow']['settings']; instructions_recipes?: ClerkSettings['allow']['recipes']; fill_in?: { on?: boolean; priority?: boolean; section?: boolean; tags?: boolean; estimate?: boolean; steps?: boolean } }
@@ -67,7 +67,7 @@ function remindersPatch(x: Settings['reminders'], p: NonNullable<AccountEdit['re
 export function calendarOut(s: MayorlyState, x: Settings) {
   const c = x.calendar
   return {
-    time_zone: c.tz || zoneOf(s), your_hours: weekOut(c.hours), work_hours: weekOut(c.work.hours), work_ledgers: c.work.ledgerIds.map((id) => ledgerOf(s, id)?.code).filter((v): v is string => !!v),
+    time_zone: c.tz || zoneOf(s), your_hours: weekOut(c.hours), work_hours: weekOut(c.work.hours), work_tasks: c.work.tasks, work_ledgers: c.work.ledgerIds.map((id) => ledgerOf(s, id)?.code).filter((v): v is string => !!v),
     us_holidays_off: c.work.usHolidays, week_begins: c.weekBegins, days_ahead: c.horizonDays, order: c.mode, plan_past_due: c.spill, plan_by_real_length: c.asTaken, session_min: c.sessionMin, session_max: c.sessionMax,
   }
 }
@@ -115,6 +115,7 @@ export function accountPatch(s: MayorlyState, x: Settings, p: AccountEdit): Part
       hours: c.your_hours && weekIn(x.calendar.hours, c.your_hours),
       work: clean({
         hours: c.work_hours && weekIn(x.calendar.work.hours, c.work_hours),
+        tasks: c.work_tasks,
         usHolidays: c.us_holidays_off,
         ledgerIds: c.work_ledgers?.map((name) => {
           const l = findLedger(s, name)
@@ -166,7 +167,7 @@ export const SETTINGS_FORM = {
   timer: { focus_min: [1, 180], short_rest_min: [0, 60], long_rest_min: [0, 120], long_rest_every: [1, 12], auto_start_focus: 'on', auto_start_rest: 'on' },
   chores: { on: 'on', pick: ['order', 'random', 'choose'], keep_asking: 'on' },
   reminders: { on: 'on', events: 'on', event_min: [0, 10_080], due: 'on', due_min: [0, 10_080], morning: 'on', morning_at: 'text', outside_events: 'on', planned_sessions: 'on', again_min: [0, 60] },
-  calendar: { time_zone: 'text', your_hours: 'week', work_hours: 'week', work_ledgers: 'names', us_holidays_off: 'on', week_begins: ['system', 'sunday', 'monday', 'saturday'], days_ahead: [1, 28], order: ['done', 'rotate'], plan_past_due: 'on', plan_by_real_length: 'on', session_min: [5, 480], session_max: [5, 480] },
+  calendar: { time_zone: 'text', your_hours: 'week', work_hours: 'week', work_tasks: ['around', 'inside', 'off'], work_ledgers: 'names', us_holidays_off: 'on', week_begins: ['system', 'sunday', 'monday', 'saturday'], days_ahead: [1, 28], order: ['done', 'rotate'], plan_past_due: 'on', plan_by_real_length: 'on', session_min: [5, 480], session_max: [5, 480] },
   clerk: { may_start_ledgers: 'on', may_fold_ledgers: 'on', min_confidence: [0.5, 0.99], instructions_settings: ALLOW, instructions_recipes: ALLOW, fill_in: each(['on', 'priority', 'section', 'tags', 'estimate', 'steps'], 'on') },
   computer: {
     sound: 'on', gaming_mode: 'on', clock: ['system', '12', '24'], open_at_login: 'on', run_when_closed: 'on', unused_plan_notice: 'on', plan_bars: 'on', plans_on_phone: 'on', ai_titles_on_phone: 'on', menu_bar_timer: 'on', side: ['left', 'right'], scale: [0.7, 1.6], text_size: { pet: SIZE, deck: SIZE, plus: SIZE }, immersive_ground: [0, 1],

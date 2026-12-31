@@ -294,7 +294,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
           <Area id="calendar" title="Calendar" lede="The clerk plans open entries into these hours automatically, from now. What does not fit waits beyond the plan. It is one plan, the same on all your devices." open={area}>
             <RemindersRow s={s} set={(reminders) => set({ reminders })} />
             <ClockRow s={s} />
-            <Row title="Work hours" desc={PLAN_HELP.work} setting="work schedule, work hours, job, holidays, day off, work ledgers">
+            <Row title="Blocked hours" desc={PLAN_HELP.work} setting="work schedule, work hours, job, holidays, day off, work ledgers, busy, do not schedule, nothing planned, keep free">
               <WorkFields s={s} />
             </Row>
             <Row title="Your hours" desc={PLAN_HELP.hours(s)} setting="your hours, planner hours, available, free time">
@@ -1311,7 +1311,7 @@ function ClerkAllowance({ clerk, set }: { clerk: ClerkSettings; set: (p: Partial
       setting="permissions, instructions, auto approve, ask first, what the clerk may do"
     >
       <div className="form-row">
-        {row('settings', 'Settings', 'Work hours, days off, session lengths.')}
+        {row('settings', 'Settings', 'Blocked hours, days off, session lengths.')}
         {row('recipes', 'Recipes and shortcuts', 'Entries it adds on their days, or on a key.')}
       </div>
       <p className="field-help">Do it: done at once, with Undo in the box. Ask first: the box shows Apply.</p>

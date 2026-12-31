@@ -22,10 +22,10 @@ describe('an instruction', () => {
     expect(looksLikeInstruction('legal: reply to the landlord ~20')).toBe(false)
     expect(looksLikeInstruction('reply to the landlord')).toBe(false)
     // A bare verb is a task: these went to the clerk, and Find could neither start nor add them.
-    for (const task of ['make an app for twitch chat overlay', 'switch phone plans', 'change the oil', 'set up the new monitor', 'daily standup notes', 'block out the garage', 'every day is leg day video', 'turn in the essay']) {
+    for (const task of ['make an app for twitch chat overlay', 'switch phone plans', 'change the oil', 'set up the new monitor', 'block the drain before painting', 'block 3 of the quilt', 'unblock the sink', 'i work on the boat', 'stop planning the party by mail', "don't plan the menu yet", 'no more sugar', 'daily standup notes', 'block out the garage', 'every day is leg day video', 'turn in the essay']) {
       expect(looksLikeInstruction(task), task).toBe(false)
     }
-    for (const order of ['set my work hours to 9 to 5', 'change sessions to 45 minutes', 'make a shortcut alt+H for a 16 tomato task', 'every workday create PRO: CWILL {date}', 'automatically create a task every morning', 'take friday off', 'switch my work schedule to 8 to 4']) {
+    for (const order of ['set my work hours to 9 to 5', 'change sessions to 45 minutes', 'make a shortcut alt+H for a 16 tomato task', 'every workday create PRO: CWILL {date}', 'automatically create a task every morning', 'take friday off', 'switch my work schedule to 8 to 4', 'block my work hours', 'block 9am to 6pm on weekdays', 'block off 8:30-4 monday to friday', 'i work 9 to 5', 'I work from 7am until 3:30pm on tuesdays', 'no more blocked hours', 'unblock my hours', "don't schedule anything while i'm at work", 'stop planning tasks during work']) {
       expect(looksLikeInstruction(order), order).toBe(true)
     }
   })
@@ -37,18 +37,25 @@ describe('an instruction', () => {
     expect(says).toContain('Tue 2026-12-01.')
   })
 
-  it('sets work hours with an undo that puts the old ones back', () => {
+  it('blocks the hours of a job, with an undo that puts the old ones back', () => {
     const s = base()
     const legal = s.ledgers[0]
     const plan = resolveInstruction(parseInstruction(`{"kind":"ops","say":"work set","ops":[{"op":"work","days":[1,2,3,4,5],"start":"07:00","end":"16:00","ledgers":["${legal.code}"]}]}`)!, s, now, () => 'r1')
     expect(plan.kind).toBe('steps')
-    expect(plan.steps[0]).toMatchObject({ scope: 'settings', says: `Work Monday to Friday, 7 AM to 4 PM; work ledgers ${legal.code}` })
+    expect(plan.steps[0]).toMatchObject({ scope: 'settings', says: 'Blocked Monday to Friday, 7 AM to 4 PM' })
     const after = apply(s, plan.steps[0].actions)
     expect(after.settings.calendar.work.hours[1]).toEqual([{ start: 420, end: 960 }])
     expect(after.settings.calendar.work.hours[0]).toEqual([])
     expect(after.settings.calendar.work.ledgerIds).toEqual([legal.id])
     const back = apply(after, plan.steps[0].undo)
     expect(back.settings.calendar.work).toEqual(s.settings.calendar.work)
+    expect(back.settings.calendar.hours).toEqual(s.settings.calendar.hours)
+    // What becomes of the tasks of the job, only where the line says it.
+    const way = (tasks: unknown) => resolveInstruction({ kind: 'ops', ops: [{ op: 'work', days: [1], start: '09:00', end: '17:00', tasks, ledgers: [legal.code] }] }, s, now, () => 'r1').steps[0]
+    expect(way('inside').says).toBe(`Blocked Mon, 9 AM to 5 PM; only tasks of ${legal.code} are planned in them`)
+    expect(way('off').says).toBe(`Blocked Mon, 9 AM to 5 PM; ${legal.code} left off the plan`)
+    expect(apply(s, way('off').actions).settings.calendar.work.tasks).toBe('off')
+    expect(apply(s, way('whatever').actions).settings.calendar.work.tasks).toBe('around')
   })
 
   it('makes a daily recipe and a key recipe, and says when the key is already taken', () => {
@@ -73,7 +80,31 @@ describe('an instruction', () => {
     const cal = resolveInstruction({ kind: 'ops', ops: [{ op: 'calendar', ask: 'block friday afternoon for dance' }] }, s, now, () => 'x')
     expect(cal).toMatchObject({ kind: 'steps', calendarAsk: 'block friday afternoon for dance', steps: [] })
     const bad = resolveInstruction({ kind: 'ops', ops: [{ op: 'work', days: [], start: '9', end: 'x' }, { op: 'launch' }] }, s, now, () => 'x')
-    expect(bad).toMatchObject({ kind: 'none', refused: ['work hours I could not read'] })
+    expect(bad).toMatchObject({ kind: 'none', refused: ['blocked hours I could not read'] })
+  })
+
+  it('no hours are blocked any more when the clerk hears so, and nothing is lost of what was', () => {
+    let s = apply(base(), resolveInstruction({ kind: 'ops', ops: [{ op: 'work', days: [1, 2, 3, 4, 5], start: '09:00', end: '18:00' }] }, base(), now, () => 'x').steps[0].actions)
+    const plan = resolveInstruction({ kind: 'ops', ops: [{ op: 'work', days: [] }] }, s, now, () => 'x')
+    expect(plan.steps.map((x) => x.says)).toEqual(['No hours blocked any more'])
+    const was = s.settings.calendar.work
+    s = apply(s, plan.steps[0].actions)
+    expect(s.settings.calendar.work.hours.flat()).toEqual([])
+    expect(apply(s, plan.steps[0].undo).settings.calendar.work).toEqual(was)
+  })
+
+  it('a Saturday worked is blocked by the usual hours and said with them, and undone it is free again', () => {
+    let s = apply(base(), resolveInstruction({ kind: 'ops', ops: [{ op: 'work', days: [1, 2, 3, 4, 5], start: '09:00', end: '18:00' }] }, base(), now, () => 'x').steps[0].actions)
+    const saturday = (off: boolean) => resolveInstruction({ kind: 'ops', ops: [{ op: 'dayOff', date: '2026-11-21', off }] }, s, now, () => 'x')
+    const plan = saturday(false)
+    expect(plan.steps[0].says).toBe('Blocked on Saturday, 9 AM to 6 PM')
+    expect(plan.steps[0].undo).toEqual([{ type: 'calendar/work-day', day: '2026-11-21', off: true }])
+    expect(saturday(true).steps[0]).toMatchObject({ says: 'A day off: nothing blocked on Saturday', undo: [{ off: true }] })
+    // A day of the week's own goes back to its hours, and tomorrow is said so.
+    expect(resolveInstruction({ kind: 'ops', ops: [{ op: 'dayOff', date: '2026-11-18', off: true }] }, s, now, () => 'x').steps[0]).toMatchObject({ says: 'A day off: nothing blocked tomorrow', undo: [{ off: false }] })
+    s = base()
+    s.settings.calendar.work.hours = Array.from({ length: 7 }, () => [])
+    expect(saturday(false)).toMatchObject({ kind: 'none', refused: ['a work day on Saturday: no hours are blocked in your week yet'] })
   })
 
   it('is done, asked about or refused by its kind, as the permissions say', () => {
@@ -411,7 +442,7 @@ describe('a recipe', () => {
   })
 
   it('runs on workdays from the schedule, not on holidays unless kept', () => {
-    const cal = { ...base().settings.calendar, work: { hours: [[], ...Array.from({ length: 5 }, () => [{ start: 420, end: 960 }]), []], ledgerIds: [], usHolidays: true } }
+    const cal = { ...base().settings.calendar, work: { hours: [[], ...Array.from({ length: 5 }, () => [{ start: 420, end: 960 }]), []], tasks: 'around' as const, ledgerIds: [], usHolidays: true } }
     const thanksgiving = Date.parse('2026-11-26T18:00:00Z')
     const friday = Date.parse('2026-11-27T18:00:00Z')
     const saturday = Date.parse('2026-11-28T18:00:00Z')

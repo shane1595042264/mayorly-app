@@ -51,11 +51,12 @@ describe('the welcome on the phone', () => {
     toStep('first')
     expect(state.ledgers).toHaveLength(3)
   })
-  it('starts a ledger called Work for a job by day that nothing was picked for', () => {
+  it('starts a ledger called Work for a job by day that nothing was picked for, where its tasks are planned in its hours', () => {
     openWelcome()
     pickOffer('Home', true)
     toStep('hours')
-    act({ type: 'settings/update', patch: { calendar: withHours(state, 'job')! } })
+    const job = withHours(state, 'job')!
+    act({ type: 'settings/update', patch: { calendar: { ...job, work: { ...job.work, tasks: 'inside' } } } })
     expect(state.settings.calendar.work.ledgerIds).toEqual([])
     toStep('first')
     expect(state.ledgers.map((l) => l.name)).toEqual(['Work', 'Home'])

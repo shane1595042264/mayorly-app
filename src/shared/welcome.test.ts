@@ -57,8 +57,17 @@ describe('the welcome\'s choices', () => {
     const own = { ...s, settings: { ...s.settings, calendar: { ...s.settings.calendar, hours: [[], [], [], [], [], [], [{ start: 60, end: 120 }]] } } }
     expect(hoursNow(own)).toBeNull()
   })
-  it('asks what a job by day is filed under where nothing says it, and starts a ledger called Work for it', () => {
-    const job = (s: MayorlyState) => run(s, { type: 'settings/update', patch: { calendar: withHours(s, 'job')! } })
+  it('blocks the hours of a job by day and asks nothing more, since nothing is planned in them', () => {
+    const fresh = firstRunState(NOW, ctx.newId)
+    const s = run(fresh, { type: 'settings/update', patch: { calendar: withHours(fresh, 'job')! } })
+    expect(s.settings.calendar.work.tasks).toBe('around')
+    expect(jobChoices(s, { offers: ['Home'], own: [] })).toEqual([])
+    expect(run(s, ...setUp(s, { ...NOTHING_PICKED, offers: ['Home'] }, () => 'plant', ctx.newId)).ledgers.map((l) => l.name)).toEqual(['Home'])
+    // The evening is theirs as the choice has it: nothing is made longer.
+    expect(hoursNow(s)).toBe('job')
+  })
+  it('asks what a job by day is filed under where its tasks are planned in its hours and nothing says which, and starts a ledger called Work for it', () => {
+    const job = (s: MayorlyState) => run(s, { type: 'settings/update', patch: { calendar: ((c) => ({ ...c, work: { ...c.work, tasks: 'inside' as const } }))(withHours(s, 'job')!) } })
     const icon = () => 'plant'
     const make = (s: MayorlyState, picked: Partial<typeof NOTHING_PICKED>) => run(s, ...setUp(s, { ...NOTHING_PICKED, ...picked }, icon, ctx.newId))
     const fresh = job(firstRunState(NOW, ctx.newId))

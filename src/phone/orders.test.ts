@@ -76,7 +76,7 @@ describe('an instruction typed on the phone', () => {
     allow('auto', 'ask')
     const was = monday()
     await giveOrder('set work hours', says({ kind: 'ops', say: '', ops: [WORK] }))
-    expect(here.toasts[0].text).toContain('Work Monday to Friday')
+    expect(here.toasts[0].text).toContain('Blocked Monday to Friday')
     here.toasts[0].undo!()
     expect(monday()).toEqual(was)
     await giveOrder('every workday add Water the ferns', says({ kind: 'ops', say: '', ops: [FERNS] }))

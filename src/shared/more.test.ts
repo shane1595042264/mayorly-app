@@ -321,7 +321,7 @@ describe('doing it', () => {
     const w = world()
     expect(w.run({ do: [{ op: 'settings', timer: { focus_min: 45 }, computer: { sound: false } }] })).toBe('Focus: 45 min. Sound: off')
     expect(w.s.settings).toMatchObject({ focusMin: 45, sound: false })
-    expect(w.run({ do: [{ op: 'settings', calendar: { work_hours: { monday: ['9:00-12:00', '13:00 to 17:00'], Tue: '09:00-17:00' } } }] })).toBe('Work hours: Mon, 9 AM to 12 PM and 1 PM to 5 PM; Tue, 9 AM to 5 PM; Wed to Sun, none')
+    expect(w.run({ do: [{ op: 'settings', calendar: { work_hours: { monday: ['9:00-12:00', '13:00 to 17:00'], Tue: '09:00-17:00' } } }] })).toBe('Blocked hours: Mon, 9 AM to 12 PM and 1 PM to 5 PM; Tue, 9 AM to 5 PM; Wed to Sun, none')
     expect(w.run({ do: [{ op: 'settings', computer: { text_size: { deck: 120 } } }] })).toBe('Text in the deck: 120%')
     expect(w.run({ do: [{ op: 'settings', timer: { focus_min: 900 } }] })).toBe('Focus can be 1 to 180 min')
     expect(w.run({ do: [{ op: 'settings', voice: { how_sure: 'careful' } }] })).toBe('How sure voice must be: careful')
@@ -386,7 +386,7 @@ describe('doing it', () => {
 
   it('puts a setting where it belongs that came without its group', () => {
     const w = world()
-    expect(w.run({ do: [{ op: 'settings', work_hours: { friday: ['09:00-15:00'] }, 'timer.long_rest_every': 3, tips: { on: false } }] })).toBe('A long rest after every 3 blocks. Work hours: Mon to Thu, none; Fri, 9 AM to 3 PM; Sat and Sun, none. Tips: off')
+    expect(w.run({ do: [{ op: 'settings', work_hours: { friday: ['09:00-15:00'] }, 'timer.long_rest_every': 3, tips: { on: false } }] })).toBe('A long rest after every 3 blocks. Blocked hours: Mon to Thu, none; Fri, 9 AM to 3 PM; Sat and Sun, none. Tips: off')
     expect(w.s.settings).toMatchObject({ longRestEvery: 3, tips: { on: false } })
   })
 
@@ -439,7 +439,7 @@ describe('doing it', () => {
   it('takes several days off in a row', () => {
     expect(world().run({ do: [{ op: 'day_off', day: '2027-01-01', to: '2027-02-15' }] })).toBe('That is more than a month. Say it a month at a time')
     const w = world()
-    // Nobody has set work hours here, so the days are kept free by an event each.
+    // Nobody has blocked any hours here, so the days are kept free by an event each.
     expect(w.run({ do: [{ op: 'day_off', day: '2026-12-28', to: '2026-12-30' }] })).toBe('Mon to Dec 30: kept free')
     const free = () => w.s.calendar.events.filter((e) => e.title === 'Day off').map((e) => [e.start, e.end])
     expect(free()).toEqual([28, 29, 30].map((day) => [at(`2026-12-${day}T00:00`), at(`2026-12-${day + 1}T00:00`)]))
@@ -448,8 +448,8 @@ describe('doing it', () => {
     expect(free()).toHaveLength(3)
     expect(w.run({ do: [{ op: 'day_off', day: '2026-12-29', off: false }] })).toBe('Tue: not kept free any more')
     expect(free()).toHaveLength(2)
-    expect(w.run({ do: [{ op: 'day_off', day: '2026-12-31', off: false }] })).toBe('Dec 31: a work day, once you have set your work hours')
-    // With work hours it is those that are off.
+    expect(w.run({ do: [{ op: 'day_off', day: '2026-12-31', off: false }] })).toBe('Dec 31: a work day, once you have blocked your hours at work')
+    // With blocked hours it is those that are off.
     w.run({ do: [{ op: 'settings', calendar: { work_hours: { friday: ['09:00-17:00'] } } }] })
     expect(w.run({ do: [{ op: 'day_off', day: '2026-12-25' }] })).toBe('Fri: no work')
     expect(free()).toHaveLength(2)
@@ -583,7 +583,7 @@ describe('what an AI gets wrong', () => {
     expect(w.couch('Chess').notes).toBe('A page of openings\nWatch the endgame video')
     expect(w.run({ do: [{ op: 'add_couch', title: 'Hades', start: true }] })).toBe('On the couch list: Hades. No coin to start it')
     expect(w.run({ do: [{ op: 'add', title: 'Call Ana', start: true }] })).toBe('New in the tray: Call Ana, on the desk now')
-    expect(w.run({ do: [{ op: 'add_ledger', name: 'Garden', work: true, pays_coins: false }] })).toMatch(/^A new ledger: Garden \(\w+\), planned in work hours, which pays no coins$/)
+    expect(w.run({ do: [{ op: 'add_ledger', name: 'Garden', work: true, pays_coins: false }] })).toMatch(/^A new ledger: Garden \(\w+\), for work, which pays no coins$/)
   })
 
   it('sells nothing for nothing', () => {

@@ -426,7 +426,7 @@ const codeFree = (s: MayorlyState, code: string, self?: string) => {
   if (taken) throw new ToolError(`The code ${c} is ${taken.name}'s. Pick another.`)
   return c
 }
-/** Whether a ledger is work: the planner puts its entries in work hours and nothing else there. */
+/** Whether a ledger is work: what becomes of its entries on the plan is the calendar's `work_tasks`. */
 function setWork(d: Draft, id: string, work: boolean | undefined) {
   if (work === undefined) return
   const cal = d.s.settings.calendar
@@ -754,7 +754,7 @@ export function setWorkDay(d: Draft, day: string, off: boolean) {
   parseTime(day, zoneOf(d.s))
   d.do({ type: 'calendar/work-day', day, off })
   const has = d.s.settings.calendar.work.hours.some((x) => x.length)
-  return { summary: `${day} is ${off ? 'a day off work' : 'a work day again'}.${has ? '' : ' No work hours are set yet, so it changes nothing until they are (mayorly_update_settings).'}`, day, off }
+  return { summary: `${day} is ${off ? 'a day off work' : 'a work day again'}.${has ? '' : ' No hours are blocked yet, so it changes nothing until they are (mayorly_update_settings).'}`, day, off }
 }
 
 export function outsideCalendar(d: Draft, id: string, p: { label?: string; keep_titles?: boolean; remove?: boolean }) {

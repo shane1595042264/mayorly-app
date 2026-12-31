@@ -47,7 +47,7 @@ describe('work time', () => {
   const cal = (over: Partial<CalendarSettings['work']> = {}): CalendarSettings => ({
     ...DEFAULT_SETTINGS.calendar,
     tz: 'America/Chicago',
-    work: { hours: [[], ...Array.from({ length: 5 }, () => [{ start: 7 * 60, end: 16 * 60 }]), []], ledgerIds: [], usHolidays: true, ...over },
+    work: { hours: [[], ...Array.from({ length: 5 }, () => [{ start: 7 * 60, end: 16 * 60 }]), []], tasks: 'around', ledgerIds: [], usHolidays: true, ...over },
   })
   // Monday 2026-11-23, noon in Chicago; that week has Thanksgiving on Thursday.
   const monday = Date.parse('2026-11-23T18:00:00Z')
@@ -65,8 +65,20 @@ describe('work time', () => {
     expect(days(workWindowsFor(cal({ usHolidays: false }), [], monday, 4))).toContain('2026-11-26')
   })
 
+  it('has the usual hours on a day of none that is worked all the same', () => {
+    const saturday = Date.parse('2026-11-28T18:00:00Z')
+    const on = [{ day: '2026-11-28', off: false, at: 1 }, { day: '2026-11-29', off: false, at: 1 }]
+    expect(days(workWindowsFor(cal(), on, saturday, 1))).toEqual(['2026-11-28', '2026-11-29'])
+    // By its Friday, however the other days are.
+    const week = [[], ...Array.from({ length: 4 }, () => [{ start: 420, end: 960 }]), [{ start: 480, end: 720 }], []]
+    expect(workOn(cal({ hours: week }), on, saturday)).toMatchObject({ hours: [{ start: 480, end: 720 }], scheduled: true, off: false })
+    expect(workOn(cal(), [{ day: '2026-11-28', off: true, at: 2 }], saturday)).toMatchObject({ hours: [], scheduled: false, off: true })
+    expect(workOn(cal(), [], saturday)).toMatchObject({ hours: [], scheduled: false, off: false })
+    expect(workOn(cal({ hours: [[], [], [], [], [], [], []] }), on, saturday)).toMatchObject({ hours: [], scheduled: false })
+  })
+
   it('is nothing without a schedule', () => {
-    expect(workWindowsFor({ ...cal(), work: { hours: [[], [], [], [], [], [], []], ledgerIds: [], usHolidays: true } }, [], monday, 6)).toEqual([])
+    expect(workWindowsFor({ ...cal(), work: { hours: [[], [], [], [], [], [], []], tasks: 'around', ledgerIds: [], usHolidays: true } }, [], monday, 6)).toEqual([])
   })
 })
 

@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { usualTimesSaid, type HoursWindow, type MayorlyState, type PlanMode, type WorkSchedule } from '@core/index'
-import { firstWeekday } from '../../../shared/daylayout'
+import { BLOCKED_HELP, firstWeekday, WORK_TASKS, WORK_TASKS_HELP } from '../../../shared/daylayout'
 import { usHolidaysHere } from '../../../shared/region'
 import { bridge } from '../bridge'
 import { keyLabel, keysFor } from '../lib/keymap'
 import { useLeave } from '../lib/useLeave'
 import { dispatch } from '../store'
 
-// How the calendar is planned: your hours, your job's hours, session lengths, range and
+// How the calendar is planned: the blocked hours, your hours, session lengths, range and
 // mode. The same fields in Settings and in the Calendar tab's own panel.
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -80,7 +80,7 @@ function usePlan(s: MayorlyState) {
   const set = (patch: Partial<typeof c>) => dispatch({ type: 'settings/update', patch: { calendar: { ...c, ...patch } } })
   const setWork = (patch: Partial<WorkSchedule>) => {
     const work = { ...c.work, ...patch }
-    // The first work day: the ledgers for paid work are the likely work ledgers.
+    // The first day blocked: the ledgers for paid work are the likely work ledgers.
     if (patch.hours && work.ledgerIds.length === 0 && !c.work.hours.some((d) => d.length)) work.ledgerIds = s.ledgers.filter((l) => l.pays === false).map((l) => l.id)
     // And nobody has been asked about the holidays yet: they are days off by themselves in the US alone.
     if (patch.hours && !c.work.hours.some((d) => d.length) && !usHolidaysHere(region)) work.usHolidays = false
@@ -92,10 +92,10 @@ function usePlan(s: MayorlyState) {
 
 /** What each part is for, in words: the Calendar tab shows it over the part, Settings beside it. */
 export const PLAN_HELP = {
-  work: "Your job's hours. The clerk plans only entries from the work ledgers here, and nothing else. You can still work on anything, any time. To take a day off, click that day's work on the calendar.",
+  work: `${BLOCKED_HELP} To free a single day, click its blocked hours on the calendar.`,
   hours: (s: MayorlyState) => {
     const c = s.settings.calendar
-    return `When the clerk may plan your own entries${c.work.hours.some((d) => d.length > 0) ? ', outside work' : ''}. Kept in ${c.tz || "this machine's zone"} and synced with the account.`
+    return `When the clerk may plan your own entries${c.work.hours.some((d) => d.length > 0) ? ', outside the blocked hours' : ''}. Kept in ${c.tz || "this machine's zone"} and synced with the account.`
   },
   sessions: "Planned time is sessions, not pomodoros, back to back. The clerk picks each entry's length between these when it files it; an entry without an estimate gets the shortest.",
 }
@@ -108,10 +108,19 @@ export function WorkFields({ s }: { s: MayorlyState }) {
   const toggleLedger = (id: string) => setWork({ ledgerIds: c.work.ledgerIds.includes(id) ? c.work.ledgerIds.filter((x) => x !== id) : [...c.work.ledgerIds, id] })
   return (
     <>
-      <HoursGrid name="Work" hours={c.work.hours} onChange={(hours) => setWork({ hours })} fresh={{ start: 7 * 60, end: 16 * 60 }} />
+      <HoursGrid name="Blocked" hours={c.work.hours} onChange={(hours) => setWork({ hours })} fresh={{ start: 9 * 60, end: 17 * 60 }} />
       {hasWork && (
         <>
-          <div className="work-ledgers" role="group" aria-label="Work ledgers">
+          <div className="field blocked-work">
+            <span className="field-label caps">Tasks for work</span>
+            <div className="seg" role="radiogroup" aria-label="Where tasks for work are planned">
+              {WORK_TASKS.map(([tasks, label]) => (
+                <button key={tasks} type="button" role="radio" aria-checked={c.work.tasks === tasks} className={c.work.tasks === tasks ? 'on' : ''} onClick={() => setWork({ tasks })}>{label}</button>
+              ))}
+            </div>
+            <span className="field-help">{WORK_TASKS_HELP[c.work.tasks]}</span>
+          </div>
+          {c.work.tasks !== 'around' && <div className="work-ledgers" role="group" aria-label="Work ledgers">
             <span className="field-label caps">Work ledgers</span>
             <div className="chips">
               {s.ledgers.map((l) => (
@@ -120,14 +129,14 @@ export function WorkFields({ s }: { s: MayorlyState }) {
                 </button>
               ))}
             </div>
-            {c.work.ledgerIds.length === 0 && <span className="field-help">None chosen: work time stays empty on the plan.</span>}
-          </div>
+            {c.work.ledgerIds.length === 0 && <span className="field-help">{c.work.tasks === 'inside' ? 'None chosen: the blocked hours stay empty on the plan.' : 'None chosen: everything is planned.'}</span>}
+          </div>}
           <label className="check">
             <input type="checkbox" checked={c.work.usHolidays} onChange={(e) => setWork({ usHolidays: e.target.checked })} />
             <span className="check-box" aria-hidden />
-            <span>No work on US federal holidays</span>
+            <span>Nothing blocked on US federal holidays</span>
           </label>
-          {!usHolidaysHere(here) && <p className="field-help">Holidays of other countries are not known here. Mark a day off by hand: click its work on the calendar{offKey && `, or press ${offKey} with that day picked`}.</p>}
+          {!usHolidaysHere(here) && <p className="field-help">Holidays of other countries are not known here. Free a day by hand: click its blocked hours on the calendar{offKey && `, or press ${offKey} with that day picked`}.</p>}
         </>
       )}
     </>
@@ -193,8 +202,8 @@ export function PlanFields({ s }: { s: MayorlyState }) {
 export function PlanSettings({ s }: { s: MayorlyState }) {
   return (
     <div className="plan-settings">
-      <div data-setting="work schedule, work hours, job, holidays, day off">
-        <h4 className="field-label caps">Work</h4>
+      <div data-setting="blocked hours, work schedule, work hours, job, holidays, day off, busy, do not schedule, nothing planned, keep free">
+        <h4 className="field-label caps" title={BLOCKED_HELP}>Blocked hours</h4>
         <p className="field-help">{PLAN_HELP.work}</p>
         <WorkFields s={s} />
       </div>

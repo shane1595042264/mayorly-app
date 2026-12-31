@@ -165,7 +165,8 @@ export const KNOBS: Record<string, Knob> = {
     put: (s, v) => ({ calendar: { ...s.calendar, sessionMax: Number(v), sessionMin: Math.min(Number(v), s.calendar.sessionMin) } }),
   },
   'calendar.asTaken': { title: 'Plan by how long things really take', area: 'calendar', is: on, words: 'calendar, estimate, usual length, longer than I think, twice as long, realistic, schedule' },
-  'calendar.work.usHolidays': { title: 'US holidays off', area: 'calendar', is: on, words: 'calendar, work, federal, days off' },
+  'calendar.work.usHolidays': { title: 'US holidays off', area: 'calendar', is: on, words: 'calendar, work, federal, days off, blocked hours' },
+  'calendar.work.tasks': { title: 'Tasks for work on the plan', area: 'calendar', is: one([['around', 'Around the blocked hours'], ['inside', 'In the blocked hours'], ['off', 'Not planned']]), words: 'calendar, job, work hours, blocked hours, schedule' },
   birthdays: { title: "Birthdays from this Mac's Contacts", area: 'calendar', is: on, words: 'calendar, contacts, address book', only: 'mac' },
 
   'clerk.createLedgers': { title: 'Clerk: may start a ledger', area: 'clerk', is: on, words: 'ai, new ledger, list' },
@@ -319,7 +320,8 @@ export const DEEDS: Record<string, Deed> = {
     act: (s, now) => {
       const cal = { ...s.settings.calendar, tz: s.settings.calendar.tz || machineZone() }
       const is = workOn(cal, s.calendar.workMarks, now)
-      return is.scheduled || is.off ? { type: 'calendar/work-day', day: dayKey(now, cal.tz), off: !is.off } : 'No work hours are set for today'
+      // A day with none of its own, such as a Saturday, is worked by the usual ones.
+      return is.scheduled || is.off || cal.work.hours.some((d) => d.length) ? { type: 'calendar/work-day', day: dayKey(now, cal.tz), off: is.scheduled && !is.off } : 'No hours are blocked'
     },
   },
   'do:sort': { title: 'Sort the tray', group: 'Desk', words: 'clerk, inbox, file, auto-classify, ai', shell: 'sort' },
@@ -364,7 +366,7 @@ export const DEEDS: Record<string, Deed> = {
   'at:keys': area('Hotkeys', 'keys', 'shortcuts, tips'),
   'at:account': area('Account and data', 'account', 'sign in, sync, export, version'),
 
-  'spot:work': spot('Work hours', 'calendar', 'job, schedule, office hours, work ledgers'),
+  'spot:work': spot('Blocked hours', 'calendar', 'work hours, job, schedule, office hours, work ledgers, busy, do not schedule, nothing planned, keep free'),
   'spot:hours': spot('Your hours', 'calendar', 'available, free time, evenings, weekend'),
   'spot:feed': spot('Your plan in Google Calendar', 'calendar', 'subscribe, address, ics, export the plan', 'app'),
   'spot:outside': spot('Outside calendars', 'calendar', 'google calendar, connect, sign in, ics, ical, outlook', 'app'),

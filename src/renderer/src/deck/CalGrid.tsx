@@ -4,7 +4,7 @@ import { birthdayIndex, birthdaysOn, span, type CalBlock, type Entry, type Exter
 import { comesText, type EventOn } from '@core/calevents'
 import { dayAt } from '@core/when'
 import {
-  dateOf, DAY, DAY_MIN, hourLabel, hoursOn, layoutDay, MIN, minuteOn, openingMinute, rangeLabel, shortDate, timeLabel, timeOn, wallMinutes, weekdayShort, workedMs, type Placed, type Worked,
+  blockedWords, dateOf, DAY, DAY_MIN, hourLabel, hoursOn, layoutDay, MIN, minuteOn, openingMinute, rangeLabel, shortDate, timeLabel, timeOn, wallMinutes, weekdayShort, workedMs, type Placed, type Worked,
 } from '../../../shared/daylayout'
 import { dayKey } from '../../../shared/windows'
 import { ArtIcon } from '../lib/Pixel'
@@ -88,6 +88,7 @@ export function CalGrid({ s, now, days, ends, today, items, worked, nameOf, sel,
   const grid = useRef<HTMLDivElement>(null)
   const placed = useMemo(() => days.map((d, i) => layoutDay(items.filter((it) => it.end > d && it.start < ends[i]), d, ends[i], tz)), [items, days, ends, tz])
   const hours = days.map((d) => hoursOn(s, d, tz))
+  const blocked = blockedWords(s)
   const ribbon = cal.external.filter((x) => x.allDay && x.end > days[0] && x.start < ends[6])
   // Birthdays from Contacts on a Mac or an iPhone (core/birthdays.ts), every device's, each person once.
   const births = useMemo(() => birthdayIndex(s.birthdays), [s.birthdays])
@@ -213,8 +214,8 @@ export function CalGrid({ s, now, days, ends, today, items, worked, nameOf, sel,
                 <span key={x.id} className="cal-allday" title={x.title}>{x.title}</span>
               ))}
               {hours[i].scheduled && hours[i].off && (
-                <button type="button" className="cal-workoff" title="Put work back on this day" onClick={() => setWorkDay(d, tz, false)} {...tip('cal.dayOff', 'work back on the day you are on; h and l pick the day')}>
-                  <ArrowCounterClockwise size={10} /> {hours[i].holiday ?? 'No work'}
+                <button type="button" className="cal-workoff" title="Block this day again" onClick={() => setWorkDay(d, tz, false)} {...tip('cal.dayOff', 'blocks the day you are on again; h and l pick the day')}>
+                  <ArrowCounterClockwise size={10} /> {hours[i].holiday ?? blocked.free}
                 </button>
               )}
             </div>
@@ -231,8 +232,8 @@ export function CalGrid({ s, now, days, ends, today, items, worked, nameOf, sel,
             {hours[i].work.map((h, n) => (
               <div key={`w${n}`} className="cal-work" style={{ top: px(h.start), height: px(h.end - h.start) }}>
                 {n === 0 && (
-                  <button type="button" className="cal-work-tag caps" title="Work. Click for no work this day; only work entries are planned here." onClick={() => setWorkDay(d, tz, true)} {...tip('cal.dayOff', 'no work on the day you are on; h and l pick the day')}>
-                    Work <X size={9} />
+                  <button type="button" className="cal-work-tag caps" title={blocked.tip} onClick={() => setWorkDay(d, tz, true)} {...tip('cal.dayOff', 'frees the day you are on; h and l pick the day')}>
+                    {blocked.tag} <X size={9} />
                   </button>
                 )}
               </div>

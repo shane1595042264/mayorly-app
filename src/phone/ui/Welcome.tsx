@@ -331,7 +331,7 @@ function Hours() {
       </div>
       {jobs.length > 0 && (
         <>
-          <p className="welc-note">Where do the tasks of the job go? From 9 to 5 only those are planned.</p>
+          <p className="welc-note">Where do the tasks of the job go? From 9 to 5 only those are planned, as you have it in Settings.</p>
           <div className="welc-try" role="radiogroup" aria-label="Where do the tasks of the job go?">
             {jobs.map((x) => (
               <button key={x} type="button" role="radio" aria-checked={x === jobNow(jobs, job)} className={`btn ${x === jobNow(jobs, job) ? 'white' : ''}`} onClick={() => { tap(); pickJob(x) }}>

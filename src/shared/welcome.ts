@@ -55,7 +55,7 @@ const at = (from: number, to: number): HoursWindow[] => [{ start: from * 60, end
 /** A window on each weekday, and one on Saturday and Sunday. */
 const week = (weekday: HoursWindow[], weekend: HoursWindow[]) => [weekend, weekday, weekday, weekday, weekday, weekday, weekend].map((d) => d.map((w) => ({ ...w })))
 
-/** When Mayorly may plan, as one choice. `work`: hours of a job, where only what is in the Work ledger is planned. */
+/** When Mayorly may plan, as one choice. `work`: the hours of a job, where nothing is planned. */
 export interface HoursChoice {
   id: string
   title: string
@@ -65,7 +65,7 @@ export interface HoursChoice {
 }
 export const HOURS: readonly HoursChoice[] = [
   { id: 'days', title: 'Weekdays, 9 to 5', says: 'Everything by day, evenings and weekends free.', hours: week(at(9, 17), []) },
-  { id: 'job', title: 'A job by day', says: 'Work from 9 to 5, all the rest in the evening and on weekends.', hours: week(at(18, 21), at(10, 18)), work: week(at(9, 17), []) },
+  { id: 'job', title: 'A job by day', says: 'Nothing is planned from 9 to 5. It all goes into the evening and the weekend.', hours: week(at(18, 21), at(10, 18)), work: week(at(9, 17), []) },
   { id: 'evenings', title: 'Evenings and weekends', says: 'From 6 to 9, and by day on Saturday and Sunday.', hours: week(at(18, 21), at(10, 18)) },
   { id: 'all', title: 'Any day, any time', says: 'From 9 in the morning to 9 at night, all week.', hours: week(at(9, 21), at(9, 21)) },
 ]
@@ -97,12 +97,12 @@ const called = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toL
 export const JOB_LEDGER = 'Work'
 
 /**
- * In the hours of a job only what is filed for it is planned. Where a job by day was chosen and nothing there or picked
+ * Where the job's tasks are planned in its hours, somebody has to say which those are. A job by day was chosen and nothing there or picked
  * says which ledger that is, these are what to choose from: one called Work first, which is started for it, then the
  * others. Empty where there is nothing to ask.
  */
 export function jobChoices(s: Pick<MayorlyState, 'settings' | 'ledgers'>, { offers, own }: Pick<Picked, 'offers' | 'own'>): string[] {
-  if (hoursNow(s) !== 'job' || withHours(s, 'job')!.work.ledgerIds.length) return []
+  if (hoursNow(s) !== 'job' || s.settings.calendar.work.tasks !== 'inside' || withHours(s, 'job')!.work.ledgerIds.length) return []
   const names = [...s.ledgers.map((l) => l.name), ...offers, ...own.map((o) => o.name.trim())].filter((x, i, all) => all.findIndex((y) => called(x, y)) === i)
   return names.some((x) => called(x, JOB_LEDGER)) ? [] : [...(names.length < LEDGER_CAP ? [JOB_LEDGER] : []), ...names]
 }

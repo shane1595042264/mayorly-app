@@ -12,9 +12,9 @@ import { addDays, dateOf, DAY, DAY_MIN, format, type Worked } from '../shared/da
 // plan could not do.
 
 export {
-  addDays, atMinutes, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, firstWeekday, fromFields, hasWork, hourLabel, hoursOn, instantsAt, layoutDay, lengthLabel, MIN, minuteOn,
+  addDays, atMinutes, BLOCKED_HELP, blockedWords, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, firstWeekday, fromFields, hasWork, hourLabel, hoursOn, instantsAt, layoutDay, lengthLabel, MIN, minuteOn,
   newEventTimes, openingMinute, rangeLabel, runningOn, shortDate, SLOT_MIN, shownTwice, startEntry, timeLabel, toFields, troubles, wallMinutes, wallTimeLabel, weekDays, weekdayNames, weekdayShort, weekStart, whenLabel, workedDay, workedMs,
-  zoneAt, type Placed, type Trouble, type Worked,
+  WORK_TASKS, WORK_TASKS_HELP, zoneAt, type Placed, type Trouble, type Worked,
 } from '../shared/daylayout'
 
 // ------------------------------------------------------------------ how the page says them

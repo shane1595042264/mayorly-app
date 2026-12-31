@@ -308,7 +308,7 @@ describe('what a day holds', () => {
     const [lease, notary] = w.s.entries
     w.run({ type: 'entry/update', id: notary.id, patch: { due: at(2026, 12, 20, 12) } })
     const cal = w.s.settings.calendar
-    const job = { ...cal, work: { ...cal.work, hours: cal.hours.map(() => [{ start: 9 * 60, end: 17 * 60 }]), ledgerIds: [lease.ledgerId!, notary.ledgerId!] } }
+    const job = { ...cal, work: { ...cal.work, hours: cal.hours.map(() => [{ start: 9 * 60, end: 17 * 60 }]), tasks: 'inside' as const, ledgerIds: [lease.ledgerId!, notary.ledgerId!] } }
     const plan = (workTime: { start: number; end: number }[]): MayorlyState => ({
       ...w.s,
       settings: { ...w.s.settings, calendar: job },
@@ -322,7 +322,10 @@ describe('what a day holds', () => {
     const after = troubles(plan([{ start: at(2026, 12, 20, 13), end: at(2026, 12, 20, 17) }]), now)
     expect(after.late.map((t) => !!t.noWork)).toEqual([true])
     expect(after.waiting.map((t) => !!t.noWork)).toEqual([false])
-    // Without a work schedule, nothing is work.
+    // Planned around the blocked hours, as it is by itself, it waits for a longer plan like all else.
+    const around = troubles({ ...plan([]), settings: { ...w.s.settings, calendar: { ...job, work: { ...job.work, tasks: 'around' } } } }, now)
+    expect([...around.late, ...around.waiting].some((t) => t.noWork)).toBe(false)
+    // With nothing blocked, nothing is work.
     const plain = troubles({ ...plan([]), settings: w.s.settings }, now)
     expect([...plain.late, ...plain.waiting].some((t) => t.noWork)).toBe(false)
   })

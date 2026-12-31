@@ -167,11 +167,13 @@ export function loadOf(s: MayorlyState, tasks: Entry[], now: Epoch): { min: numb
   return { min: Math.round(min), guessed }
 }
 
-/** Minutes left today in your hours and your work hours, around what is on the calendar already; null where nobody has set any hours for today. */
+/** Minutes left today in your hours, around the blocked ones and what is on the calendar already; null where nobody has set any hours for today. */
 export function roomToday(s: MayorlyState, now: Epoch): number | null {
   const cal = s.settings.calendar
   const { start, end } = dayEdges(now, cal.tz)
-  const hours = clip(normalize([...windowsFor(cal, now, 0), ...workWindowsFor(cal, s.calendar.workMarks, now, 0)]), start, end)
+  const [yours, blocked] = [windowsFor(cal, now, 0), workWindowsFor(cal, s.calendar.workMarks, now, 0)]
+  // Where work is planned in the blocked hours they are room for that.
+  const hours = clip(cal.work.tasks === 'inside' ? normalize([...yours, ...blocked]) : subtract(normalize(yours), normalize(blocked)), start, end)
   if (!hours.length) return null
   const busy = normalize([
     ...eventsIn(s, now, end).filter((x) => x.entryId === null),

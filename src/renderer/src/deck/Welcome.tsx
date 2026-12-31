@@ -328,7 +328,7 @@ function Hours({ s, say }: { s: MayorlyState; say: Say }) {
       </div>
       {jobs.length > 0 && (
         <div className="wel-job" data-no-letters role="radiogroup" aria-label="Where do the tasks of the job go?">
-          <p>Where do the tasks of the job go? From 9 to 5 only those are planned.</p>
+          <p>Where do the tasks of the job go? From 9 to 5 only those are planned, as you have it in Settings.</p>
           {jobs.map((x, i) => (
             <button key={x} type="button" role="radio" aria-checked={x === job} className={x === job ? 'is-on' : ''} onClick={(e) => (letGo(e), file(x))}>
               {i + HOURS.length < 9 && <KeyCap>{i + HOURS.length + 1}</KeyCap>}

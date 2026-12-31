@@ -820,7 +820,7 @@ body:has(.toast) .cal-scroll, body.toasted .cal-scroll { padding-bottom: 110px; 
 .icon-btn::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; }
 /* The work ledgers' chips say what they are. */
 .cal-label { padding-top: 12px; padding-bottom: 0; }
-.cal-label + .cal-work-ledgers { margin-top: 6px; }
+.cal-label + :is(.cal-work-ledgers, .seg) { margin-top: 6px; }
 /* A name too long for a sheet's head is written whole at the top of its body. The head's hidden
    copy measures it. */
 .sheet-head h2.sheet-measure { position: absolute; left: 0; top: 0; flex: none; visibility: hidden; pointer-events: none; }

@@ -140,7 +140,7 @@ describe('what the plan could not do, in words', () => {
     expect(troubleWords({ ...t, kind: 'past-due' }, true, 'Fri 5 PM')).toBe('Finishes 1h 30m past its due, Fri 5 PM')
     expect(troubleWords({ ...t, kind: 'no-room' }, true, null)).toBe('No room before its due: 1h 30m still to place')
     expect(troubleWords({ ...t, kind: 'no-room' }, false, null)).toBe('1h 30m still to place')
-    expect(troubleWords({ ...t, kind: 'no-room', noWork: true }, false, null)).toBe('No work hours before the plan ends: 1h 30m still to place')
+    expect(troubleWords({ ...t, kind: 'no-room', noWork: true }, false, null)).toBe('No blocked hours before the plan ends: 1h 30m still to place')
     expect(troubles(w.s, at(2026, 6, 3, 9))).toEqual({ late: [], waiting: [] })
   })
 })

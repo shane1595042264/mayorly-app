@@ -92,7 +92,7 @@ const ledgerFields = {
   icon: z.string().max(40).optional().describe('A Phosphor icon name, such as briefcase, house, music-notes. An unknown name answers with the list.'),
   color: z.enum(LEDGER_THEMES).optional(),
   pays_coins: z.boolean().optional().describe('Off for work paid in money: its tomatoes earn no coins.'),
-  work: z.boolean().optional().describe('It is part of the job, so its entries are planned in work hours.'),
+  work: z.boolean().optional().describe('It is part of the job: work_tasks in the settings says where its entries are planned.'),
   weekly_hours: z.number().min(0).max(100).nullable().optional().describe('Hours of focus a week they would like this ledger to have. Shown beside what it had, and nothing hangs on it; null for none.'),
 }
 const heading = z.string().trim().min(1).max(40)

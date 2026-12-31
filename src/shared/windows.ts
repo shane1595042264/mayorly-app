@@ -46,20 +46,36 @@ export function dayKey(t: number, tz: string): string {
   return `${w.y}-${pad2(w.m)}-${pad2(w.d)}`
 }
 
+/** The hours of a day that has none in the week and is worked all the same: those of the last day before it that has some, as a Saturday goes by its Friday. */
+const usualHours = (week: HoursWindow[][], weekday: number): HoursWindow[] => {
+  for (let i = 1; i < 7; i++) {
+    const day = week[(weekday + 7 - i) % 7] ?? []
+    if (day.length) return day
+  }
+  return []
+}
+
 /**
  * Your job on one day: the work schedule's hours for its weekday, none on a US federal
- * holiday (when that is on) or a day you marked off; a day you put back on works again,
- * holiday or not. `day` is any instant inside it.
+ * holiday (when that is on) or a day you marked off; a day you put on works, holiday or
+ * not, and one that has no hours in the week takes the usual ones. `day` is any instant inside it.
  */
 export function workOn(cal: CalendarSettings, marks: WorkMark[] | undefined, day: number): { hours: HoursWindow[]; scheduled: boolean; holiday: string | null; off: boolean } {
   const w = wallClock(day, cal.tz)
-  const scheduled = (cal.work?.hours[w.weekday] ?? []).length > 0
+  const own = cal.work?.hours[w.weekday] ?? []
   const key = `${w.y}-${pad2(w.m)}-${pad2(w.d)}`
-  const holiday = scheduled && cal.work?.usHolidays ? usHolidayOn(key) : null
+  const holiday = own.length && cal.work?.usHolidays ? usHolidayOn(key) : null
   const mark = marks?.find((m) => m.day === key)
   const off = mark ? mark.off : holiday !== null
-  return { hours: scheduled && !off ? cal.work.hours[w.weekday] : [], scheduled, holiday, off }
+  const hours = own.length || !mark || off ? own : usualHours(cal.work?.hours ?? [], w.weekday)
+  return { hours: off ? [] : hours, scheduled: hours.length > 0, holiday, off }
 }
+
+/**
+ * What a day is marked as (`off`) to be again what it is by itself: a holiday stays off, a day with hours in the week
+ * has them, one with none has none. With no hours in the week at all it is on, for the day there are some.
+ */
+export const byItself = (cal: CalendarSettings, day: number): boolean => cal.work.hours.some((d) => d.length > 0) && !workOn(cal, undefined, day).hours.length
 
 /** Work time from the day of `from` through `days` days, absolute, sorted. */
 export function workWindowsFor(cal: CalendarSettings, marks: WorkMark[] | undefined, from: number, days: number): Interval[] {

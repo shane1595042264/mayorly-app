@@ -51,7 +51,7 @@ export function Rules({ onClose }: { onClose: () => void }) {
       <h3 className="section-title">When you tell it to do something <PremiumTag /></h3>
       <PremiumOnly part="orders">
       <p className="help setup-lead">In Capture, as you would say it: "set work to weekdays 7am to 4pm", or "every workday add Water the ferns". A line that begins with ! is always read as one.</p>
-      {allow('settings', 'Settings', 'Work hours, days off, how long a session is.')}
+      {allow('settings', 'Settings', 'Blocked hours, days off, how long a session is.')}
       {allow('recipes', 'Recipes', 'Tasks it adds on their days.')}
       </PremiumOnly>
 

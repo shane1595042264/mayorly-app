@@ -1,6 +1,6 @@
 import {
   dayTime, hourCycle, onDeskId, openFlow, saidLike, span, startAction,
-  type Action, type CalEvent, type Entry, type HoursWindow, type Id, type MayorlyState, type Overflow,
+  type Action, type CalEvent, type Entry, type HoursWindow, type Id, type MayorlyState, type Overflow, type WorkTasks,
 } from '../core/index'
 import { focusBetween } from '../core/logindex'
 import { regionWeek } from './clock'
@@ -284,9 +284,28 @@ export function hoursOn(s: MayorlyState, day: number, tz: string): { yours: Hour
   return { yours, work: w.hours, scheduled: w.scheduled, off: w.off, holiday: w.holiday }
 }
 
-/** Whether the calendar has a work schedule at all. */
+/** Whether the calendar has blocked hours at all. */
 export function hasWork(s: MayorlyState): boolean {
   return s.settings.calendar.work?.hours.some((d) => d.length > 0) ?? false
+}
+
+/** Whether the tasks of the work ledgers are planned in the blocked hours, and nothing else is: then they are called work, as they are. */
+export const workInside = (s: MayorlyState): boolean => s.settings.calendar.work.tasks === 'inside'
+
+/** What those hours are called on the calendar, what a day without them is, and what a click there does. */
+export function blockedWords(s: MayorlyState): { tag: string; free: string; tip: string; freed: (day: string) => string; back: (day: string) => string } {
+  return workInside(s)
+    ? { tag: 'Work', free: 'No work', tip: 'Only tasks of the work ledgers are planned here. Click for no work this day.', freed: (d) => `No work on ${d}`, back: (d) => `Work back on ${d}` }
+    : { tag: 'Blocked', free: 'Not blocked', tip: 'Nothing is planned here, so that you can be at work. Click to free this day.', freed: (d) => `Nothing blocked on ${d}`, back: (d) => `Blocked again on ${d}` }
+}
+
+/** What blocked hours are for, and what becomes of work: the words of both Settings. */
+export const BLOCKED_HELP = 'Nothing is planned in these hours. If you have a job, block its hours here, and your tasks go around them. You can still work on anything, any time.'
+export const WORK_TASKS: [WorkTasks, string][] = [['around', 'Around them'], ['inside', 'In them'], ['off', 'Not planned']]
+export const WORK_TASKS_HELP: Record<WorkTasks, string> = {
+  around: 'Tasks for work are planned like all others, outside the blocked hours.',
+  inside: 'Tasks of these ledgers are planned in the blocked hours, and nothing else is.',
+  off: 'Tasks of these ledgers stay off the plan. You find them in the flow as ever.',
 }
 
 /**
@@ -436,7 +455,7 @@ export function eventProblem(title: string, start: number | null, end: number | 
 
 export interface Trouble extends Overflow {
   entry: Entry
-  /** Work with no work hours left before its due, or before the plan ends: what it waits for. */
+  /** Work that is planned in the blocked hours alone, with none left before its due or before the plan ends: what it waits for. */
   noWork?: boolean
 }
 
@@ -459,10 +478,10 @@ export function troubles(s: MayorlyState, now: number): { late: Trouble[]; waiti
   const open = new Map(openFlow(s).map((e) => [e.id, e]))
   const late: Trouble[] = []
   const waiting: Trouble[] = []
-  // Work goes only in work time: with none left before its due or the plan's end, that is what it
-  // waits for, not a longer plan.
+  // Work that goes only in the blocked hours: with none left before its due or the plan's end, that is
+  // what it waits for, not a longer plan.
   const end = s.calendar.horizonEnd ?? now
-  const work = new Set(hasWork(s) ? s.settings.calendar.work.ledgerIds : [])
+  const work = new Set(hasWork(s) && workInside(s) ? s.settings.calendar.work.ledgerIds : [])
   const workBefore = (until: number) => (s.calendar.workTime ?? []).some((w) => Math.min(w.end, until) > Math.max(w.start, now))
   for (const o of s.calendar.overflow) {
     const entry = open.get(o.entryId)
@@ -490,7 +509,7 @@ export function troubles(s: MayorlyState, now: number): { late: Trouble[]; waiti
 export function troubleWords(t: Trouble, late: boolean, due: string | null): string {
   const by = due ? `, ${due}` : ''
   const length = lengthLabel(t.minutes * MIN)
-  if (t.noWork) return late ? `No work hours before its due${by}: ${length} still to place` : `No work hours before the plan ends: ${length} still to place`
+  if (t.noWork) return late ? `No blocked hours before its due${by}: ${length} still to place` : `No blocked hours before the plan ends: ${length} still to place`
   if (!late) return `${length} still to place`
   return t.kind === 'past-due' ? `Finishes ${length} past its due${by}` : `No room before its due${by}: ${length} still to place`
 }

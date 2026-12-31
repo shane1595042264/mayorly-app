@@ -347,7 +347,7 @@ export interface Calendar {
   horizonEnd: Epoch | null
   /** What the last plan was made with (mode, session lengths, work schedule); a change starts the future afresh. */
   plannedWith?: string
-  /** Work time inside the last plan's range, absolute: derived like the blocks, so the reducer can keep the clerk out of it. */
+  /** The blocked hours inside the last plan's range, absolute: derived like the blocks, so the reducer can keep the clerk out of them. */
   workTime?: Interval[]
   /** Days you changed by hand: no work on a workday, or work back on. The latest mark for a day wins, here and in a merge. */
   workMarks?: WorkMark[]
@@ -361,17 +361,22 @@ export interface WorkMark {
 }
 
 /**
- * Your job's hours. The planner puts entries from the work ledgers only inside them, and
- * nothing else; you can still work on anything at any time. Every list empty: no schedule.
+ * Hours kept clear of the plan, those of a job as a rule: whoever is at work cannot do anything else then. You can still
+ * work on anything at any time. Every list empty: nothing is blocked.
  */
 export interface WorkSchedule {
   /** Seven lists of windows, Sunday first. */
   hours: HoursWindow[][]
+  /** What becomes of the tasks that are work. An app from before 2026-12-31 has none, and planned them `inside`. */
+  tasks: WorkTasks
   /** The ledgers that are work. */
   ledgerIds: Id[]
   /** No work on US federal holidays (the observed day). */
   usHolidays: boolean
 }
+
+/** around: planned like all others, outside the blocked hours. inside: planned in them, and nothing else there. off: not planned. */
+export type WorkTasks = 'around' | 'inside' | 'off'
 
 /**
  * What the clerk may ask for, after main has turned the model's words into ids. The reducer
@@ -416,7 +421,7 @@ export interface CalendarSettings {
   defaultMin: number
   /** done: earliest due first, the flow's order after. rotate: one entry from each ledger in turn. */
   mode: PlanMode
-  /** Your job's hours; the clerk plans only work there. */
+  /** The hours nothing is planned in, and what becomes of work. */
   work: WorkSchedule
   /** A planned session's shortest and longest length, minutes. The clerk picks each entry's length between them. */
   sessionMin: number

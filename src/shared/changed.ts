@@ -6,7 +6,7 @@ import { comesBack, linkOf } from '../core/calevents'
 import { sameValue } from '../core/same'
 import { epochOf } from '../core/when'
 import { ledgerOf, zoneOf } from './views'
-import { workOn } from './windows'
+import { byItself } from './windows'
 
 // What was done between two states, and what takes it back: undo by hand (undo.ts, and the phone's own), and a longer
 // request's (more.ts, voice.ts). Pure, and apart from the layer that understands sentences, which is far heavier than this
@@ -263,7 +263,7 @@ export function backFrom(c: Changed, s: MayorlyState, ctx: Ctx, own = false): { 
   for (const m of c.marks ?? []) {
     if ((s.calendar.workMarks ?? []).find((x) => x.day === m.day)?.off !== m.is) continue
     // A day nobody had marked is again what it is by itself: a holiday stays one.
-    actions.push({ type: 'calendar/work-day', day: m.day, off: m.was ?? workOn({ ...cal, tz: zoneOf(s) }, undefined, epochOf({ day: m.day, min: 0 }, zoneOf(s))).off })
+    actions.push({ type: 'calendar/work-day', day: m.day, off: m.was ?? byItself({ ...cal, tz: zoneOf(s) }, epochOf({ day: m.day, min: 0 }, zoneOf(s))) })
   }
   if (set?.patch) actions.push({ type: 'settings/update', patch: set.patch })
   return { actions, kept: [...new Set(kept)], lost, missing }

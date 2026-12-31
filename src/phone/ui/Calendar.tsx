@@ -23,9 +23,9 @@ import { sfx } from '../../renderer/src/lib/sfx'
 import { calendarShown } from '../dates'
 import { Seg, nudge, pulse, reduced, SettingRow, Sheet, Stepper, Toggle, useArm, useLast, useWhileUp } from './parts'
 import {
-  addDays, allDayOn, atMinutes, birthdaysFor, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hasWork, hhmm, hourLabel, hoursOn,
+  addDays, allDayOn, atMinutes, birthdaysFor, BLOCKED_HELP, blockedWords, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hasWork, hhmm, hourLabel, hoursOn,
   itemsOn, layoutDay, lengthLabel, longDate, midDate, MIN, minuteOn, minutesOf, monthDay, monthTitle, nearDay, newEventTimes, openingMinute, rangeLabel, runningOn, shortDate,
-  startEntry, timeLabel, toFields, troubles, wallMinutes, weekdayLetter, weekdayName, wallTimeLabel, weekdayNames, firstWeekday, weekDays, weekStart, whenLabel, workedDay, workedMs, workedOn, zoneAt, zoneName,
+  startEntry, timeLabel, toFields, troubles, wallMinutes, weekdayLetter, weekdayName, wallTimeLabel, weekdayNames, firstWeekday, weekDays, weekStart, whenLabel, workedDay, workedMs, workedOn, WORK_TASKS, WORK_TASKS_HELP, zoneAt, zoneName,
   type CalItem, type Placed, type Trouble, type Worked,
 } from '../calendar'
 import '../series.css'
@@ -353,11 +353,12 @@ function DayHead({ s, day, next, today, tz, births, empty, worked, trouble, onAl
   const allDay = allDayOn(s, day, next)
   const wk = hoursOn(s, day, tz)
   const work = hasWork(s) && wk.scheduled
+  const blocked = blockedWords(s)
   const window = s.settings.calendar.work.hours[dateOf(day, tz).weekday]?.[0]
   const key = dayKey(day + DAY / 2, tz)
   const setWorkDay = (off: boolean) => {
     act({ type: 'calendar/work-day', day: key, off })
-    showToast(off ? `No work on ${shortDate(day, tz)}` : `Work back on ${shortDate(day, tz)}`, {
+    showToast((off ? blocked.freed : blocked.back)(shortDate(day, tz)), {
       undo: () => act({ type: 'calendar/work-day', day: key, off: !off }),
       still: () => hoursOn(current(), day, tz).off === off,
     })
@@ -398,12 +399,12 @@ function DayHead({ s, day, next, today, tz, births, empty, worked, trouble, onAl
             <button key={x.id} type="button" className={`cal-chip allday ${x.free ? 'free' : ''}`} onClick={() => onAllDay(x.id)}><span>{x.title}</span></button>
           ))}
           {work && (wk.off ? (
-            <button type="button" className="cal-chip work off" onClick={() => setWorkDay(false)} aria-label={`No work on ${weekdayName(day, tz)}${wk.holiday ? `, ${wk.holiday}` : ''}. Put work back on`}>
-              <span>{wk.holiday ? `No work: ${wk.holiday}` : 'No work'}</span><ArrowCounterClockwise size={14} aria-hidden />
+            <button type="button" className="cal-chip work off" onClick={() => setWorkDay(false)} aria-label={`${blocked.free} on ${weekdayName(day, tz)}${wk.holiday ? `, ${wk.holiday}` : ''}. Block it again`}>
+              <span>{wk.holiday ? `${blocked.free}: ${wk.holiday}` : blocked.free}</span><ArrowCounterClockwise size={14} aria-hidden />
             </button>
           ) : (
-            <button type="button" className="cal-chip work" onClick={() => setWorkDay(true)} aria-label={`Work ${window ? `from ${timeLabel(atMinutes(day, window.start, tz), tz)} to ${timeLabel(atMinutes(day, window.end, tz), tz)}` : ''}. Take ${weekdayName(day, tz)} off work`}>
-              <span>Work{window ? ` ${timeLabel(atMinutes(day, window.start, tz), tz)} to ${timeLabel(atMinutes(day, window.end, tz), tz)}` : ''}</span><X size={14} aria-hidden />
+            <button type="button" className="cal-chip work" onClick={() => setWorkDay(true)} aria-label={`${blocked.tag} ${window ? `from ${timeLabel(atMinutes(day, window.start, tz), tz)} to ${timeLabel(atMinutes(day, window.end, tz), tz)}` : ''}. Free ${weekdayName(day, tz)}`}>
+              <span>{blocked.tag}{window ? ` ${timeLabel(atMinutes(day, window.start, tz), tz)} to ${timeLabel(atMinutes(day, window.end, tz), tz)}` : ''}</span><X size={14} aria-hidden />
             </button>
           ))}
           {unplanned && (
@@ -442,7 +443,7 @@ function Timeline({ s, day, today, now, tz, placed, worked, onOpen, onWorked, on
       ))}
       {HOURS.map((h) => <div key={`h${h}`} className="cal-half" style={{ top: (h + 0.5) * hourPx() }} />)}
       {wk.yours.map((w, i) => <div key={`y${i}`} className="cal-band yours" style={band(w)} />)}
-      {wk.work.map((w, i) => <div key={`w${i}`} className="cal-band work" style={band(w)}><span>Work</span></div>)}
+      {wk.work.map((w, i) => <div key={`w${i}`} className="cal-band work" style={band(w)}><span>{blockedWords(s).tag}</span></div>)}
       {worked.map((p) => <WorkedItem key={p.item.id} p={p} s={s} tz={tz} under={placed} onOpen={() => onWorked(p.item)} />)}
       {placed.map((p) => <Item key={p.item.id} p={p} s={s} tz={tz} day={day} next={next} onOpen={onOpen} />)}
       {nowMin !== null && <div className="cal-now" style={{ top: nowMin * minutePx() }} aria-hidden><span className="num">{timeLabel(now, tz)}</span></div>}
@@ -1052,7 +1053,7 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
 function troubleWords(t: Trouble, late: boolean, tz: string): string {
   const due = t.entry.due != null ? `, ${dayTimeLabel(t.entry.due, tz)}` : ''
   const length = lengthLabel(t.minutes * MIN)
-  if (t.noWork) return late ? `No work hours before its due${due}: ${length} still to place` : `No work hours before the plan ends: ${length} still to place`
+  if (t.noWork) return late ? `No blocked hours before its due${due}: ${length} still to place` : `No blocked hours before the plan ends: ${length} still to place`
   if (!late) return `${length} still to place`
   return t.kind === 'past-due' ? `Finishes ${length} past its due${due}` : `No room before its due${due}: ${length} still to place`
 }
@@ -1093,7 +1094,7 @@ function TroublesSheet({ trouble, tz, horizonEnd, onClose, onOpen, onPlan }: {
       {trouble.late.length === 0 && trouble.waiting.length === 0
         ? <p className="empty">Everything fits the plan.</p>
         : <p className="help">Tap one to move its due or change its estimate. Or plan further ahead, or start one now.</p>}
-      {[...trouble.late, ...trouble.waiting].some((t) => t.noWork) && <p className="help">Work goes only in your work hours. Set them, or put a day back on, in How the plan is made.</p>}
+      {[...trouble.late, ...trouble.waiting].some((t) => t.noWork) && <p className="help">Tasks for work go only in your blocked hours. Set them, or block a day again, in How the plan is made.</p>}
       <div className="btn-row"><button type="button" className="btn" onClick={onPlan}><SlidersHorizontal size={16} />How the plan is made</button></div>
     </Sheet>
   )
@@ -1143,7 +1144,7 @@ function PlanSheet({ onClose }: { onClose: () => void }) {
   const setWork = (patch: Partial<WorkSchedule>) => {
     const was = current().settings.calendar
     const work = { ...was.work, ...patch }
-    // The first work day: the ledgers for paid work are the likely work ledgers, as on the desktop.
+    // The first day blocked: the ledgers for paid work are the likely work ledgers, as on the desktop.
     if (patch.hours && work.ledgerIds.length === 0 && !was.work.hours.some((d) => d.length)) work.ledgerIds = current().ledgers.filter((l) => l.pays === false).map((l) => l.id)
     set({ work })
   }
@@ -1193,26 +1194,28 @@ function PlanSheet({ onClose }: { onClose: () => void }) {
       <p className="help">Planned time comes in sessions, back to back. An entry without an estimate gets the shortest.</p>
       <h3 className="section-title">Your hours</h3>
       <HoursList name="Your hours" hours={c.hours} fresh={{ start: 9 * 60, end: 17 * 60 }} onChange={(hours) => set({ hours })} />
-      <p className="help">When your own entries may be planned{work ? ', outside work' : ''}.</p>
-      <h3 className="section-title">Work</h3>
-      <HoursList name="Work" hours={c.work.hours} fresh={{ start: 7 * 60, end: 16 * 60 }} onChange={(hours) => setWork({ hours })} />
+      <p className="help">When your own entries may be planned{work ? ', outside the blocked hours' : ''}.</p>
+      <h3 className="section-title">Blocked hours</h3>
+      <HoursList name="Blocked" hours={c.work.hours} fresh={{ start: 9 * 60, end: 17 * 60 }} onChange={(hours) => setWork({ hours })} />
+      <p className="help">{BLOCKED_HELP} To free a single day, tap its Blocked chip at the top of that day.</p>
       {work && (
         <>
-          <span className="label cal-label">Work ledgers</span>
-          <div className="cal-work-ledgers" role="group" aria-label="Work ledgers">
+          <span className="label cal-label">Tasks for work</span>
+          <Seg label="Where tasks for work are planned" options={WORK_TASKS} value={c.work.tasks} onChange={(tasks) => setWork({ tasks })} />
+          <p className="help">{WORK_TASKS_HELP[c.work.tasks]}</p>
+          {c.work.tasks !== 'around' && <div className="cal-work-ledgers" role="group" aria-label="Work ledgers">
             {s.ledgers.map((l) => (
               <button key={l.id} type="button" className="cal-chip pick" aria-pressed={c.work.ledgerIds.includes(l.id)} onClick={() => toggleLedger(l.id)}>
                 <i className="dot" style={{ background: colorOf(l) }} aria-hidden /><span>{l.name}</span>
               </button>
             ))}
-          </div>
-          {c.work.ledgerIds.length === 0 && <p className="help">No work ledgers chosen: work time stays empty on the plan.</p>}
+          </div>}
+          {c.work.tasks !== 'around' && c.work.ledgerIds.length === 0 && <p className="help">{c.work.tasks === 'inside' ? 'No ledger chosen: the blocked hours stay empty on the plan.' : 'No ledger chosen: everything is planned.'}</p>}
           <div className="list cal-gap">
-            <SettingRow title="No work on US federal holidays"><Toggle label="No work on US federal holidays" on={c.work.usHolidays} onChange={(usHolidays) => setWork({ usHolidays })} /></SettingRow>
+            <SettingRow title="Nothing blocked on US federal holidays"><Toggle label="Nothing blocked on US federal holidays" on={c.work.usHolidays} onChange={(usHolidays) => setWork({ usHolidays })} /></SettingRow>
           </div>
         </>
       )}
-      <p className="help">Your job's hours: only entries from the work ledgers are planned in them. Tap the Work chip at the top of a day to take that day off.</p>
       {off.length > 0 && (
         <>
           <h3 className="section-title">Off the calendar</h3>
