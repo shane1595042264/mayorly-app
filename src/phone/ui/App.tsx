@@ -166,7 +166,8 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
     else if (current().desk.status === 'idle') openPicker()
     else act({ type: current().desk.status === 'running' ? 'desk/pause' : 'desk/resume' })
   }
-  useEffect(() => onWebKey((k) => keyed.current(k)), [])
+  // From the moment there is something to see: an ordinary effect runs a little after that, and a key in between was lost.
+  useLayoutEffect(() => onWebKey((k) => keyed.current(k)), [])
   useEffect(() => onShowCalendar((t) => { showDayOf(t, current().settings.calendar.tz); setSettingsOpen(false); setTab('calendar') }), [])
   // A widget was tapped (shared.ts).
   useEffect(() => onOpened((o) => {
