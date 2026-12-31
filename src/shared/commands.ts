@@ -86,10 +86,11 @@ export const KNOBS: Record<string, Knob> = {
   },
   'reminders.plan': { title: 'Reminder as a planned session begins', area: 'calendar', is: on, words: 'schedule, notification, time to start' },
   'eyes.on': { title: 'Eye break', area: 'timer', is: on, words: '20 20 20, eyes, black screen, look away, rest my eyes', hotkey: 'eyes' },
+  'eyes.tell': { title: 'Eye break: when it is time', area: 'timer', is: one([[true, 'The tomato tells me'], [false, 'The screen goes black']]), words: '20 20 20, eyes, only tell me, notification, gentle, normal mode, pause my game, do not block the screen, black screen', only: 'app' },
   'eyes.force': {
     title: 'Eye break: force mode', area: 'timer', is: on, words: '20 20 20, eyes, strict, whatever I am doing', only: 'app',
     // With the break itself off it would be nothing: asked for, it turns that on, as its box does.
-    put: (s, v) => ({ eyes: { ...s.eyes, force: v === true, on: s.eyes.on || v === true } }),
+    put: (s, v) => ({ eyes: { ...s.eyes, force: v === true, on: s.eyes.on || v === true, tell: s.eyes.tell && v !== true } }),
   },
   'eyes.when': { title: 'Eye break: when it counts', area: 'timer', is: one([['focus', MODE_NAME.focus], ['always', MODE_NAME.always]]), words: '20 20 20, eyes, focus, always' },
   'eyes.everyScreen': { title: 'Eye break: which screens', area: 'timer', is: one([[true, 'Every screen'], [false, "The tomato's"]]), words: '20 20 20, eyes, monitors, displays' },

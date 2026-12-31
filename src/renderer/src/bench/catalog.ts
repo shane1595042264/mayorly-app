@@ -81,6 +81,7 @@ export const PET_COPY: Record<PetState, { where: string; today: string }> = {
   'couch.loop': { where: 'The pet while a couch item runs: three times, then six times slower.', today: 'pet.tomato.couch.' },
   'hold.loop': { where: 'The pet as the desk goes on hold: three times, then it stands still.', today: 'pet.tomato.hold.' },
   'gaming.loop': { where: 'The pet as gaming mode turns on: three times, then it stands still.', today: 'pet.tomato.gaming.' },
+  far: { where: 'The pet in an eye break that only tells: the 20 seconds you look out of the window.', today: 'pet.tomato.rest.' },
   ready: { where: 'The pet when a block waits for you to start it: three times, then it stands still.', today: 'pet.tomato.hold.' },
   look: { where: 'The pet while the pointer moves near it: the frame that looks that way.', today: 'what it was doing.' },
   'run.right': { where: 'The pet while you drag it to the right, and up or down until those are drawn.', today: 'the tomato held.' },

@@ -4,7 +4,7 @@ import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, net, Notification, powerMonitor, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { accountCopy, askedChore, awaySince, blockEndsAt, CHORE_DONE_MS, clearing, DEFAULT_HOTKEYS, FILES_MOST, filesNamed, isDeviceOnly, isFileId, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type FileRef, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings, ringsAgain, clockHere } from '@core/index'
-import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode, type SignedIn, type SyncStatus } from '../shared/bridge'
+import { CAPTION_STYLES, IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode, type SignedIn, type SyncStatus } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
 import { eyeTold } from '../shared/eyes'
 import { teller } from '../shared/patch'
@@ -617,6 +617,7 @@ function boot() {
     engine,
     device: device.id,
     say: sayOut,
+    unseen: (text) => void (overlay.win.isVisible() || sayOut({ phase: 'done', text })),
     hold: () => (engine.state.settings.gaming ? 'gaming mode' : league.playing() ? 'a League match' : onBg3(engine.state) ? "Baldur's Gate 3" : null),
     open: () => overlay.inUse() || dialogOpen,
     idle: () => powerMonitor.getSystemIdleTime() * 1000,
@@ -1168,7 +1169,7 @@ function boot() {
     send(IPC.sync, sync.current())
   })
   ipcMain.handle(IPC.getLayout, () => overlay.layout())
-  ipcMain.on(IPC.setCaption, (_e, text: string | null, style?: CaptionStyle) => overlay.setCaption(text, style === 'scheduled' || style === 'notice' || style === 'must' || style === 'bar' ? style : undefined))
+  ipcMain.on(IPC.setCaption, (_e, text: string | null, style?: CaptionStyle) => overlay.setCaption(text, CAPTION_STYLES.find((x) => x === style)))
   ipcMain.handle(IPC.accountsAvailable, () => accountsConfigured())
   ipcMain.handle(IPC.getAccount, () => session?.user ?? null)
   ipcMain.handle(IPC.signIn, async () => {

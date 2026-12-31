@@ -10,6 +10,7 @@ import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
 import { hotkeyLabel } from '../lib/keys'
 import { dispatch, useEyeRing, useMayorly, useNow, useVoiceLight } from '../store'
 import { EyeMeter } from './EyeMeter'
+import { useEyeTells } from './eyeTells'
 import { titleShown } from '../../../shared/links'
 import '../styles/immersive.css'
 
@@ -274,7 +275,9 @@ export function Immersive({ s, close }: { s: MayorlyState; close: () => void }) 
   const deaf = useVoiceLight()?.deaf ?? null
   const eye = useEyeRing()
   const face = faceOf(s, now, here)
-  const f = line === null ? face : { ...face, code: null, state: line, counts: [] }
+  const asks = useEyeTells(eye?.tells)
+  const says = line ?? asks
+  const f = says === null ? face : { ...face, code: null, state: says, counts: [] }
   const hold = keysFor('immersive.hold', s.settings)[0]
   const leave = keysFor('immersive.close', s.settings)[0]
   const hk = s.settings.hotkeys.immersive

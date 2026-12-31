@@ -16,6 +16,7 @@ import { ClerkAsk } from './deck/ClerkAsk'
 import { keysOf } from './deck/cardParts'
 import { Drawer } from './hud/Drawer'
 import { EyeCover } from './hud/EyeCover'
+import { useEyeChimes } from './hud/eyeTells'
 import { actionFor, keymapOpen, keyOf, recordUse, twinHeld } from './lib/keymap'
 import { takeOrigin } from './lib/origin'
 import { Callout } from './hud/Callout'
@@ -165,7 +166,10 @@ export function App() {
   }, [])
   // What the pet shows of voice: a hop for what it did, a microphone with a slash while it does not hear.
   const voice = useVoiceLight()
-  const eye = useEyeRing()
+  const ring = useEyeRing()
+  useEyeChimes(ring?.tells, !!s?.settings.sound)
+  // One asked for with Try is told of while the break itself is off, and has no eye then.
+  const eye = s?.settings.eyes.on ? ring : null
   const speaks = lastImpact(impacts)
 
   // A card under the pointer glows where the pointer is and ticks as it comes on (lib/hoverJuice.ts).
@@ -865,6 +869,7 @@ export function App() {
         card={!!card}
         voice={voice}
         eye={eye}
+        tells={ring?.tells}
         plans={plans}
       />}
       <Feed />

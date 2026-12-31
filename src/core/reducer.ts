@@ -3007,7 +3007,7 @@ export function sanitiseSettings(x: Settings): Settings {
     marketHidden: Array.isArray(x.marketHidden) ? [...new Set(x.marketHidden.filter((t): t is string => typeof t === 'string'))].slice(0, 50) : [],
     views: cleanViews(x.views),
     birthdays: x.birthdays !== false,
-    eyes: { on: x.eyes?.on === true, when: x.eyes?.when === 'always' ? 'always' : 'focus', everyScreen: x.eyes?.everyScreen !== false, skipped: x.eyes?.skipped === 'part' || x.eyes?.skipped === 'never' ? x.eyes.skipped : 'full', force: x.eyes?.force === true, video: x.eyes?.video !== false },
+    eyes: { on: x.eyes?.on === true, when: x.eyes?.when === 'always' ? 'always' : 'focus', everyScreen: x.eyes?.everyScreen !== false, skipped: x.eyes?.skipped === 'part' || x.eyes?.skipped === 'never' ? x.eyes.skipped : 'full', force: x.eyes?.force === true, video: x.eyes?.video !== false, tell: x.eyes?.tell === true },
     webOff: Object.fromEntries(Object.keys(DEFAULT_SETTINGS.webOff).map((k) => [k, Math.max(0, Number(x.webOff?.[k as WebTrigger]) || 0)])) as WebOff,
     voice: sanitiseVoice(x.voice),
   }

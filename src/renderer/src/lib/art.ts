@@ -52,6 +52,7 @@ export const ART = {
   'pet.tomato.ready': moves(225, 225, 225, 335),
   'pet.tomato.hold.loop': moves(225, 225, 225, 335),
   'pet.tomato.rest.loop': moves(420, 420, 420, 600),
+  'pet.tomato.far': moves(500, 500, 500, 800),
   'pet.tomato.couch.loop': moves(300, 300, 300, 500),
   'pet.tomato.gaming.loop': moves(200, 200, 200, 300),
   'pet.tomato.look': moves(350, 350, 350, 350, 350, 350, 350, 350),

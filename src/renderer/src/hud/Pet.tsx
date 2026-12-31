@@ -15,6 +15,7 @@ import { ledgerVars } from '../lib/themes'
 import { useHudEvents, useNow, useSecond } from '../store'
 import { requestDeckTab } from '../lib/deckTab'
 import { EyeMeter } from './EyeMeter'
+import { useEyeTells } from './eyeTells'
 import { PlanBars } from './PlanBars'
 import { Stats } from './Stat'
 import { PetSprite, petDrawn } from './PetSprite'
@@ -75,6 +76,8 @@ interface Props {
   voice?: VoiceLight | null
   /** The eye break: how rested the eyes are, a stat over the tomato; null while the break is off. */
   eye?: EyeRing | null
+  /** An eye break that only tells is on: it says so, hops until your hands rest, and looks away with you for the 20 seconds. */
+  tells?: EyeRing['tells']
   /** What is left of the AI plans, for the bars under it; null where they are off. */
   plans?: UsageView | null
 }
@@ -96,6 +99,8 @@ const MOVE_HINT = 'Arrows move, + and - resize, 1 to 4 corners, Enter when done'
 const DRAG_PX = 4
 /** The hover hop, up 6 px and back, carrying whichever drawing the pet is showing. */
 const HOP_S = 0.32
+/** It is time for an eye break and your hands are still on something: it hops again this often. */
+const CALL_MS = 2_400
 /** While it thinks it bobs by one of the drawing's own pixels, in time with its ring. */
 const THINK_PX = 3
 /** The founder's digits in the sign: 12x16 a glyph, inside the 80 px plate's 66 px of text. A clock of
@@ -120,7 +125,7 @@ function wholePixels(t: TransformProperties, scaled = true): string {
   return parts.filter(Boolean).join(' ') || 'none'
 }
 
-export function Pet({ s, away, moving, open, side, dragging, compact, notice, must, oops, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice, eye, plans }: Props) {
+export function Pet({ s, away, moving, open, side, dragging, compact, notice: noticed, must: mustRead, oops, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice, eye, tells, plans }: Props) {
   const now = useSecond(s)
   const reduce = useReducedMotion()
   const [hover, setHover] = useState(false)
@@ -133,17 +138,37 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   const [barAt, setBarAt] = useState<PlanBar['id'] | null>(null)
   const bar = bars.find((b) => b.id === barAt)
   const worn = { over: !!eye, under: bars.length }
+  const asked = useEyeTells(tells)
+  const notice = noticed ?? asked
+  const must = noticed ? mustRead : !!asked
+  /** Its own colours, or in the middle of a game nobody would see it. */
+  const eyes = asked && !noticed ? (tells!.until === null ? 'eyes' : 'away') : null
   const right = side === 'right'
 
   // It heard you: one hop, seen from across the room, and a ring that spreads from under it.
   const heardAt = voice?.heardAt ?? 0
   const [hop, setHop] = useState(0)
   useEffect(() => {
-    if (!heardAt || Date.now() - heardAt > 1500) return
-    setHop(heardAt)
+    if (!hop) return
     const t = setTimeout(() => setHop(0), 900)
     return () => clearTimeout(t)
+  }, [hop])
+  useEffect(() => {
+    if (heardAt && Date.now() - heardAt <= 1500) setHop(heardAt)
   }, [heardAt])
+  // Time for an eye break that only tells: the same hop until your hands rest, and one more once the 20 seconds are over.
+  const calls = tells ? tells.until === null : null
+  const called = useRef<boolean | null>(null)
+  useEffect(() => {
+    const counted = called.current === false
+    called.current = calls
+    if (calls === null) return void (counted && setHop(Date.now()))
+    say(calls ? asked! : 'Look far away for 20 seconds')
+    if (!calls) return
+    setHop(Date.now())
+    const id = setInterval(() => setHop(Date.now()), CALL_MS)
+    return () => clearInterval(id)
+  }, [calls])
 
   // A drag ends hover: the pointer is wherever the window was dropped.
   useEffect(() => {
@@ -152,7 +177,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
 
   // Heard and not seen: what the desk is at as that changes, and each notice. Never the clock.
   useDeskSaid(s)
-  const told = notice ?? nudge
+  const told = noticed ?? nudge
   useEffect(() => { if (told) say(told) }, [told])
 
   const { run, look, side: runs, carried } = usePetWay(dragging)
@@ -162,7 +187,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   // Hello, once a page: Mayorly has opened.
   useEffect(() => { act('wave') }, [])
   useHudEvents(useCallback((events) => { if (events.some((e) => e.type === 'cleared')) act('cheer') }, []))
-  const failed = oops ? notice : null
+  const failed = oops ? noticed : null
   useEffect(() => { if (failed) act('oops') }, [failed])
 
   let sign: string
@@ -189,7 +214,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   const waits = tone === 'ready'
   useEffect(() => { if (waits) act('wave') }, [waits])
   // The founder's drawing for what the pet is doing (petMoves), or null for the plain tomato.
-  const drawn = drawnPlay(petPlays({ gaming, held: dragging, run, side: runs, moment, thinking: !!voice?.thinking, look, tone }), petDrawn)
+  const drawn = drawnPlay(petPlays({ gaming, held: dragging, run, side: runs, moment, thinking: !!voice?.thinking, far: calls === false, look, tone }), petDrawn)
   // The plain tomato breathes through a focus block; a drawing is never scaled, and the frames of the
   // work loop are its breath.
   const breathing = tone === 'live' && !reduce && !dragging && !drawn
@@ -231,8 +256,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
 
   // macOS: the caption is the shell's window. Elsewhere it is drawn in the same box, in this window.
   useEffect(() => {
-    if (compact) bridge.setCaption(showCaption ? text : null, moving ? undefined : notice ? (must ? 'must' : 'notice') : quiet ? 'scheduled' : clear ? 'bar' : undefined)
-  }, [compact, showCaption, text, quiet, notice, must, moving, clear])
+    if (compact) bridge.setCaption(showCaption ? text : null, moving ? undefined : notice ? (eyes ?? (must ? 'must' : 'notice')) : quiet ? 'scheduled' : clear ? 'bar' : undefined)
+  }, [compact, showCaption, text, quiet, notice, must, eyes, moving, clear])
 
   // Windows: the pet's box and the caption's, from where the tomato is, as the Mac would hang its windows.
   const scale = s.settings.hudScale
@@ -379,7 +404,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
             exit={{ opacity: 0, y: cap.below ? -4 : 4, transition: { duration: 0.12 } }}
             transition={{ type: 'spring', stiffness: 260, damping: 26 }}
           >
-            <p className={`pet-sign is-caption ${notice ? 'is-notice' : ''} ${quiet ? 'is-scheduled' : ''}`}>
+            <p className={`pet-sign is-caption ${notice ? `is-${eyes ?? 'notice'}` : ''} ${quiet ? 'is-scheduled' : ''}`}>
               {text}
             </p>
           </motion.div>

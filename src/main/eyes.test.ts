@@ -22,7 +22,7 @@ function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eye
   const newId = () => `id${++n}`
   let state: MayorlyState = sampleState(Date.now(), newId)
   const act = (a: Action) => (state = reduce(state, a, { now: Date.now(), newId, random: () => 0.5, device: 'here' }).state)
-  act({ type: 'settings/update', patch: { focusMin, eyes: { when: 'focus', everyScreen: true, on: false, skipped: 'full', force: false, video: true, ...eyes } } })
+  act({ type: 'settings/update', patch: { focusMin, eyes: { when: 'focus', everyScreen: true, on: false, skipped: 'full', force: false, video: true, tell: false, ...eyes } } })
   act({ type: 'desk/claim', name: 'Here' })
   act({ type: 'entry/capture', text: 'LGL a long read', start: true })
   const at0 = Date.now()
@@ -30,6 +30,7 @@ function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eye
   const shell = { open: false, hold: null as string | null, why: null as string | null, blind: false, idle: 3000, wanted: false, deaf: false, heard: [] as string[] }
   const screens: [number, string][] = []
   const notices: string[] = []
+  const unseen: string[] = []
   const rings: [number, number, string][] = []
   const sound: [number, string][] = []
   /** What the pages of a browser hear: when a video waits, and what the sound was then. */
@@ -42,6 +43,7 @@ function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eye
     device: 'here',
     // Immersive hides the pet, so there it has to be said as well.
     say: (x) => notices.push(x.immersive && x.must ? `${x.text}, whatever is open` : x.text),
+    unseen: (text) => unseen.push(text),
     hold: () => shell.hold,
     open: () => shell.open,
     idle: () => shell.idle,
@@ -67,8 +69,8 @@ function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eye
     },
     heard: () => shell.heard.push(`${at()} ${sound.at(-1)?.[1] ?? 'as ever'}`),
     media: {
-      warm: () => void (['ready', 'waits black'].includes(films.at(-1)!) || films.push('ready')),
-      on: () => void films.push(`waits ${screens.at(-1)?.[1].slice(0, 5)}`),
+      warm: () => void (/^(ready|waits)/.test(films.at(-1) ?? '') || films.push('ready')),
+      on: () => void films.push(`waits ${screens.at(-1)?.[1].slice(0, 5) ?? 'light'}`),
       off: () => void films.push(`goes on ${sound.at(-1)?.[1] ?? 'as ever'}`),
       cool: () => void (films.at(-1) === 'ready' && films.push('gone')),
     },
@@ -76,7 +78,7 @@ function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eye
     file,
   })
   rule.start()
-  return { rule, act, shell, screens, notices, rings, sound, waits, films, at }
+  return { rule, act, shell, screens, notices, unseen, rings, sound, waits, films, at }
 }
 
 beforeEach(() => {
@@ -85,6 +87,47 @@ beforeEach(() => {
   said.log.length = 0
 })
 afterEach(() => vi.useRealTimers())
+
+describe('an eye break that only tells', () => {
+  const tells = { on: true, when: 'always', tell: true, force: true }
+
+  it('blacks nothing out, turns nothing off and is held by nothing: a game goes on until its player pauses it', () => {
+    const w = setup(tells)
+    w.act({ type: 'desk/pause' })
+    Object.assign(w.shell, { open: true, hold: 'gaming mode', why: 'something full screen', idle: 0 })
+    vi.advanceTimersByTime(20 * MIN + 30_000)
+    expect(w.rule.ring()?.tells).toEqual({ until: null })
+    expect(w.rule.says()).toBe('It is time: the 20 seconds begin once your hands rest.')
+    w.shell.idle = 2000
+    vi.advanceTimersByTime(1000)
+    expect(w.rule.ring()?.tells?.until).toBe(Date.now() + 20_000)
+    expect([w.rule.up(), w.rule.forced()]).toEqual([false, false])
+    vi.advanceTimersByTime(20_000)
+    expect(w.rule.ring()?.tells).toBeUndefined()
+    expect([w.screens, w.sound, w.notices, w.unseen]).toEqual([[], [], ['Your eyes had their 20 seconds.'], ['Eye break: look far away for 20 seconds']])
+    // The video waits for as long as you look away, and no longer.
+    expect(w.waits.map(([t, on]) => [t, on])).toEqual([[1231, true], [1251, false]])
+    expect(w.films).toEqual(['ready', 'waits light', 'goes on as ever'])
+  })
+
+  it('goes on counting while Mayorly is started again', () => {
+    const file = join(dir, 'told.json')
+    const w = setup(tells, 50, file)
+    vi.advanceTimersByTime(15 * MIN)
+    w.rule.stop()
+    const again = setup(tells, 50, file)
+    vi.advanceTimersByTime(5 * MIN + 1000)
+    expect(again.rule.ring()?.tells).toEqual({ until: null })
+  })
+
+  it('Try has it told also while the break is off', () => {
+    const w = setup({ ...tells, on: false })
+    w.rule.now()
+    expect(w.rule.ring()?.tells).toEqual({ until: null })
+    vi.advanceTimersByTime(26_000)
+    expect([w.screens, w.notices, w.rule.ring()]).toEqual([[], ['Your eyes had their 20 seconds.'], null])
+  })
+})
 
 describe('the eye break on a computer', () => {
   it('says so, goes black at the pause, and comes back 20 seconds later', () => {
@@ -203,7 +246,7 @@ describe('the eye break on a computer', () => {
     w.act({ type: 'desk/resume' })
     vi.advanceTimersByTime(MIN)
     expect(w.rings).toEqual([[1, 100, 'drains'], [1200, 0, 'drains'], [1205, 0, 'fills'], [1225, 100, 'drains'], [1261, 97, 'stands'], [1440, 100, 'stands'], [1501, 100, 'drains']])
-    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true } } })
+    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true, tell: false } } })
     vi.advanceTimersByTime(1000)
     expect([w.rings.at(-1)?.[2], w.rule.ring()]).toEqual(['off', null])
   })
@@ -245,7 +288,7 @@ describe('the eye break on a computer', () => {
     w.act({ type: 'desk/pause' })
     vi.advanceTimersByTime(1000)
     expect(w.rule.says()).toBe('20 of 20 minutes. Not counting now: no focus block is running here.')
-    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true } } })
+    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true, tell: false } } })
     expect(w.rule.says()).toBe('')
     expect(w.screens).toEqual([])
   })
@@ -432,7 +475,7 @@ describe('force mode', () => {
     w.shell.open = true
     vi.advanceTimersByTime(25 * MIN)
     expect(w.screens).toEqual([])
-    w.act({ type: 'settings/update', patch: { eyes: { on: true, when: 'focus', everyScreen: true, skipped: 'full', force: true, video: true } } })
+    w.act({ type: 'settings/update', patch: { eyes: { on: true, when: 'focus', everyScreen: true, skipped: 'full', force: true, video: true, tell: false } } })
     vi.advanceTimersByTime(7000)
     expect(w.rule.up()).toBe(true)
   })

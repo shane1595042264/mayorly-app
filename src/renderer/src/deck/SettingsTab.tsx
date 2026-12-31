@@ -1405,7 +1405,9 @@ function EyesRow({ eyes, set, hotkeys }: { eyes: EyeSettings; set: (e: EyeSettin
     return () => clearInterval(id)
   }, [eyes])
   // Kept for the next time the break is turned on, but nothing comes of it while that is off.
+  const { tell } = eyes
   const force = eyes.on && eyes.force
+  const films = IS_LINUX ? 'Players that support MPRIS pause during the break, including music.' : `The video you are watching waits for it to be over, whatever plays it${IS_MAC ? '; music goes on' : '; so does music in a browser'}.`
   const how = force
     ? "The timer runs on. Force mode waits for nothing: not for typing, a call, a game or slides. Its 20 minutes run as long as this computer is on and unlocked, whatever you do. To stop it for a while, turn it off here."
     : IS_LINUX && !LINUX.fullscreen ? 'A break waits while you type. Linux cannot detect calls or full screen apps. Turn on gaming mode to hold breaks.'
@@ -1413,12 +1415,14 @@ function EyesRow({ eyes, set, hotkeys }: { eyes: EyeSettings; set: (e: EyeSettin
   return (
     <Row
       title="Eye break"
-      desc={`The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The eye over the tomato is how rested they are: its bar runs out over the 20 minutes. ${how} Esc or Skip ends one, unless you choose No skipping. ${IS_LINUX ? 'Players that support MPRIS pause during the break, including music.' : `The video you are watching waits for it to be over, whatever plays it${IS_MAC ? '; music goes on' : '; so does music in a browser'}.`}`}
-      setting="eye break, ibreak, hotkey, shortcut, eyes, eye over the tomato, stat, meter, bar, ring, 20-20-20, twenty, black screen, blackout, look away, eye strain, rest my eyes, force mode, mute, sound off, no matter what, no skipping, Esc, way out, youtube, video, film, movie, stream, netflix, twitch, pause, resume, play"
+      desc={tell
+        ? `The 20-20-20 rule: after 20 minutes at the screen, look at something 20 feet away for 20 seconds. The tomato says when, with a chime, and hops until your hands rest, a minute at most, so there is time to pause a game. Then it counts the 20 seconds and chimes again. Nothing goes black, and in a call there is no chime. The eye over it is how rested yours are. ${films}`
+        : `The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The eye over the tomato is how rested they are: its bar runs out over the 20 minutes. ${how} Esc or Skip ends one, unless you choose No skipping. ${films}`}
+      setting="eye break, ibreak, only tell me, notification, gentle, normal mode, pause my game, do not block, hotkey, shortcut, eyes, eye over the tomato, stat, meter, bar, ring, 20-20-20, twenty, black screen, blackout, look away, eye strain, rest my eyes, force mode, mute, sound off, no matter what, no skipping, Esc, way out, youtube, video, film, movie, stream, netflix, twitch, pause, resume, play"
     >
       <div className="checks">
         <div className="switch-rule-head">
-          <Check scope="eyes.on" knob={null} label="Black out the screen for 20 seconds every 20 minutes" value={eyes.on} onChange={(on) => set({ ...eyes, on })} tip={hotkeys.eyes ? tip('hotkey:eyes') : undefined} />
+          <Check scope="eyes.on" knob={null} label="Rest my eyes for 20 seconds every 20 minutes" value={eyes.on} onChange={(on) => set({ ...eyes, on })} tip={hotkeys.eyes ? tip('hotkey:eyes') : undefined} />
           <button
             type="button"
             {...key.box}
@@ -1428,14 +1432,15 @@ function EyesRow({ eyes, set, hotkeys }: { eyes: EyeSettings; set: (e: EyeSettin
           />
         </div>
         {key.note && <div className="switch-rule-key-note">{key.note}</div>}
-        <Check scope="eyes.force" label="Force mode: whatever you are doing, and with the sound off" value={force} onChange={(force) => set({ ...eyes, force, on: eyes.on || force })} />
+        {!tell && <Check scope="eyes.force" label="Force mode: whatever you are doing, and with the sound off" value={force} onChange={(force) => set({ ...eyes, force, on: eyes.on || force })} />}
         <Check scope="eyes.video" label={IS_LINUX ? 'Pause video and music in supported players' : 'Pause the video you are watching'} value={eyes.video} onChange={(video) => set({ ...eyes, video })} />
       </div>
       {says && <p className="field-help">{says}</p>}
       <div className="rules chore-how eye-how">
-        {!force && <Seg scope="eyes.when" label="When" value={eyes.when} options={[{ id: 'focus', label: 'In focus' }, { id: 'always', label: 'Any time' }]} onChange={(when) => set({ ...eyes, when })} />}
-        <Seg scope="eyes.everyScreen" label="Screens" value={eyes.everyScreen ? 'every' : 'one'} options={[{ id: 'every', label: 'Every screen' }, { id: 'one', label: "The tomato's" }]} onChange={(v) => set({ ...eyes, everyScreen: v === 'every' })} />
-        <Seg scope="eyes.skipped" label="A skipped break counts" value={eyes.skipped} options={[{ id: 'full', label: 'In full' }, { id: 'part', label: 'In part' }, { id: 'never', label: 'No skipping' }]} onChange={(skipped) => set({ ...eyes, skipped })} />
+        <Seg scope="eyes.tell" label="When it is time" value={tell ? 'tell' : 'black'} options={[{ id: 'tell', label: 'The tomato tells me' }, { id: 'black', label: 'The screen goes black' }]} onChange={(v) => set({ ...eyes, tell: v === 'tell' })} />
+        {(tell || !force) && <Seg scope="eyes.when" label="When it counts" value={eyes.when} options={[{ id: 'focus', label: 'In focus' }, { id: 'always', label: 'Any time' }]} onChange={(when) => set({ ...eyes, when })} />}
+        {!tell && <Seg scope="eyes.everyScreen" label="Screens" value={eyes.everyScreen ? 'every' : 'one'} options={[{ id: 'every', label: 'Every screen' }, { id: 'one', label: "The tomato's" }]} onChange={(v) => set({ ...eyes, everyScreen: v === 'every' })} />}
+        {!tell && <Seg scope="eyes.skipped" label="A skipped break counts" value={eyes.skipped} options={[{ id: 'full', label: 'In full' }, { id: 'part', label: 'In part' }, { id: 'never', label: 'No skipping' }]} onChange={(skipped) => set({ ...eyes, skipped })} />}
         <div className="field">
           <span className="field-label caps">See it</span>
           <div className="btn-row"><button type="button" className="btn" onClick={() => bridge.eyes?.now()}><Play size={14} /> Try</button></div>

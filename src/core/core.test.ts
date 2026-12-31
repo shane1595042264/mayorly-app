@@ -1368,6 +1368,12 @@ describe('sync', () => {
     expect(w.s.settings).toMatchObject({ hudScale: 1.2, sound: true })
   })
 
+  it('an eye break in use goes on going black over the update that can only tell; one that was off begins with that', () => {
+    const { tell: _, ...old } = DEFAULT_SETTINGS.eyes
+    const later = (eyes: object) => migrate({ ...JSON.parse(JSON.stringify(world().s)), settings: { eyes } })!.settings.eyes.tell
+    expect([later({ ...old, on: true, force: true }), later(old), later({ ...old, on: true, tell: true }), DEFAULT_SETTINGS.eyes.tell]).toEqual([false, true, true, true])
+  })
+
   it("a setting younger than another device's app stays where it was set, once that device updates too", () => {
     const w = world()
     const on = { ...w.s.settings.eyes, on: true }

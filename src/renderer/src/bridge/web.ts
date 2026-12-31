@@ -222,7 +222,7 @@ export function createWebBridge(): Bridge {
   let eyeSeen: EyeLook | null = null
   let ringTold: EyeRing | null = null
   const ringSubs = new Set<(r: EyeRing | null) => void>()
-  const ringNow = () => (state.settings.eyes.on ? eyeRing(eyes, eyeSeen ?? undefined) : null)
+  const ringNow = () => (state.settings.eyes.on || eyes.asked ? eyeRing(eyes, eyeSeen ?? undefined) : null)
   const ringTell = () => {
     const r = ringNow()
     if (sameRing(ringTold, r)) return
@@ -243,16 +243,19 @@ export function createWebBridge(): Bridge {
   }, true)
   // A page in a tab cannot turn the computer's sound off; the rest of force mode is the same.
   const eyeLook = (now: number): EyeLook => {
-    const { on, force } = state.settings.eyes
-    return force ? eyeForced(now, on, false) : { now, on, idleMs: now - touchedAt, hold: state.settings.gaming ? 'gaming mode' : null, ...eyeDesk(state, now, 'web') }
+    const { on, force, tell, when } = state.settings.eyes
+    const look = (tell ? when === 'always' : force) ? eyeForced(now, on, false) : { now, on, idleMs: now - touchedAt, hold: state.settings.gaming && !tell ? 'gaming mode' : null, ...eyeDesk(state, now, 'web') }
+    return tell ? { ...look, tell, idleMs: now - touchedAt } : look
   }
   setInterval(() => {
     const now = Date.now()
     eyeSeen = eyeLook(now)
     const [next, did] = eyeStep(eyes, eyeSeen)
     const sounds = eyeShow()?.sound
+    const told = eyes.phase === 'away'
     eyes = next
-    if (did === 'lead') clerkSubs.forEach((f) => f({ phase: 'done', at: now, ...(eyeSeen?.force ? { text: 'Eye break in 5 seconds', immersive: true, must: true } : { text: 'Eye break at your next pause' }) }))
+    if (told && did === 'end') say('Your eyes had their 20 seconds.')
+    else if (did === 'lead' && !eyeSeen.tell) clerkSubs.forEach((f) => f({ phase: 'done', at: now, ...(eyeSeen?.force ? { text: 'Eye break in 5 seconds', immersive: true, must: true } : { text: 'Eye break at your next pause' }) }))
     else if (did) eyesTell()
     if (did === 'end' && sounds) sfx.eyes()
     ringTell()
@@ -726,7 +729,9 @@ export function createWebBridge(): Bridge {
       get: async () => eyeShow(),
       onShow: (fn) => sub(eyeSubs, fn),
       now: () => {
-        eyes = eyeNow(eyes, Date.now())
+        const { tell } = state.settings.eyes
+        eyes = eyeNow(eyes, Date.now(), tell)
+        eyeSeen = { ...eyeLook(Date.now()), tell }
         eyesTell()
         ringTell()
       },

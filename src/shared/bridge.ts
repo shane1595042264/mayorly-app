@@ -46,7 +46,9 @@ export type PickCommand = `pick-${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`
 export type Command = `run:${string}` | 'plus' | 'aiKeys' | 'capture' | 'find' | 'palette' | 'switcher' | 'deck' | 'feedback' | 'schedule' | 'drawer' | 'switchLog' | 'immersive' | 'close' | 'move' | 'arm-up' | 'arm-down' | 'arm-left' | 'arm-right' | PickCommand
 
 /** How the pet's caption reads: plain, the schedule's quiet breathing line, or a notice (a switch, a failure), which sits clear of the task's name, and one that must be read over an open panel too. */
-export type CaptionStyle = 'scheduled' | 'notice' | 'must' | 'bar'
+export const CAPTION_STYLES = ['scheduled', 'notice', 'must', 'bar', 'eyes', 'away'] as const
+/** `eyes`: it is time for an eye break that only tells; `away`: its 20 seconds, counted down. */
+export type CaptionStyle = (typeof CAPTION_STYLES)[number]
 
 /** A way the tomato runs or looks, by its place in WAYS (src/shared/pet.ts). */
 export interface PetWay {

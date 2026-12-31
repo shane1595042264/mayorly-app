@@ -958,6 +958,8 @@ export interface EyeSettings {
   force: boolean
   /** On a computer: the video being watched waits for the break to be over, whatever plays it (main/media.ts, main/restline.ts). */
   video: boolean
+  /** On a computer: nothing goes black. The pet says that it is time, waits for your hands to rest, so that a game can be paused first, and counts the 20 seconds. It goes before `force`. */
+  tell: boolean
 }
 
 /** Voice (shared/voice.ts, main/voice): the microphone is on, and a whole command said near it is carried out. */

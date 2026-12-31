@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reduce, sampleState, type Action, type MayorlyState } from '@core/index'
-import { EYE, eyeBreaks, eyeClock, eyeDesk, eyeForced, eyeFrom, eyeNear, eyeNow, eyeRing, eyeRingOf, eyeRun, eyeSkipped, eyeStep, eyeTold, ringAt, sameRing, type EyeClock, type EyeDo, type EyeLook, type EyeRing, type Stretch } from './eyes'
+import { EYE, eyeBreaks, eyeClock, eyeDesk, eyeForced, eyeFrom, eyeNear, eyeNow, eyeRing, eyeRingOf, eyeRun, eyeSkipped, eyeStep, eyeTells, eyeTold, ringAt, sameRing, type EyeClock, type EyeDo, type EyeLook, type EyeRing, type Stretch } from './eyes'
 
 const MIN = 60_000
 type See = Partial<Omit<EyeLook, 'now'>>
@@ -299,7 +299,7 @@ describe('the eye break and the desk', () => {
 
   it('is off until asked for, and belongs to this computer', () => {
     const d = desk()
-    expect(d.s.settings.eyes).toEqual({ on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true })
+    expect(d.s.settings.eyes).toEqual({ on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true, tell: true })
   })
 })
 
@@ -353,11 +353,53 @@ describe('the desk as the 20 minutes see it', () => {
 })
 
 it('says how it is when its key turns it on or off', () => {
-  expect([eyeTold({ on: true, force: false }), eyeTold({ on: true, force: true }), eyeTold({ on: false, force: true })]).toEqual([
+  expect([eyeTold({ on: true, force: false, tell: false }), eyeTold({ on: true, force: true, tell: false }), eyeTold({ on: false, force: true, tell: false })]).toEqual([
     'Eye break on: look away for 20 seconds, every 20 minutes.',
     'Eye break on, in force mode: black every 20 minutes, whatever you do.',
     'Eye break off.',
   ])
+})
+
+describe('one that only tells', () => {
+  const clocked = (idleMs: (t: number) => number = () => 3000, gone: (t: number) => boolean = () => false) => (t: number): See => ({ ...eyeForced(t * 1000, true, gone(t)), tell: true, idleMs: idleMs(t) })
+
+  it('says so every 20 minutes at the screen, and counts the 20 seconds with nothing black', () => {
+    expect(run(2500, clocked()).did).toEqual([[1200, 'lead'], [1205, 'away'], [1225, 'end'], [2425, 'lead'], [2430, 'away'], [2450, 'end']])
+  })
+
+  it('leaves time to pause a game: it waits for the hands to rest, and a minute at most', () => {
+    expect(run(1300, clocked((t) => (t < 1230 ? 0 : (t - 1230) * 1000))).did).toEqual([[1200, 'lead'], [1232, 'away'], [1252, 'end']])
+    expect(run(1300, clocked(() => 0)).did).toEqual([[1200, 'lead'], [1260, 'away'], [1280, 'end']])
+  })
+
+  it('comes in a film nobody touches, and never once the screen is locked, which fills the eye itself', () => {
+    expect(run(1210, clocked((t) => t * 1000)).did).toEqual([[1200, 'lead'], [1205, 'away']])
+    const { did, clock } = run(1220, clocked(undefined, (t) => t >= 1210))
+    expect(did).toEqual([[1200, 'lead'], [1205, 'away'], [1210, 'cancel']])
+    expect(clock.seen).toBeLessThan(EYE.everyMs / 2)
+  })
+
+  it('has the page say it, with the seconds left, and without its chimes in a call', () => {
+    const at = (sec: number, more: See = {}) => {
+      const see = (t: number): See => ({ ...clocked()(t), ...more })
+      return eyeRing(run(sec, see).clock, { ...calm, ...see(sec) })
+    }
+    expect([at(1199).tells, at(1202).tells, at(1202, { quiet: true }).tells]).toEqual([undefined, { until: null }, { until: null, quiet: true }])
+    const on = at(1206)
+    expect([on.tells, on.rate]).toEqual([{ until: 1225_000 }, 1 / EYE.restMs])
+    expect([eyeTells(at(1202).tells!, 0), eyeTells(on.tells!, 1206_000), eyeTells(on.tells!, 1224_900)]).toEqual(['Eye break: pause, then look away for 20 seconds', 'Look far away: 19', 'Look far away: 1'])
+    expect([sameRing(at(1199), at(1202)), sameRing(at(1202), at(1203)), sameRing(at(1203), on)]).toEqual([false, true, false])
+  })
+
+  it('in focus blocks alone it counts those, and a rest is one', () => {
+    const did = run(3600, (t) => (t % 1800 < 1500 ? { tell: true } : { tell: true, counts: false, rests: true })).did
+    expect(did).toEqual([[1200, 'lead'], [1205, 'away'], [1225, 'end'], [3000, 'lead'], [3005, 'away'], [3025, 'end']])
+  })
+
+  it('one you asked for is told as any, whatever is off', () => {
+    const { did } = run(40, () => ({ on: false, counts: false, tell: true }), eyeNow(run(300).clock, 300_000, true))
+    expect(did).toEqual([[305, 'away'], [325, 'end']])
+  })
 })
 
 describe('force mode', () => {

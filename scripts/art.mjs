@@ -53,7 +53,7 @@ async function sync() {
     const slot = JSON.parse(readFileSync(slotFile, 'utf8'))
     const cls = classes[slot.class]
     // A sheet of letters is no sprite: its letters go into the font, below.
-    if (!cls || cls.sheet) continue
+    if (!cls || cls.sheet || cls.section) continue
     const from = join(src, f)
     const bytes = new Uint8Array(readFileSync(from))
     const r = await validate(bytes, { ...cls, id, bays: slot.bays })

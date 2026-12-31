@@ -34,7 +34,7 @@ export interface ComputerEdit {
   impact?: { styles?: Partial<Record<(typeof MOMENTS)[number], string>>; every_screen?: boolean; words?: boolean }
   tips?: Partial<Settings['tips']>
   auto_switch?: Partial<Settings['autoSwitch']>
-  eye_break?: { on?: boolean; when?: Settings['eyes']['when']; every_screen?: boolean; skipped?: Settings['eyes']['skipped']; force?: boolean; pause_video?: boolean }
+  eye_break?: { on?: boolean; when?: Settings['eyes']['when']; every_screen?: boolean; skipped?: Settings['eyes']['skipped']; force?: boolean; pause_video?: boolean; only_tells?: boolean }
   browser_triggers?: { on?: boolean; off_for_min?: number }
   hotkeys?: Partial<Record<HotkeyAction, string>>
   hotkeys_with_control?: Settings['controlToo']
@@ -75,7 +75,7 @@ export const clerkOut = (x: Settings['clerk']) => ({ may_start_ledgers: x.create
 export const computerOut = (x: Settings) => ({
   sound: x.sound, gaming_mode: x.gaming, clock: x.clock, open_at_login: x.openAtLogin, run_when_closed: x.runWhenClosed, unused_plan_notice: x.unusedNotice, plan_bars: x.planBars, plans_on_phone: x.plansOnPhone, ai_titles_on_phone: x.titlesOnPhone, menu_bar_timer: x.trayTimer, side: x.hudSide, scale: x.hudScale, text_size: x.text, immersive_ground: x.immersive.ground,
   alarms: { work: x.alarms.work.tone, rest: x.alarms.rest.tone }, impact: { styles: x.impact.styles, every_screen: x.impact.everyScreen, words: x.impact.words }, tips: x.tips, auto_switch: x.autoSwitch,
-  eye_break: { on: x.eyes.on, when: x.eyes.when, every_screen: x.eyes.everyScreen, skipped: x.eyes.skipped, force: x.eyes.force, pause_video: x.eyes.video }, browser_triggers: { on: !webAllOff(x) }, hotkeys: x.hotkeys, hotkeys_with_control: x.controlToo,
+  eye_break: { on: x.eyes.on, when: x.eyes.when, every_screen: x.eyes.everyScreen, skipped: x.eyes.skipped, force: x.eyes.force, pause_video: x.eyes.video, only_tells: x.eyes.tell }, browser_triggers: { on: !webAllOff(x) }, hotkeys: x.hotkeys, hotkeys_with_control: x.controlToo,
 })
 
 // ---- Changed ----
@@ -146,8 +146,8 @@ export function computerPatch(c: ComputerEdit, now: number): DeepPartial<Setting
     alarms: c.alarms && clean({ work: c.alarms.work && { tone: c.alarms.work }, rest: c.alarms.rest && { tone: c.alarms.rest } }),
     impact: c.impact && clean({ styles: c.impact.styles, everyScreen: c.impact.every_screen, words: c.impact.words }),
     tips: c.tips, autoSwitch: c.auto_switch, hotkeys: c.hotkeys, controlToo: c.hotkeys_with_control,
-    // Force mode with the break itself off would be nothing: asked for, it turns that on, as its box does.
-    eyes: c.eye_break && clean({ on: c.eye_break.on ?? (c.eye_break.force || undefined), when: c.eye_break.when, everyScreen: c.eye_break.every_screen, skipped: c.eye_break.skipped, force: c.eye_break.force, video: c.eye_break.pause_video }),
+    // Force mode with the break itself off would be nothing: asked for, it turns that on, as its box does. And one that only tells forces nothing.
+    eyes: c.eye_break && clean({ tell: c.eye_break.only_tells ?? (c.eye_break.force ? false : undefined), on: c.eye_break.on ?? (c.eye_break.force || undefined), when: c.eye_break.when, everyScreen: c.eye_break.every_screen, skipped: c.eye_break.skipped, force: c.eye_break.force, video: c.eye_break.pause_video }),
     webOff: web && (web.on !== undefined || web.off_for_min !== undefined) ? webSet({} as Settings['webOff'], web.on === true ? 0 : webUntil(web.off_for_min ?? null, now)) : undefined,
   }) as DeepPartial<Settings>
 }
@@ -173,7 +173,7 @@ export const SETTINGS_FORM = {
     sound: 'on', gaming_mode: 'on', clock: ['system', '12', '24'], open_at_login: 'on', run_when_closed: 'on', unused_plan_notice: 'on', plan_bars: 'on', plans_on_phone: 'on', ai_titles_on_phone: 'on', menu_bar_timer: 'on', side: ['left', 'right'], scale: [0.7, 1.6], text_size: { pet: SIZE, deck: SIZE, plus: SIZE }, immersive_ground: [0, 1],
     alarms: { work: TONES, rest: TONES }, impact: { styles: each(MOMENTS, IMPACTS), every_screen: 'on', words: 'on' }, tips: { on: 'on', force: 'on', echo: 'on', letters: 'on', rows: ['keys', 'always', 'off'], digits: ['tabs', 'rows'] },
     auto_switch: each(['aiPrompt', 'streamDeath', 'streamAd', 'streamOpen', 'streamMute', 'leaguePlay', 'bg3Loading'], 'on'),
-    eye_break: { on: 'on', when: ['focus', 'always'], every_screen: 'on', skipped: ['full', 'part', 'never'], force: 'on', pause_video: 'on' },
+    eye_break: { on: 'on', when: ['focus', 'always'], every_screen: 'on', skipped: ['full', 'part', 'never'], force: 'on', pause_video: 'on', only_tells: 'on' },
     browser_triggers: { on: 'on', off_for_min: [1, 1440] },
     hotkeys: each(HOTKEY_NAMES, 'key'), hotkeys_with_control: ['guarded', 'always', 'never'],
   },

@@ -451,12 +451,12 @@ export const sfx = {
       tone(a, 1760, t + at, 0.08, 0.03, 'triangle')
     }
   },
-  /** An eye break is over: two soft bells, heard by someone looking out of the window. Its page knows no settings, so whoever shows it says whether it sounds. */
-  eyes() {
+  /** An eye break is over: two soft bells, heard by someone looking out of the window. `away`: it is time for one, the same two going down. Its page knows no settings, so whoever shows it says whether it sounds. */
+  eyes(away = false) {
     const a = ac(true)
     if (!a) return
     const t = a.currentTime
-    for (const [f, at] of [[659, 0], [988, 0.26]] as const) {
+    for (const [f, at] of [[away ? 988 : 659, 0], [away ? 659 : 988, 0.26]] as const) {
       tone(a, f, t + at, 1.1, 0.09)
       tone(a, f * 2, t + at, 0.6, 0.025)
     }

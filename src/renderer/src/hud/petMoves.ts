@@ -8,7 +8,7 @@ import { WAYS } from '../../../shared/pet'
 
 /** Every drawing of the pet, `pet.tomato.<this>` in mayorly-assets, in the order the bench shows them. */
 export const PET_STATES = [
-  'idle', 'work', 'work.loop', 'ready', 'hold', 'hold.loop', 'rest', 'rest.loop', 'couch', 'couch.loop', 'gaming', 'gaming.loop',
+  'idle', 'work', 'work.loop', 'ready', 'hold', 'hold.loop', 'rest', 'rest.loop', 'far', 'couch', 'couch.loop', 'gaming', 'gaming.loop',
   'look', 'held', 'run.right', 'run.left', 'run.up', 'run.down', 'run.up_right', 'run.up_left', 'run.down_right', 'run.down_left',
   'wave', 'cheer', 'think', 'oops',
 ] as const
@@ -48,17 +48,20 @@ export interface PetNow {
   moment?: PetMoment | null
   /** An AI reads what was said to it. */
   thinking?: boolean
+  /** The 20 seconds of an eye break that only tells: it looks far away with you. */
+  far?: boolean
   /** Where the pointer is, near it (a place in WAYS). */
   look?: number | null
 }
 
 /**
- * What it could show now, the most particular first: gaming mode, then carried, then a moment, then
- * thinking, then the pointer near it, then what the desk is doing. The hover hop is none of these: it
+ * What it could show now, the most particular first: looking away with you in an eye break, gaming mode, then carried,
+ * then a moment, then thinking, then the pointer near it, then what the desk is doing, which such a break is a rest from. The hover hop is none of these: it
  * moves whichever drawing is showing.
  */
 export function petPlays(p: PetNow): PetPlay[] {
   const out: PetPlay[] = []
+  if (p.far && !p.held) out.push({ state: 'far', after: 'loop' })
   if (p.gaming) out.push({ state: 'gaming.loop', after: 'still' }, { state: 'gaming', after: 'still' })
   if (p.held) {
     if (p.run != null) out.push({ state: `run.${WAYS[p.run]}`, after: 'loop' }, { state: `run.${p.side ?? 'right'}`, after: 'loop' })
@@ -69,7 +72,7 @@ export function petPlays(p: PetNow): PetPlay[] {
   if (p.moment) out.push({ state: p.moment, after: 'end' })
   if (p.thinking) out.push({ state: 'think', after: 'loop' })
   if (p.look != null) out.push({ state: 'look', after: 'still', frame: p.look })
-  return [...out, ...TONE[p.tone]]
+  return [...out, ...TONE[p.far ? 'rest' : p.tone]]
 }
 
 /** The first of these that is drawn, or null for the plain tomato. */

@@ -128,7 +128,7 @@ export const DEFAULT_SETTINGS: Settings = {
   text: { pet: 1, deck: 1, plus: 1 },
   immersive: { ground: 0.6 },
   // Off until asked for: a screen that goes black unasked reads as a crash.
-  eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true },
+  eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true, tell: true },
   // Once it is turned on, as eager as it gets (docs/voice.md, Decided).
   voice: { on: false, askBeforeClear: false, talk: true, speak: false, gaming: true, sure: 'eager', any: true, anyInCalls: false, mine: true, phrase: '', mic: '', offOnBattery: false, offInCalls: false, playing: 'rest', awake: true, ownSound: null, triggers: [{ id: 'ask', words: 'ask AI', does: 'ask', keys: '', enter: true }], askWith: 'better', askModel: '', askers: ASKERS, askBy: 'order', askWeb: true, askScreen: 'off', askPlace: 'window' },
   ledgerView: 'list',
@@ -273,7 +273,7 @@ export function migrate(raw: unknown): MayorlyState | null {
     leisure: (x.leisure ?? []).map((it) => ({ ...it, ...filesOf(it), cues: Array.isArray(it.cues) ? it.cues : [] })),
     entries: released((x.entries ?? []).map((e) => ({ ...e, ...factsOf(e), ...rankOf(e), ...filesOf(e), ...talkOf(e), tomatoes: Number.isFinite(e.tomatoes) ? e.tomatoes : 0 }))),
     trash: (Array.isArray(x.trash) ? x.trash : []).filter((t) => t && typeof t.id === 'string' && Number.isFinite(t.deletedAt)).map((t) => ({ ...t, ...rankOf(t), ...filesOf(t), ...talkOf(t), tomatoes: Number.isFinite(t.tomatoes) ? t.tomatoes : 0 })),
-    settings: { ...base.settings, ...x.settings, autoSwitch: autoSwitchOf(x.settings), alarms: sanitiseAlarms(x.settings?.alarms), hotkeys: hotkeysOf(x.settings?.hotkeys), immersive: { ...base.settings.immersive, ...x.settings?.immersive }, eyes: { ...base.settings.eyes, ...x.settings?.eyes }, tips: { ...base.settings.tips, ...x.settings?.tips }, calendar: blockedFrom({ ...base.settings.calendar, ...x.settings?.calendar }), clerk: { ...base.settings.clerk, ...x.settings?.clerk, allow: { ...base.settings.clerk.allow, ...x.settings?.clerk?.allow } }, chores: { ...base.settings.chores, ...x.settings?.chores }, voice: small(inOrder(asksAll({ ...base.settings.voice, ...x.settings?.voice }, !x.settings?.voice?.askers), !x.settings?.voice?.askBy)) },
+    settings: { ...base.settings, ...x.settings, autoSwitch: autoSwitchOf(x.settings), alarms: sanitiseAlarms(x.settings?.alarms), hotkeys: hotkeysOf(x.settings?.hotkeys), immersive: { ...base.settings.immersive, ...x.settings?.immersive }, eyes: { ...base.settings.eyes, tell: x.settings?.eyes?.on !== true, ...x.settings?.eyes }, tips: { ...base.settings.tips, ...x.settings?.tips }, calendar: blockedFrom({ ...base.settings.calendar, ...x.settings?.calendar }), clerk: { ...base.settings.clerk, ...x.settings?.clerk, allow: { ...base.settings.clerk.allow, ...x.settings?.clerk?.allow } }, chores: { ...base.settings.chores, ...x.settings?.chores }, voice: small(inOrder(asksAll({ ...base.settings.voice, ...x.settings?.voice }, !x.settings?.voice?.askers), !x.settings?.voice?.askBy)) },
     calendar: { ...emptyCalendar(), ...x.calendar },
     recipes: Array.isArray(x.recipes) ? x.recipes : [],
     chores: cleanChores(x.chores).map((c) => withRoutine(c, undefined, x.settings?.calendar?.tz ?? '')),

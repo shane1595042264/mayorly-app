@@ -13,7 +13,7 @@ export const sweepIn = (elapsed: number) => Math.max(260, COMBO_MS - elapsed)
 
 export function timing(gap: number) {
   const pace = Math.max(0, Math.min(1, (gap - 35) / 235))
-  const freeze = Math.round(2 + 4 * pace) * FRAME
+  const freeze = Math.round(3 + 5 * pace) * FRAME
   const recoil = 5 * FRAME
   const flight = Math.round(6 + 8 * pace) * FRAME
   const release = CONTACT + INVERT + freeze

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { arc, CONTACT, continues, FRAME, HOLD_MS, INVERT, milestone, poses, score, STOP_MS, sweepIn, timing, variation } from './combo'
 
 describe('a hit', () => {
-  it('lands in two frames, reverses for two, holds the exact pose for six more and springs back in five', () => {
+  it('lands in two frames, reverses for two, holds the exact pose for eight more and springs back in five', () => {
     const t = timing(Infinity)
     const frames = poses(t, variation(1), 1.7)
     expect(frames[0].transform).toContain('1.7')
     expect(frames[1].offset * t.strike).toBeCloseTo(2 * FRAME)
     expect(frames[1].transform).toBe(frames[2].transform)
-    expect((frames[2].offset - frames[1].offset) * t.strike).toBeCloseTo(INVERT + 6 * FRAME)
+    expect((frames[2].offset - frames[1].offset) * t.strike).toBeCloseTo(INVERT + 8 * FRAME)
     expect(t.strike - t.release).toBeCloseTo(5 * FRAME)
   })
 
@@ -16,12 +16,12 @@ describe('a hit', () => {
     let prev = timing(0)
     for (let gap = 1; gap <= 950; gap++) {
       const t = timing(gap)
-      expect(t.freeze >= prev.freeze && t.freeze <= 120).toBe(true)
+      expect(t.freeze >= prev.freeze && t.freeze <= 134).toBe(true)
       expect(t.flight >= prev.flight && t.flight <= 250).toBe(true)
       expect(t.release).toBe(CONTACT + INVERT + t.freeze)
       prev = t
     }
-    expect(timing(0).freeze).toBeCloseTo(2 * FRAME)
+    expect(timing(0).freeze).toBeCloseTo(3 * FRAME)
     expect(timing(0).flight).toBeCloseTo(100)
   })
 
@@ -35,7 +35,7 @@ describe('a hit', () => {
       while (ends[0] <= start) ends.shift()
       expect(ends.length).toBeLessThanOrEqual(9)
     }
-    expect(ends.at(-1)! - 499 * gap).toBeLessThan(300)
+    expect(ends.at(-1)! - 499 * gap).toBeLessThan(320)
   })
 
   it('varies the hard lines and the arc, with repeatable seeds and exact endpoints', () => {

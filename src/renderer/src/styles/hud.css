@@ -571,6 +571,10 @@ body.switchlog-page .switch-log { position: fixed; inset: 4px; width: auto !impo
 
 .pet-sign.is-notice { color: var(--ink); border-color: var(--accent-2); white-space: normal; }
 
+/* An eye break that only tells: a plate in the colour the eye over the tomato has then, to be seen in the middle of a game. */
+.pet-sign.is-eyes, .pet-sign.is-away { padding: 6px 11px 5px; font-size: 16px; font-weight: 600; white-space: normal; color: var(--void); background: var(--accent); border-color: var(--void); font-variant-numeric: tabular-nums; }
+.pet-sign.is-away { background: #5fd3f3; }
+
 /* The caption window's page (macOS): transparent air, the box hugs the tomato's side. */
 body.caption { background: transparent; }
 .caption-page { position: fixed; inset: 0; display: flex; align-items: center; padding: 0 4px; }

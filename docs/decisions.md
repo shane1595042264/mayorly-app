@@ -2,6 +2,17 @@
 
 Newest first. Each entry records what was decided, why, and what would reverse it. Product-level decisions live in [mayorly-design/docs/04-decisions.md](https://github.com/shane1595042264/mayorly-design/blob/main/docs/04-decisions.md); these are the ones this layer made.
 
+## 2026-12-31
+
+### The hours of a job are blocked, and tasks go around them
+What the calendar called work hours, where the tasks of the job were planned and nothing else, are blocked hours: nothing is planned in them. A day that has less than an hour of its own left beside them goes on until ten at night. Whoever does plan the job in Mayorly chooses that its tasks go in them, as before, or stay off the plan. A save from before is turned over to the new way as it is loaded. **Why:** the founder has a job by day, and the plan put his errands into the few hours the job left of a 9 to 5, or nowhere, with 25 tasks waiting. Somebody at work wants to be left alone by the plan there. **Rejected:** only a switch, which whoever has the wrong plan would have to find first. **Cost:** somebody who did plan the job there sees its tasks move to the evening once, until they choose In them. **Reverses if:** most people who set these hours choose In them.
+
+### News is told to whom it is for
+Each line of `NOTES.md` names the devices it is for, a release carries the lines as a file, and each device shows those it has not shown yet. An update with nothing new for a computer goes in without a question. **Why:** a Mac was told of Linux, Android and a folding iPhone at every update. **Rejected:** a list of changes for each platform, which would be written nine times and forgotten eight. **Cost:** a line without a mark goes to the three computers, so a phone's news needs its mark, which a test cannot know.
+
+### An eye break can only tell
+The pet says that it is time, waits until the hands rest, and counts the 20 seconds; nothing goes black. It is what a break does for whoever turns it on for the first time from now on. **Why:** the founder could not even pause a game before force mode's black came, and smart mode never comes in one. **Rejected:** a longer warning before the black, which still takes the screen. **Cost:** nobody can tell whether the eyes really rested; the meter believes it.
+
 ## 2026-12-28
 
 ### A time is said the way the system says it, by one place that is told
