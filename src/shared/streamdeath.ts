@@ -16,6 +16,8 @@ import { webOn } from './weboff'
 export const STREAM_V = 1
 /** What the eye can do: 2 reads GTA's word when asked (an eye without `eye` in its posts is 1, and cannot). */
 export const STREAM_EYE = 2
+/** From this one on an eye is rung for as the desk moves (the bell), so it need not be asked often. */
+export const BELL_EYE = 3
 export const FRAME_W = 320
 export const FRAME_H = 180
 export const GRID_W = 32
@@ -69,6 +71,14 @@ export interface StreamPost {
   cost: number | null
   /** The eye holds a mute of Mayorly's on this tab. */
   held: boolean
+  /** Its video makes no sound, whoever turned it off; null where nobody could tell, as from an eye older than the bell. */
+  silent: boolean | null
+  /** When its sound last went off or on, by this computer's clock; null where that is not known. */
+  soundAt: number | null
+  /** Chrome lets it make no sound before somebody has touched the page: its video goes on, silent, and is heard at the first click. */
+  blocked: boolean
+  /** Since when this page has been there, by this computer's clock; null from an eye older than the bell. */
+  since: number | null
   /** A live stream page: Twitch, Kick, Huya, Douyu, a Bilibili live room, a YouTube video that is live. */
   live: boolean
   /** When the page last came to the front (its window gained focus with it showing); null if never. */
@@ -152,6 +162,10 @@ export function streamPostOf(j: unknown): StreamPost | null {
     ad: o.ad === true,
     adBy: o.ad === true && typeof o.adBy === 'string' ? text(o.adBy, 20) || null : null,
     held: o.held === true,
+    silent: typeof o.silent === 'boolean' ? o.silent : null,
+    soundAt: typeof o.soundAt === 'number' && Number.isFinite(o.soundAt) ? o.soundAt : null,
+    blocked: o.blocked === true,
+    since: typeof o.since === 'number' && Number.isFinite(o.since) ? o.since : null,
     live: o.live === true,
     focusAt: typeof o.focusAt === 'number' && Number.isFinite(o.focusAt) ? o.focusAt : null,
     cost,
@@ -1095,6 +1109,28 @@ export function leftStream(before: MayorlyState, after: MayorlyState): Id | null
   const now = task(after)
   if (!was?.watched || was.id === now?.id || now?.watched) return null
   return was.id
+}
+
+/**
+ * The stream's task the desk was taken off within the last `most` ms, and when, off the log: a Mayorly started anew does not
+ * know whom it still had to mute. Null on a task that watches streams.
+ */
+export function leftLately(s: MayorlyState, now: number, most: number): { id: Id; at: number } | null {
+  if (streamTask(s)) return null
+  // The log is in the order things began, so what ended lately is among its last.
+  for (const g of s.segments.slice(-12).reverse()) {
+    if (g.end === null || now - g.end > most) continue
+    const id = g.entryId ?? g.leisureId
+    const task = s.entries.find((e) => e.id === id) ?? s.leisure.find((l) => l.id === id)
+    if (task && isWatched(task)) return { id: task.id, at: g.end }
+  }
+  return null
+}
+
+/** The task on the desk, where it is one that watches streams. */
+export function streamTask(s: MayorlyState): { id: Id; title: string } | null {
+  const { taskId, title } = ruleOf(s)
+  return taskId && title !== undefined ? { id: taskId, title } : null
 }
 
 /**

@@ -202,7 +202,7 @@ describe('YouTube TV', () => {
     d.pick({ type: 'desk/select', entryId: d.alpha } as Action)
     expect(d.posts(3000, TV).map((r) => r.mute)).toEqual([true, undefined, undefined])
     d.pick({ type: 'desk/select', leisureId: football } as Action)
-    expect(d.posts(3000, { ...TV, held: true }).map((r) => r.mute)).toEqual([false, undefined, undefined])
+    expect([...d.posts(1000, { ...TV, held: true }), ...d.posts(2000, TV)].map((r) => r.mute)).toEqual([false, undefined, undefined])
   })
 
   it('is no stream: nothing of it switches the desk, not even an ad, and a Twitch tab is not muted for it', () => {

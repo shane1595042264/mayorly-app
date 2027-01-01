@@ -2256,6 +2256,7 @@ function boot() {
       return webView(engine.state.settings, Date.now(), webOffKey())
     },
     rest: rests.ask,
+    bell: stream.bell,
     // A page as it is called there, or a link, stands as it is: read as a line, "How to file taxes by April 15" would lose its day.
     // What was typed or selected is read as one typed here.
     capture: (x) => {

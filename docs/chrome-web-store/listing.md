@@ -5,7 +5,11 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 
 ## Where it stands
 
-- **2026-12-28: 1.17.0 is submitted and pending review**, to be published by itself once it has passed. It adds the page
+- **1.18.0 has a stream's sound go with the desk at once** (MAYOR-208): the extension keeps one question open at the app, so
+  that the pages hear of a switch within a few thousandths of a second, where they asked every five seconds. It asks for
+  nothing new, so nobody has to allow anything. Before it is submitted the privacy page has to say what it says of the
+  sound (a push to main puts it live).
+- **2026-12-29: 1.17.0 is published.** Submitted on the 28th. It adds the page
   you are on, a link or the words you selected as a task, from the toolbar's box, the menu of a right click and a key
   (Alt+Shift+M, Option+Shift+M on a Mac). It asks for one permission more, `contextMenus`, and for no new site. Chrome
   shows a person nothing for that one: it has no warning in Chrome's own list of permissions, so the update turns the
@@ -49,22 +53,17 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 - **Claude uploads and submits each new version by itself**, in the founder's Aside, with the
   steps below (their standing yes, 2026-12-25). Only a sign-in that Google asks for is theirs.
 
-## Upload 1.17.0
+## Upload 1.18.0
 
-The package: `mayorly-chrome-extension-store-1.17.0.zip`, on the newest release at
-https://github.com/shane1595042264/mayorly-app/releases/latest. The privacy policy has to say what it says about a page
-you add before this is submitted (`cd server && npm run deploy`).
+The package: `mayorly-chrome-extension-store-1.18.0.zip`, on the newest release at
+https://github.com/shane1595042264/mayorly-app/releases/latest. The privacy policy has to say what it says about a
+stream's sound before this is submitted (https://mayorly.app/privacy, Watching a stream).
 
 1. Open https://chrome.google.com/webstore/devconsole and click **Mayorly**.
-2. **Package**, **Upload new package**, choose that zip. The version shown must be 1.17.0.
-3. **Store listing**, **Description**: select all, delete, paste [Description](#description).
-   **Save draft**.
-4. **Privacy**: replace **Single purpose** with [Single purpose](#single-purpose), and the **activeTab** and
-   **scripting** boxes with [activeTab](#activetab) and [scripting](#scripting). A box for **contextMenus** is new:
-   paste [contextMenus](#contextmenus). The host permission box and the five ticks under **Data usage** stay.
-   **Save draft**.
-5. **Test instructions**: **Edit**, replace the text with [Test instructions](#test-instructions), **Save changes**.
-6. **Store listing**, **Submit for review**, with automatic publishing left on. **Status** then says "This draft is
+2. **Package**, **Upload new package**, choose that zip. The version shown must be 1.18.0.
+3. **Privacy**: replace the **host permission** box with [Host permissions](#host-permissions). Everything else there stays,
+   and so do the **Store listing** and the **Test instructions**. **Save draft**.
+4. **Store listing**, **Submit for review**, with automatic publishing left on. **Status** then says "This draft is
    pending review".
 
 ## What you need
@@ -222,7 +221,7 @@ Adds three items to the right-click menu: "Add this page to Mayorly", "Add this 
 
 chatgpt.com, claude.ai, gemini.google.com: content.js checks twice a second whether the page's Stop button shows, and reports only that a prompt was sent, and where.
 
-twitch.tv, player.twitch.tv, youtube.com, tv.youtube.com, kick.com, bilibili.com, live.bilibili.com, huya.com, douyu.com, and the Twitch and YouTube players embedded on other sites: stream-eye.js reports the page title, the game it names, whether it is live, in front or showing an ad, and the player's size. Only while the user's stream task runs does it read a 32x18 grid of the video's colours (for GTA 6, two one-bit masks of the frame's middle). It mutes and unmutes the player when the app switches the user away and back, and pauses a YouTube video during the app's eye breaks.
+twitch.tv, player.twitch.tv, youtube.com, tv.youtube.com, kick.com, bilibili.com, live.bilibili.com, huya.com, douyu.com, and the Twitch and YouTube players embedded on other sites: stream-eye.js reports the page title and game, whether it is live, in front, silent or showing an ad, and the player's size. Only while the user's stream task runs does it read a 32x18 grid of the video's colours (for GTA 6, two one-bit masks of the frame's middle). It mutes and unmutes the player when the app switches the user away and back, and pauses a YouTube video during the app's eye breaks.
 
 They also let the install step reach open tabs.
 ```
@@ -242,7 +241,8 @@ FAQ, question 3). Tick these five; the notes say why, and are not pasted anywher
   person adds as a task (only as they press Add, and only to the app, which keeps them with the task).
 - [x] **User activity:** that a prompt was sent to ChatGPT, Claude or Gemini, and on which site,
   known from the page's Stop button, and when a stream page is brought to the front (only to the
-  app).
+  app). On a stream page the moment of a click or a key, never which, tells the person's own change of
+  the sound from the player's; it is sent to nobody.
 - [x] **Website content:** a picture of the tab, only when ticked (to the developer, with the
   feedback), and a 32x18 grid of a stream video's colours, its word masks and whether the site shows
   an ad (only to the app). The words a person selected, when they add them as a task (only to the app).

@@ -37,12 +37,14 @@ function twitch(video = new Video(), marked = false) {
     documentElement: { setAttribute: (k: string, v: string) => marks.set(k, v), getAttribute: (k: string) => marks.get(k) },
     querySelector: (s: string) => (s.includes('player-mute-unmute-button') ? button : null), querySelectorAll: () => p.videos,
   }
-  const chrome = { runtime: { id: 'x', lastError: null, sendMessage: (m: { held: boolean }, cb: (r: Reply) => void) => { p.held = m.held; const r = p.next; p.next = {}; setTimeout(() => cb({ armed: false, every: 500, ...r }), 1) } } }
-  const window = { addEventListener: () => {}, top: null as unknown }
+  const chrome = { runtime: { id: 'x', lastError: null, sendMessage: (m: { mayorly: string; held: boolean }, cb: (r: Reply) => void) => { if (m.mayorly !== 'stream') return; p.held = m.held; const r = p.next; p.next = {}; setTimeout(() => cb({ armed: false, every: 500, ...r }), 1) } } }
+  const hands = new Set<(e: unknown) => void>()
+  const window = { addEventListener: (k: string, f: (e: unknown) => void) => void (k === 'pointerdown' && hands.add(f)), top: null as unknown }
   window.top = window
   const sessionStorage = { getItem: (k: string) => p.store.get(k) ?? null, setItem: (k: string, v: string) => p.store.set(k, v), removeItem: (k: string) => p.store.delete(k) }
+  // The bell is never rung here: streamroom.test.ts has all of it together.
   new Function('chrome', 'document', 'window', 'location', 'sessionStorage', 'innerWidth', 'innerHeight', EYE)(chrome, document, window, { hostname: 'www.twitch.tv' }, sessionStorage, 1600, 900)
-  return p
+  return Object.assign(p, { hand: () => hands.forEach((f) => f({ type: 'pointerdown', isTrusted: true })) })
 }
 
 beforeEach(() => void vi.useFakeTimers())
@@ -68,6 +70,7 @@ describe('a stream muted as you left it', () => {
     const v = new Video()
     const p = twitch(v)
     await says(p, { mute: true })
+    p.hand()
     v.muted = false
     await pass(3_000)
     v.muted = true

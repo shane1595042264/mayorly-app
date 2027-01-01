@@ -29,7 +29,7 @@ export const STREAM_MATCHES = [
 export const MANIFEST = {
   manifest_version: 3,
   name: 'Mayorly',
-  version: '1.17.0',
+  version: '1.18.0',
   // The store takes 132 characters at most.
   description: "Turns a page into a task for the Mayorly desk timer, which switches you while an AI answers or at a stream's death or ad break.",
   homepage_url: 'https://shanejli.com/mayorly',
@@ -118,6 +118,25 @@ const hello = () => {
     if (r.status === 200) deliver().catch(() => {})
     return r
   })
+}
+// The bell: Mayorly rings as the desk moves, and every stream page asks there and then what is to be done. One question for
+// all of them, since a browser has six lines to one address and a prompt needs one too. While nobody is at the door, an
+// update being put in for instance, it goes on asking by itself: a page nobody sees has its own timers once a minute.
+let bell = null
+let away = 0
+const ring = async (n) => {
+  const until = Date.now() + 25000
+  for (;;) {
+    try {
+      const r = await to('/bell', { n })
+      away = 0
+      return r.ok ? await r.json() : { none: true }
+    } catch {
+      away++
+      if (Date.now() > until) return { away: true }
+      await new Promise((go) => setTimeout(go, away > 60 ? 5000 : 1000))
+    }
+  }
 }
 // A page, a link or some words as a task. The app may not be running, so each line is put down here first and taken out
 // once the app has it: a browser closed in the middle loses none, and what waited goes as soon as the app answers again.
@@ -265,6 +284,12 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     to('/rest', { rest: m.rest === true })
       .then((r) => (r.ok ? r.json() : { rest: false, none: true }))
       .then((j) => reply(j), () => reply(null))
+    return true
+  }
+  // The stream pages wait for the bell, all of them with one question.
+  if (m && m.mayorly === 'bell') {
+    bell = bell || ring(m.n).finally(() => { bell = null })
+    bell.then((j) => reply(j), () => reply(null))
     return true
   }
   // The stream eye asks, and waits for whether to read the video.

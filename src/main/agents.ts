@@ -9,6 +9,7 @@ import { extensionIdOf } from '../shared/chromecopy'
 import { handedOver, type Handed } from '../shared/source'
 import type { StreamReply } from '../shared/streamdeath'
 import type { WebView } from '../shared/weboff'
+import type { BellLine } from './bellline'
 import type { RestLine } from './restline'
 import WATCH from './ai-watch.ps1?raw'
 import EYE from './stream-eye.js?raw'
@@ -282,6 +283,13 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
         res.on('close', drop)
         return
       }
+      // The stream pages' question that waits until the desk has moved (bellline.ts).
+      if (req.url === '/bell') {
+        if (!ext) return void res.writeHead(503).end()
+        const drop = ext.bell(safeJson(body).n, (r) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(r)))
+        res.on('close', drop)
+        return
+      }
       // A page, a link or some words as a task (shared/source.ts checks it). It keeps the line until it hears that it is in.
       if (req.url === '/capture') {
         const reply = (status: number, json: unknown) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(json))
@@ -393,8 +401,8 @@ export function newLines(file: string, onLine: (line: string) => void, pace: Pac
   }
 }
 
-/** The extension's doors, and only with the token: /agent for a prompt, /stream for the stream eye, /hello, /feedback, /capture for a page added as a task, /rules for the popup's switches and /rest for the eye break. */
-export const EXTENSION_DOORS = ['/agent', '/stream', '/hello', '/feedback', '/capture', '/rules', '/rest']
+/** The extension's doors, and only with the token: /agent for a prompt, /stream for the stream eye, /hello, /feedback, /capture for a page added as a task, /rules for the popup's switches, /rest for the eye break and /bell for the stream pages, which hear at once that the desk has moved. */
+export const EXTENSION_DOORS = ['/agent', '/stream', '/hello', '/feedback', '/capture', '/rules', '/rest', '/bell']
 export function agentRoute(method: string | undefined, url: string | undefined, token: string, given: unknown): boolean {
   return method === 'POST' && EXTENSION_DOORS.includes(url ?? '') && typeof given === 'string' && given === token
 }
@@ -418,6 +426,8 @@ export interface ExtensionHandlers {
   team: (key: unknown, body: string) => Promise<{ text: string; bad?: boolean } | null>
   /** A page's question about the eye break (RestLine.ask). */
   rest: RestLine['ask']
+  /** The stream pages' question whether the desk has moved (BellLine.ask). */
+  bell: BellLine['ask']
 }
 
 /** What a request with the token does: a prompt from ChatGPT, Claude or Gemini in Chrome, or the stream eye's post and its answer. */
