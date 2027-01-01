@@ -83,10 +83,10 @@ jobs:
             exit 0
           fi
           at=$(curl -fsS -m 20 "$API/health" | jq -r '.commit // ""') || at=
-          if [ -n "$at" ] && [ "${GITHUB_SHA#"$at"}" != "$GITHUB_SHA" ]; then echo "$at is live already"; exit 0; fi
-          # Something newer is on main by now, and brings all of this with it.
-          tip=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
-          if [ "$tip" != "$GITHUB_SHA" ]; then echo "main is at $tip by now"; exit 0; fi
+          # Never an older one over a newer one. Something newer on main is no reason to wait for it: it may have no run of its
+          # own, as a commit of words alone or one that says so, and then nobody would put this up.
+          git clone -q --bare --filter=tree:0 "https://github.com/$GITHUB_REPOSITORY" "$RUNNER_TEMP/commits"
+          if [ -n "$at" ] && git -C "$RUNNER_TEMP/commits" merge-base --is-ancestor "$GITHUB_SHA" "$at"; then echo "$at is live, which has all of this"; exit 0; fi
           echo 'go=yes' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.due.outputs.go == 'yes'

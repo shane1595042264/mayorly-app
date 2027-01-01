@@ -1,4 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 // The workflows may put something on every computer, so what they are made of is held to a few rules here: an action by
@@ -119,6 +122,35 @@ describe('the workflows', () => {
     const deploy = readFileSync(new URL('../scripts/deploy.mjs', import.meta.url), 'utf8')
     expect(deploy).toMatch(/delete env\._\n/)
     for (const call of deploy.matchAll(/railway\('(?:config|up)'[^\n]*/g)) expect(call[0]).toContain('...OF')
+  })
+
+  // On 2027-01-01 a commit that asked for no run of its own came while the one before it was being checked: that one stood back for it, and the server stayed as it was.
+  it.skipIf(process.platform === 'win32' || spawnSync('jq', ['--version']).status !== 0)('put a commit up though something newer is on main, and never over something newer that is up', () => {
+    const step = of('web.yml').split('- name: Whether there is anything to do\n')[1].split('run: |\n')[1].split(/\n {6}- /)[0].replace(/^ {10}/gm, '')
+    const dir = mkdtempSync(join(tmpdir(), 'mayorly-due-'))
+    try {
+      const { GIT_DIR: _, GIT_WORK_TREE: __, GIT_INDEX_FILE: ___, ...env } = process.env
+      const git = (...args: string[]) => execFileSync('git', ['-C', join(dir, 'main'), '-c', 'user.name=x', '-c', 'user.email=x@example.com', '-c', 'core.hooksPath=/dev/null', ...args], { encoding: 'utf8', env }).trim()
+      mkdirSync(join(dir, 'main'))
+      git('init', '-q', '-b', 'main')
+      const commit = (says: string) => (git('commit', '-q', '--allow-empty', '-m', says), git('rev-parse', 'HEAD'))
+      const [before, mine, words] = [commit('Before'), commit('A mend'), commit('Words alone [skip ci]')]
+      // GitHub and the server, as this step asks them.
+      mkdirSync(join(dir, 'bin'))
+      const real = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8', env }).trim()
+      writeFileSync(join(dir, 'bin/git'), `#!/bin/bash\nexec ${real} "\${@/#https:\\/\\/github.com*/$MAIN}"\n`)
+      writeFileSync(join(dir, 'bin/curl'), '#!/bin/bash\n[ -n "$LIVE" ] && echo "{\\"ok\\":true,\\"commit\\":\\"$LIVE\\"}"\n')
+      for (const f of ['git', 'curl']) chmodSync(join(dir, 'bin', f), 0o755)
+      const due = (live: string, token = 'x') => {
+        const [out, temp] = [join(dir, 'out'), mkdtempSync(join(dir, 'temp-'))]
+        writeFileSync(out, '')
+        const r = spawnSync('bash', ['-e', '-c', step], { encoding: 'utf8', env: { ...env, PATH: `${join(dir, 'bin')}:${env.PATH}`, MAIN: join(dir, 'main'), LIVE: live, RAILWAY_API_TOKEN: token, API: 'https://api.example.com', GITHUB_SHA: mine, GITHUB_REPOSITORY: 'a/b', GITHUB_OUTPUT: out, RUNNER_TEMP: temp } })
+        expect(r.status, r.stderr).toBe(0)
+        return readFileSync(out, 'utf8').includes('go=yes')
+      }
+      expect({ older: due(before), itself: due(mine), newer: due(words), silent: due(''), unknown: due('0'.repeat(40)), 'no token': due(before, '') })
+        .toEqual({ older: true, itself: false, newer: false, silent: true, unknown: true, 'no token': false })
+    } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 
   it('put the home page up without a release of every platform', () => {
