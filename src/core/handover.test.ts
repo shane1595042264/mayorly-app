@@ -395,6 +395,45 @@ describe('a desk another device holds', () => {
     expect(take(slept, 'mac', now, doc).state.desk.status).toBe('paused')
   })
 
+  it('has all of what was asked for when it was on that itself, cut off, until somebody there did something else', () => {
+    const { s, report, dishes } = account()
+    const at = (m: number) => T0 + m * MIN
+    const mac = act(s, 'mac', T0, { type: 'desk/select', entryId: report })
+    // Cut off, and on its second block of Report. An agent begins the flow there, which has Report first as well.
+    const doc = ask(mac, 'mac', at(31), { type: 'desk/deploy', mode: 'blitz' })
+    expect(doc.desk.block?.entryId).toBe(report)
+    const on = clock(mac, 'mac', T0, at(75))
+    for (const next of [{ type: 'desk/select', entryId: dishes }, { type: 'desk/pause' }] as Action[]) {
+      const here = act(on, 'mac', at(75), next)
+      const back = take(clock(here, 'mac', at(75), at(80)), 'mac', at(80), doc).state
+      sound(back, at(80))
+      // Until the flow began, its first block, and 14 minutes of its second behind a rest.
+      expect(minutes(back, report, at(80))).toBe(26 + 25 + 14)
+      expect(minutes(back, dishes, at(80))).toBe(next.type === 'desk/pause' ? 0 : 5)
+    }
+    // Closed in the middle of that with its timer left going, it ran its block out and no more: and so does the flow's.
+    const left = clock(run(clock(mac, 'mac', T0, at(40)), { type: 'desk/leave', at: at(40), on: true }, at(40), 'mac').state, 'mac', at(40), at(74))
+    const opened = act(run(left, { type: 'desk/back' }, at(74), 'mac').state, 'mac', at(75), { type: 'desk/select', entryId: dishes })
+    expect(minutes(take(opened, 'mac', at(76), doc).state, report, at(76))).toBe(26 + 25)
+    // And one that was on something else never saw the flow begin.
+    const other = act(clock(act(clock(mac, 'mac', T0, at(20)), 'mac', at(20), { type: 'desk/select', entryId: dishes }), 'mac', at(20), at(75)), 'mac', at(75), { type: 'desk/pause' })
+    expect(minutes(take(other, 'mac', at(76), doc).state, report, at(76))).toBeLessThanOrEqual(20 + 25)
+  })
+
+  it('goes by its own word on whether somebody is there, when it was closed with its timer left going and opened again cut off', () => {
+    const { s, report } = account()
+    const at = (m: number) => T0 + m * MIN
+    const closed = run(clock(act(s, 'mac', T0, { type: 'desk/select', entryId: report }), 'mac', T0, at(20)), { type: 'desk/leave', at: at(20), on: true }, at(20), 'mac').state
+    // All the account knows is that it was closed. Opened two minutes later with no line, somebody went on there.
+    const doc = ask(closed, 'mac', at(31), { type: 'desk/deploy', mode: 'blitz' })
+    const mac = clock(run(copy(closed), { type: 'desk/back' }, at(22), 'mac').state, 'mac', at(22), at(95))
+    const back = take(mac, 'mac', at(95), doc).state
+    sound(back, at(95))
+    expect(back.desk.status).toBe('running')
+    const later = clock(run(back, { type: 'desk/back' }, at(95), 'mac').state, 'mac', at(95), at(100))
+    expect(minutes(later, report, at(100))).toBe(26 + 25 + 25 + 9)
+  })
+
   it('runs on when it comes home, and is said only if it was asked just now', () => {
     const { s, report, dishes } = account()
     const mac = act(s, 'mac', T0, { type: 'desk/select', entryId: report })
@@ -410,6 +449,24 @@ describe('a desk another device holds', () => {
       sound(r.state, at + gap)
       expect(minutes(r.state, dishes, at + gap)).toBe(Math.round(gap / MIN))
     }
+  })
+})
+
+describe('a phone that was locked through many blocks', () => {
+  it('goes on with what was there to do as each of them began, whenever it is looked at', () => {
+    const { s, report, legal } = account()
+    const at = (m: number) => T0 + m * MIN
+    // Time in a ledger, with one task of it that is put off for three hours.
+    const later = run(s, { type: 'entry/update', id: report, patch: { notBefore: at(180) } }, T0, 'phone-1').state
+    const only = { ...later, entries: later.entries.filter((e) => e.id === report) }
+    const phone = act(only, 'phone-1', T0, { type: 'desk/select', ledgerId: legal, entryId: null })
+    expect(phone.desk.block?.entryId).toBeNull()
+    const watched = clock(phone, 'phone-1', T0, at(300))
+    for (const every of [7 * MIN, 200 * MIN, 300 * MIN]) {
+      const locked = clock(phone, 'phone-1', T0, at(300), every)
+      expect(locked.segments.map((x) => [x.entryId, x.start, x.end])).toEqual(watched.segments.map((x) => [x.entryId, x.start, x.end]))
+    }
+    expect(Math.min(...watched.segments.filter((x) => x.entryId === report).map((x) => x.start))).toBeGreaterThanOrEqual(at(180))
   })
 })
 

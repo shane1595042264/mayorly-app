@@ -9,7 +9,7 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
   their next page, so a tab opened while Mayorly had a stream muted began silent, and nobody knew whose silence that was. It is
   set back at once now. A sound the player ignores is asked for again. It says for how long a page's video has been playing, so
   that one somebody opens at work is not taken for the stream, and a page counts as come to only once it stays in front, since
-  Ctrl+Tab passes over it. It asks for nothing new.
+  Ctrl+Tab passes over it. It asks for nothing new. Submitted on 2027-01-01.
 - **1.18.0 has a stream's sound go with the desk at once** (MAYOR-208): the extension keeps one question open at the app, so
   that the pages hear of a switch within a few thousandths of a second, where they asked every five seconds. It asks for
   nothing new, so nobody has to allow anything. Before it is submitted the privacy page has to say what it says of the

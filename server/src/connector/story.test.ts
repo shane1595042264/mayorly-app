@@ -26,9 +26,11 @@ const MIN = 60 * SEC
 const { SEED, FROM, STORIES } = process.env
 const [FIRST, COUNT] = SEED ? [Number(SEED), 1] : [Number(FROM ?? 1), Number(STORIES ?? 12)]
 /** Days that once went wrong, one for each rule they led to: always played, unless others are asked for. */
-const HARD = SEED || FROM || STORIES ? [] : [19, 123, 141, 225, 369, 964, 969, 3507, 3664, 3929, 3992, 4295, 4751, 4790, 5674, 5917, 6219, 6360, 6835, 8592, 20398, 20572, 21100]
+const HARD = SEED || FROM || STORIES ? [] : [19, 123, 141, 225, 369, 964, 969, 3507, 3664, 3929, 3992, 4295, 4751, 4790, 5674, 5917, 6219, 6360, 6835, 8592, 20398, 20572, 21100, 80157, 230565, 240532, 260719]
 /** And days that went wrong with Siri once: a pause of hers left the run it stopped counting on. */
 const HARD_TALK = SEED || FROM || STORIES ? [] : [257, 571, 877]
+/** And one that went wrong as its lists were tidied: a phone caught up in the morning put tomorrow's task into the evening before. */
+const HARD_TIDY = SEED || FROM || STORIES ? [] : [160036]
 
 /** One of a list, off dice of its own. */
 const roll_ = <T,>(next: () => number, list: readonly T[]) => list[Math.floor(next() * list.length)]
@@ -55,6 +57,8 @@ interface Told {
   gone: { at: number; a: Action }[]
   /** A computer that ran it at that moment and had not heard: it goes on by its own timers, and no minute of that is taken back. */
   beside?: MayorlyState
+  /** Which one that is, and when it was left with its timer going since, and somebody was at it again. */
+  with?: Device; left?: { at: number; a: Action }[]
   /** Of a computer that was there all along, but another one was used in the moment before that was known: it may have taken it for gone. */
   unsure?: boolean
 }
@@ -279,8 +283,8 @@ async function story(seed: number) {
   const tell_ = (k: Knower, by: string, state: MayorlyState, { bare = false, away = false, at = state.desk.device!.at, not = undefined as Device | undefined } = {}) => {
     // A line typed on a phone that has not heard that the desk was switched does not take it back.
     if (bare && unheard(k, false)) return false
-    const beside = bare ? all.find((x) => x !== k && runs(x))?.state : undefined
-    const t: Told = { at, state, by, on: state.desk.device!.id, bare, away, stop: null, woke: null, knew: new Set(k.edits), not, gone: [], beside }
+    const other = bare ? all.find((x) => x !== k && runs(x)) : undefined
+    const t: Told = { at, state, by, on: state.desk.device!.id, bare, away, stop: null, woke: null, knew: new Set(k.edits), not, gone: [], beside: other?.state, with: other }
     told.push(t)
     k.heard.add(t)
     if (k instanceof Device) k.astray = false
@@ -295,7 +299,9 @@ async function story(seed: number) {
   const joined = () => {
     if (!told.length) return
     const t = latest()
-    if (t.bare && !t.beside) t.beside = all.find((x) => x.deviceId !== t.on && !x.heard.has(t) && runs(x))?.state
+    if (!t.bare || t.beside) return
+    t.with = all.find((x) => x.deviceId !== t.on && !x.heard.has(t) && runs(x))
+    t.beside = t.with?.state
   }
   tell_(mac, mac.deviceId, mac.state)
   for (const d of all) {
@@ -328,6 +334,7 @@ async function story(seed: number) {
   /** Nobody is at the computer that has the desk any more, its timer left going, or somebody is again. */
   const mark = (d: Device, a: Action) => {
     const t = latest()
+    if (t.with === d) (t.left ??= []).push({ at: Date.now(), a })
     if (t.on !== d.deviceId || unheard(d, true)) return
     t.gone.push({ at: Date.now(), a })
     // Another computer that has been running it as well has somebody at it, and goes on past the end of that block.
@@ -653,7 +660,8 @@ async function story(seed: number) {
     const [was, block] = [d.state.segments.find((x) => x.start <= t.at && (x.end ?? Infinity) > t.at), t.state.desk.block]
     const onIt = !!was && was.kind !== 'rest' && was.kind === block?.kind && id(was) === id(block)
     const ran = toldOf(d.state) === toldOf(t.state) && Date.now() - (blockEndsAt(t.state) ?? Infinity) <= SLEEP_GAP_MS
-    if (d.up && t.on === d.deviceId && d.state.desk.status === 'running' && d.state.desk.heldAt === null && (onIt || ran)) {
+    // Stopped there since, by somebody or by itself: its own log says until when it ran.
+    if (d.up && t.on === d.deviceId && (onIt || (ran && d.state.desk.status === 'running' && d.state.desk.heldAt === null))) {
       t.unsure = t.away && told.some((x) => x.at > t.at && x.on !== d.deviceId && !server.heard.has(x))
       t.away = false
       // Paused by itself meanwhile, by a lock or a sleep, it had gone no further than that.
@@ -857,7 +865,7 @@ async function story(seed: number) {
       const going = from.segments.filter((x) => x.end === null).map((x) => ({ ...x, start: t.at }))
       let c = known ? from : settleCouch({ ...from, segments: [...before, ...going], tokens: s.tokens.filter((x) => x.reason !== 'leisure' && x.at <= t.at) })
       const news = edits.filter((e) => e.at < until && !t.knew.has(e)).map((e) => ({ at: Math.max(t.at, heard(e)), to: e.to })).filter((e) => e.at < stop)
-      const gone = [...t.gone]
+      const gone = [...(from === t.beside ? t.left ?? [] : t.gone)]
       for (let at = t.at; at < stop;) {
         while (gone.length && gone[0].at <= at) c = reduce(c, gone.shift()!.a, { now: at, newId, random: () => 0.5, device: c.desk.device!.id }).state
         // What arrives at once is known at once: it goes on to what is next with all of it on the lists. `listed`: off
@@ -940,5 +948,5 @@ describe('stories of one desk, several devices and an agent', () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
-  for (const seed of [...Array.from({ length: COUNT }, (_, i) => FIRST + i), ...HARD, ...HARD_TALK]) it(`story ${seed}`, () => story(seed), 30_000)
+  for (const seed of [...Array.from({ length: COUNT }, (_, i) => FIRST + i), ...HARD, ...HARD_TALK, ...HARD_TIDY]) it(`story ${seed}`, () => story(seed), 30_000)
 })

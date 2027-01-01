@@ -18,6 +18,8 @@ Add `<!-- iphone, android: Other words. -->` to give those devices their own wor
 - A few things that had got worse are right again: "block 2 to 4pm for the report" is a task, Esc keeps what you typed in a ledger's form, the calendar's keys go on after you changed a task there, a key you set yourself does what you gave it, and your own hours are what they were once you take the blocked ones off.
 - On a small screen the line that offers Undo lay on the buttons under it for seven seconds, Start and Save of a superset among them. It looks for a free spot now.
 - The market has a letter on everything: N for something new, P for its price, one on each card and each idea. The card you are on shows R, X and Enter, and only Enter buys. The couch, the flow, a ledger, the chores, the record and the history have them now too.
+- Every minute you work with no internet counts, also when Claude or another assistant starts something on that computer meanwhile. Up to half an hour of it could go missing.
+- <!-- iphone, android, web: A timer that runs on through the night with your screen off stays with what there was to do then. It could put tomorrow's repeating task into the evening before. -->
 - <!-- iphone, android, web: The AI plans say when one of your AIs is on vacation, and until when. -->
 - <!-- iphone, android, web: They also say when the others wait because the one that leads works alone. -->
 - <!-- web: On a computer, Download beside the gear gets you Mayorly as an app: for Mac, Windows or Linux. -->

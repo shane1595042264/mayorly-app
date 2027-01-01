@@ -18,6 +18,14 @@ to, never by a test that was in the way.
 
 ## The newest first
 
+### MAYOR-210
+
+Each minute worked counts once and on the task it was worked on, also with no line, also when an assistant began something on that computer meanwhile, and also for a phone that was locked all night. Found by the random days of the sync: 15 and 34 minutes were gone, and tomorrow's repeating task stood in the evening before.
+
+- held: src/core/handover.test.ts > has all of what was asked for when it was on that itself, cut off, until somebody there did something else
+- held: src/core/handover.test.ts > goes by its own word on whether somebody is there, when it was closed with its timer left going and opened again cut off
+- held: src/core/handover.test.ts > goes on with what was there to do as each of them began, whenever it is looked at
+
 ### MAYOR-209
 
 Nothing reaches `main`, this Mac, the phone or the server unproven: every push, pull and install first runs all the tests, the types, and a stream and the everyday keys in a real browser engine, on that very commit. What a test held before a push it holds after it, or a commit says that it is meant to be otherwise.

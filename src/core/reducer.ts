@@ -465,6 +465,30 @@ function ranOn(on: MayorlyState, at: number, ctx: Ctx, clerk: Clerk): MayorlySta
 }
 
 /**
+ * Until when a computer ran on by its own log, without a break, from the moment an agent asked for something there that it
+ * was on itself; null where it was on something else. Cut off, it could not say so, and nobody has to guess whether it was up.
+ */
+function stayedOn(s: MayorlyState, asked: MayorlyState['desk']): number | null {
+  const [at, block] = [asked.device?.asked ? asked.device.at : NaN, asked.block]
+  const i = s.segments.findLastIndex((x) => x.start <= at && (x.end ?? Infinity) > at)
+  const was = s.segments[i]
+  if (!was || !block || was.kind === 'rest' || was.kind !== block.kind || (was.leisureId ?? was.entryId ?? was.ledgerId) !== (block.leisureId ?? block.entryId ?? block.ledgerId)) return null
+  return s.segments.slice(i + 1).reduce((end, x) => (x.start >= end && x.start - end <= 2_000 ? x.end ?? Infinity : end), was.end ?? Infinity)
+}
+
+/**
+ * A desk of this very computer, as it knows itself whether somebody is there: until `away`, by its own word, or to this day.
+ * The account may have it closed since yesterday, and never have heard that it was opened with no line.
+ */
+function attended(s: MayorlyState, away: number | undefined, ctx: Ctx, clerk: Clerk): MayorlyState {
+  const { away: _, ...desk } = s.desk
+  const there = { ...s, desk }
+  if (away === undefined) return there
+  const then = reduce(there, { type: 'desk/tick' }, { ...ctx, now: Math.min(away, ctx.now) }, clerk).state
+  return { ...then, desk: { ...then.desk, away } }
+}
+
+/**
  * The copy an action writes on. What is small is copied through and through; the long lists are not, or every note typed
  * would cost the years before it. They are new arrays. In them an interval that has ended, a coin and an entry in the
  * trash are the very ones of the state before, since nothing writes on those again; one still open, each entry and each
@@ -543,7 +567,9 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       else {
         // The desk went on elsewhere: this run of it ended there and then, or as far as it is known to have gone.
         const at = Math.min(theirs.since, ctx.now)
-        const then = ranOn(incoming, at, ctx, clerk)
+        // Of one an agent began here, where this computer was on that itself and went on, its own log says that it was there all along.
+        const here = incoming.desk.device?.id === ctx.device && (stayedOn(state, incoming.desk) ?? 0) >= at
+        const then = here ? reduce(attended(incoming, undefined, ctx, clerk), { type: 'desk/tick' }, { ...ctx, now: at }, clerk).state : ranOn(incoming, at, ctx, clerk)
         incoming = { ...then, segments: then.segments.map((x) => (x.end === null ? { ...x, end: Math.max(x.start, at, Math.min(knownEnd(then, x), ctx.now)) } : x)) }
       }
     }
@@ -586,10 +612,10 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const running = state.desk.status === 'running' && state.desk.heldAt === null && state.desk.device?.id === ctx.device
       const ran = running && toldOf(state) === toldOf(next)
       // Nor did it when it was on that very thing itself as it was asked for, and has been running since: cut off, it could not say so.
-      const [was, block] = [state.segments.find((x) => x.start <= taker.at && (x.end ?? Infinity) > taker.at), next.desk.block]
-      const onIt = running && !!taker.asked && !!was && was.kind !== 'rest' && was.kind === block?.kind && (was.leisureId ?? was.entryId ?? was.ledgerId) === (block.leisureId ?? block.entryId ?? block.ledgerId)
+      const onIt = running && stayedOn(state, next.desk) !== null
       const stop = action.computer && !onIt ? leftAt(next, ctx.now, taker.asked ? (ran ? ctx.now : 0) : null) : null
       if (stop !== null) next = leave(next, stop, ctx, clerk)
+      if (onIt) next = attended(next, state.desk.away, ctx, clerk)
       next = offGone(next, ctx, clerk)
       // Said as the same act made here would be, unless this device was not there to hear of it in time.
       const said = taker.asked && state.desk.device?.id === ctx.device && ctx.now - taker.at <= SLEEP_GAP_MS
@@ -2659,7 +2685,8 @@ function tick(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
       giveStop(s, ctx.device, end)
       return
     }
-    const next = advanceDesk(s, ctx)
+    // By the clock of then: what was put off as this block ended is not what came next, though its day has come by now.
+    const next = advanceDesk(s, { ...ctx, now: end })
     if (!next) {
       endSitting(s, end, ev, d.plan.mode === 'blitz' ? 'flow-clear' : 'complete')
       return
