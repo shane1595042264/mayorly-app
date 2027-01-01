@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, truncateSync, utimesSync, watch, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, type Server } from 'node:http'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { AGENT_APPS, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
@@ -322,11 +322,35 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
       else res.writeHead(r.status, { 'Content-Type': 'application/json' }).end(JSON.stringify(r.json))
     })
   })
-    .on('error', (err) => console.warn('[agents] no listener for the Chrome extension:', err.message))
-    .listen(AGENT_PORT, '127.0.0.1')
+  const shut = openDoor(server, AGENT_PORT)
   return () => {
     stopWatch()
     stopInbox()
+    shut()
+  }
+}
+
+/**
+ * The door the extension and the leading AI knock at. Its port may still be taken as Mayorly starts, by the one before it that
+ * is just going down for an update: tried again until it opens, since without it no stream is heard of until the next start.
+ */
+export function openDoor(server: Server, port: number, { first = 500, most = 30_000 } = {}): () => void {
+  let wait = first
+  let tries = 0
+  let again: NodeJS.Timeout | null = null
+  let over = false
+  const open = () => void server.listen(port, '127.0.0.1')
+  server.on('error', (err) => {
+    if (over) return
+    if (!tries++) console.warn('[agents] no listener for the Chrome extension yet:', err.message)
+    again = setTimeout(open, wait)
+    wait = Math.min(wait * 2, most)
+  })
+  server.on('listening', () => tries && console.info(`[agents] the Chrome extension is listened to now; tries that failed: ${tries}`))
+  open()
+  return () => {
+    over = true
+    if (again) clearTimeout(again)
     server.close()
   }
 }

@@ -275,7 +275,7 @@ describe('the hook', { timeout: 30_000 }, () => {
 
 describe('the extension', () => {
   it('carries the stream eye beside the prompt watcher, and both scripts parse', () => {
-    expect(MANIFEST.version).toBe('1.18.0')
+    expect(MANIFEST.version).toBe('1.19.0')
     expect(MANIFEST.content_scripts[1]).toMatchObject({ js: ['stream-eye.js'], matches: STREAM_MATCHES, all_frames: true })
     expect(STREAM_MATCHES).toContain('https://www.twitch.tv/*')
     expect(() => new Script(BACKGROUND)).not.toThrow()
@@ -308,7 +308,7 @@ describe('the extension', () => {
   it('makes a copy for anyone with no token, which pairs before it posts', () => {
     const files = extensionFiles('// eye', '')
     expect(files['config.js']).toBe('self.MAYORLY = {"port":47731,"token":""}\n')
-    expect(JSON.parse(files['manifest.json']).version).toBe('1.18.0')
+    expect(JSON.parse(files['manifest.json']).version).toBe('1.19.0')
     expect(files['background.js']).toContain("fetch(base + '/pair', { method: 'POST' })")
     expect(extensionFiles('// eye', 'tok')['config.js']).toContain('"token":"tok"')
   })

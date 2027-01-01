@@ -5,6 +5,7 @@ import { makeAsks, type AsksDeps, type AskWho } from '../shared/ask'
 import { ASK, askBox, askPlace, askSide, GLIDE_MS, glided, movedTo, SIDE, sideBox, sidedTo, type AskPlace, type AskSide } from '../shared/askbox'
 import { PLAN_IDS, type PlanId } from '../shared/ai/plans'
 import { IPC, type AskSet } from '../shared/bridge'
+import { lettingGo } from './keyback'
 import { log } from './log'
 
 // The window with an AI's answer (MAYOR-89, shared/ask.ts, hud/Answer.tsx): over everything, on every desktop, and it never
@@ -296,6 +297,7 @@ export function makeAnswers(o: AnswersDeps) {
     if (w) {
       // Empty by the time it comes up again.
       w.webContents.send(IPC.ask, asks.view())
+      lettingGo(w)
       w.hide()
       clearTimeout(gone)
       gone = setTimeout(() => {

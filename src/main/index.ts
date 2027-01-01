@@ -87,6 +87,7 @@ import { adminAdd, adminCosts, adminPeople, adminRemove } from '../shared/admin'
 import { Sync } from './sync'
 import { KeySync } from '../shared/ai/keysync'
 import { dropHotkeys, hearAlso, holdTwins, refusedAsOptionOnly, registerHotkeys, shortcutFor } from './hotkeys'
+import { gaveBack } from './keyback'
 import { keyGuard, type KeyGuard } from './keyguard'
 import { Overlay } from './overlay'
 import { lostQuestion, restoredWords, Store } from './store'
@@ -604,7 +605,7 @@ function boot() {
   const league = leagueRule({ engine, say, title: (id) => short(deskTitle(id)), auto, file: join(dataDir, 'league.json'), changed: () => showChore(engine.state) })
   const leagueHeld = () => leagueHolds(engine.state, league.playing())
   // A League streamer's death is Alt+Q, seen in the stream's own video (streamwatch.ts).
-  const stream = streamRule({ engine, say, send, statusChannel: IPC.streamStatus, title: (id) => short(deskTitle(id)), auto, traceFile: join(dataDir, 'logs', 'stream-trace.jsonl'), leagueHeld })
+  const stream = streamRule({ engine, say, send, statusChannel: IPC.streamStatus, title: (id) => short(deskTitle(id)), auto, traceFile: join(dataDir, 'logs', 'stream-trace.jsonl'), leagueHeld, gaveBack })
   // A Baldur's Gate 3 loading screen while the desk is on its task is Alt+Q (Windows; gamewatch.ts).
   const bg3 = bg3Rule({ engine, say, title: (id) => short(deskTitle(id)), auto })
   ipcMain.handle(IPC.streamGet, () => stream.status())

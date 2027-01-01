@@ -10,6 +10,7 @@ vi.mock('./log', () => ({ log: { info: (...a: unknown[]) => said.log.push(a.join
 vi.mock('./leaguewatch', () => ({ ownLeagueMatch: async () => false, ownLeagueMatchNow: () => false }))
 
 const { streamRule } = await import('./streamwatch')
+const { bellLine } = await import('./bellline')
 
 const T0 = Date.UTC(2026, 11, 2, 17, 0, 0)
 
@@ -215,5 +216,190 @@ describe('YouTube TV', () => {
     d.posts(3000)
     d.pick({ type: 'desk/select', entryId: d.alpha } as Action)
     expect(d.posts(3000).some((r) => r.mute === true)).toBe(false)
+  })
+})
+
+describe('sound replies after a delayed page or restart', () => {
+  beforeEach(() => void vi.useFakeTimers({ now: T0 }))
+  afterEach(() => void (vi.clearAllTimers(), vi.useRealTimers()))
+  const plain = { category: 'Just Chatting', eye: 3, since: T0 - 1000, plays: T0 - 1000 }
+  /** As the store's 1.18.0 says it, which does not tell since when something plays. */
+  const before = { category: 'Just Chatting', eye: 3, since: T0 - 1000 }
+
+  it.each([[3, 2000], [2, 30_000]])('keeps a pending mute long enough for eye %i delayed by %i ms', (eye, wait) => {
+    const d = setup()
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    d.post({ ...plain, eye })
+    d.pick({ type: 'desk/select', entryId: d.alpha })
+    vi.advanceTimersByTime(wait)
+    expect(d.post({ ...plain, eye }).mute).toBe(true)
+  })
+
+  it('recovers a pending mute after a thirty second restart', () => {
+    const d = setup()
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    vi.advanceTimersByTime(2000)
+    d.pick({ type: 'desk/select', entryId: d.alpha })
+    d.rule.stop()
+    vi.advanceTimersByTime(30_000)
+    d.rule.start()
+    expect(d.post(plain).mute).toBe(true)
+  })
+
+  it('respects a sound change after departure on a page first heard later', () => {
+    const d = setup()
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    vi.advanceTimersByTime(2000)
+    d.pick({ type: 'desk/select', entryId: d.alpha })
+    const left = Date.now()
+    vi.advanceTimersByTime(1000)
+    expect(d.post({ ...plain, soundAt: left + 100 }).mute).toBeUndefined()
+    expect(d.post({ ...plain, tab: 'earlier', soundAt: left - 100 }).mute).toBe(true)
+  })
+
+  it('restores television ownership from before a restart on a couch item, but not beside the stream', () => {
+    const d = setup()
+    d.pick({ type: 'leisure/add', title: 'Football' })
+    const tv = { ...plain, site: 'youtubetv', live: false, held: true, silent: true }
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    expect(d.post(tv).mute).toBeUndefined()
+    d.pick({ type: 'desk/select', leisureId: d.engine.state.leisure.find((l) => l.title === 'Football')!.id })
+    expect(d.post(tv).mute).toBe(false)
+  })
+
+  it('tells the 1.18.0 of the store a second after the switch, and every other page at once', () => {
+    // That one took a key pressed in its page just before, as Option+Q is, for the person's hand on its sound, and then kept
+    // the stream silent as they came back.
+    const d = setup()
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    d.post(before)
+    d.post({ ...plain, tab: 'new' })
+    d.pick({ type: 'desk/select', entryId: d.alpha })
+    expect([d.post(before).mute, d.post({ ...plain, tab: 'new' }).mute]).toEqual([undefined, true])
+    vi.advanceTimersByTime(1000)
+    expect(d.post(before).mute).toBeUndefined()
+    vi.advanceTimersByTime(200)
+    expect(d.post(before).mute).toBe(true)
+  })
+
+  it('has a page older than the bell go quiet again where it was loaded anew, and not one whose sound was given back by hand', () => {
+    const d = setup()
+    const old = { category: 'Just Chatting', eye: 2 }
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    d.post(old)
+    d.pick({ type: 'desk/select', entryId: d.alpha })
+    expect(d.post(old).mute).toBe(true)
+    d.post({ ...old, held: true })
+    expect(d.post({ ...old, eyeId: 'e2' }).mute).toBe(true)
+    d.post({ ...old, eyeId: 'e2', held: true })
+    // Given its sound by hand: it says that it holds no mute any more, and then it is loaded anew.
+    d.post({ ...old, eyeId: 'e2' })
+    expect(d.post({ ...old, eyeId: 'e3' }).mute).toBeUndefined()
+    // Another site in the same tab is no page loaded anew.
+    d.post({ ...old, eyeId: 'e3', held: true })
+    expect(d.post({ ...old, eyeId: 'e4', site: 'youtube', live: false }).mute).toBeUndefined()
+  })
+
+  it('restores every unknown held page after a restart, including a hidden secondary stream', () => {
+    const d = setup()
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    expect(d.post({ ...plain, held: true, silent: true }).mute).toBe(false)
+    expect(d.post({ ...plain, tab: 'second', visible: false, active: false, held: true, silent: true }).mute).toBe(false)
+  })
+
+  it('gives sound back when muting is turned off while the desk remains away', () => {
+    const d = setup()
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    d.post(plain)
+    d.pick({ type: 'desk/select', entryId: d.alpha })
+    expect(d.post(plain).mute).toBe(true)
+    d.pick({ type: 'settings/update', patch: { autoSwitch: { ...d.engine.state.settings.autoSwitch, streamMute: false } } })
+    expect(d.post({ ...plain, held: true, silent: true }).mute).toBe(false)
+  })
+
+  it('remembers the exact task for every muted page even when another page wins selection', () => {
+    const d = setup()
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    d.post(plain)
+    d.post({ ...plain, tab: 'second', visible: false, active: false })
+    d.pick({ type: 'desk/select', entryId: d.alpha })
+    expect(d.post(plain).mute).toBe(true)
+    expect(d.post({ ...plain, tab: 'second', visible: false, active: false }).mute).toBe(true)
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    expect(d.post({ ...plain, tab: 'second', visible: false, active: false, held: true, silent: true }).mute).toBe(false)
+  })
+
+  it('cancels a mute still waiting when the desk returns before the next post', () => {
+    const d = setup()
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    d.post(plain)
+    d.pick({ type: 'desk/select', entryId: d.alpha })
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    expect(d.post(plain).mute).not.toBe(true)
+  })
+
+  it('keeps an ad quiet when an automatic return chooses another watched task', () => {
+    const d = setup()
+    d.pick({ type: 'leisure/add', title: 'Evening stream' })
+    const other = d.engine.state.leisure.find((l) => l.title === 'Evening stream')!.id
+    d.pick({ type: 'entry/watch', id: other, watch: true })
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    d.posts(5000, plain)
+    expect(d.post({ ...plain, ...ad }).mute).toBe(true)
+    d.post({ ...plain, ...ad, held: true, silent: true })
+    d.auto.at = Date.now()
+    d.engine.dispatch({ type: 'desk/select', leisureId: other })
+    // The ad player reset its video while the automatic return was taking place.
+    expect(d.post({ ...plain, ...ad, held: true, silent: false }).mute).toBe(true)
+  })
+})
+
+describe('the bell held for stream pages', () => {
+  beforeEach(() => void vi.useFakeTimers({ now: T0 }))
+  afterEach(() => void (vi.clearAllTimers(), vi.useRealTimers()))
+
+  it('keeps later questions waiting when an earlier one times out', () => {
+    const bell = bellLine(1000, 4)
+    const first = vi.fn()
+    const second = vi.fn()
+    bell.ask(4, first)
+    vi.advanceTimersByTime(500)
+    bell.ask(4, second)
+    vi.advanceTimersByTime(500)
+    expect(first).toHaveBeenCalledExactlyOnceWith({ n: 4 })
+    expect(second).not.toHaveBeenCalled()
+    bell.ring()
+    expect(second).toHaveBeenCalledExactlyOnceWith({ n: 5 })
+    vi.advanceTimersByTime(1000)
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(second).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops disconnected questions without replying later', () => {
+    const bell = bellLine(1000, 4)
+    const answer = vi.fn()
+    bell.ask(4, answer)()
+    bell.ring()
+    vi.advanceTimersByTime(2000)
+    expect(answer).not.toHaveBeenCalled()
+  })
+
+  it('releases a quiet question at the agreed timeout', () => {
+    const bell = bellLine(1000, 4)
+    const answer = vi.fn()
+    bell.ask(4, answer)
+    vi.advanceTimersByTime(999)
+    expect(answer).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(answer).toHaveBeenCalledExactlyOnceWith({ n: 4 })
+  })
+
+  it('answers an old count immediately after the app has restarted', () => {
+    let known = 0
+    bellLine().ask(null, (r) => (known = r.n))
+    vi.advanceTimersByTime(1000)
+    const answer = vi.fn()
+    bellLine().ask(known, answer)
+    expect(answer).toHaveBeenCalledExactlyOnceWith({ n: Date.now() })
   })
 })

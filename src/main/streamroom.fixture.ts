@@ -10,16 +10,30 @@ import type { StreamRule, streamRule } from './streamwatch'
 
 /** A video as a player has one. Whoever listens hears of a change of its sound a moment later. */
 export class Video {
-  paused = false
   ended = false
   isConnected = true
   readyState = 4
   videoWidth = 1920
   videoHeight = 1080
+  /** Where it stands in the window. */
+  box = { left: 0, top: 0, right: 1600, bottom: 900 }
+  /** The player it is in, for that one's own button. */
+  player: { querySelector: (s: string) => unknown } | null = null
   private on = new Set<() => void>()
+  /** Who hears that it stopped or plays on, which goes through the page and not through the video. */
+  tells: (k: 'pause' | 'playing') => void = () => {}
+  private stopped = false
+  get paused() { return this.stopped }
+  set paused(to) {
+    if (to === this.stopped) return
+    this.stopped = to
+    queueMicrotask(() => this.isConnected && this.stopped === to && this.tells(to ? 'pause' : 'playing'))
+  }
   /** Chrome's rule of who may be heard: one that may not is stopped as its sound comes on. */
   may: () => boolean = () => true
   constructor(private m = false, private v = 1) {}
+  /** Since when nothing of it is heard. */
+  quietSince = -Infinity
   /** It plays, so each look finds it further on. */
   get currentTime() { return Date.now() / 1000 }
   get muted() { return this.m }
@@ -29,10 +43,13 @@ export class Video {
   get silent() { return this.m || this.v === 0 }
   addEventListener(_: string, f: () => void) { this.on.add(f) }
   removeEventListener(_: string, f: () => void) { this.on.delete(f) }
-  getBoundingClientRect() { return { left: 0, top: 0, right: 1600, bottom: 900 } }
+  getBoundingClientRect() { return this.box }
+  closest() { return this.player }
   play() { this.paused = false; return Promise.resolve() }
   pause() { this.paused = true }
   private changed() {
+    if (this.silent && this.quietSince === Infinity) this.quietSince = Date.now()
+    else if (!this.silent) this.quietSince = Infinity
     if (!this.silent && !this.paused && !this.may()) this.paused = true
     queueMicrotask(() => [...this.on].forEach((f) => f()))
   }
@@ -50,16 +67,34 @@ export class Browser {
   private open = new Set<() => void>()
   private asking = new Set<() => void>()
   lastError: { message: string } | null = null
+  /** What Twitch keeps in this browser for all its pages: it writes each press of its mute button down there, and the next page begins by it. */
+  kept = new Map<string, string>()
+  /** And each other site for its own. */
+  private others = new Map<string, Map<string, string>>()
+  keptBy(host: string): Map<string, string> {
+    if (host === SITES.twitch.host) return this.kept
+    const own = this.others.get(host) ?? new Map<string, string>()
+    this.others.set(host, own)
+    return own
+  }
   /** How many requests stand at the app's door just now, and the most there ever were: a browser has six lines to one address. */
   lines = 0
   most = 0
   constructor(public ext: Built, private app: App) {}
 
+  /** Its tabs' numbers begin here: two browsers have tabs of their own. */
+  from = 0
+  private made = 0
   tab(o: Partial<PageAbout> = {}): Page {
-    const p = new Page(this, this.pages.length + 1, { channel: 'someone', game: 'Just Chatting', slow: 0, strict: false, ...o })
+    const p = new Page(this, this.from + ++this.made, { channel: 'someone', game: 'Just Chatting', site: 'twitch', slow: 0, rise: 0, steps: false, loads: 0, keeps: false, forgets: false, waits: false, live: false, another: false, strict: false, ...o })
     this.pages.push(p)
     p.load()
     return p
+  }
+  /** The tab is closed. */
+  close(p: Page): void {
+    p.gone()
+    this.pages = this.pages.filter((x) => x !== p)
   }
 
   /** Its worker asleep, or ended in the middle: whoever waits for an answer hears that there will be none. */
@@ -141,12 +176,37 @@ export class Browser {
 /** How long a click takes from the button going down to it coming up. */
 export const CLICK_MS = 80
 
+const SITES = {
+  twitch: { host: 'www.twitch.tv', name: 'Twitch', button: 'player-mute-unmute-button' },
+  youtube: { host: 'www.youtube.com', name: 'YouTube', button: 'ytp-mute-button' },
+  // Television keeps its button out of sight, and Kick's is not known: their video is turned itself.
+  tv: { host: 'tv.youtube.com', name: 'YouTube TV', button: null },
+  kick: { host: 'kick.com', name: 'Kick', button: null },
+} as const
+
 interface PageAbout {
   channel: string
+  site: keyof typeof SITES
   /** What the page says is played: one Mayorly reads (League, GTA), or any other, which it does not. */
   game: string
   /** How long its player takes from the press of its button to the sound, in ms. */
   slow: number
+  /** How much later its volume comes back than its mute is off: on Twitch 20 to 460 ms, more now and then in an ad. */
+  rise: number
+  /** Its mute comes in two steps, as Twitch's and Kick's do: muted, and 4 ms later the volume at 0. */
+  steps: boolean
+  /** How long after it was loaded its video has a picture, in ms. Until then it is there, and nothing of it is to be seen or heard. */
+  loads: number
+  /** The site keeps it for the tab as well (YouTube): loaded anew, this page begins as silent as it was. */
+  keeps: boolean
+  /** Loaded anew it begins with its sound on, whatever it was turned to before. */
+  forgets: boolean
+  /** Opened with its video standing, as one leaves a page for later. */
+  waits: boolean
+  /** YouTube: a live stream, and no film. */
+  live: boolean
+  /** The first mute button in the page is another player's, left behind by the page one came from (YouTube, a channel's own film). */
+  another: boolean
   /** Chrome does not know the site as one that is listened to: a page nobody has touched since it was loaded makes no sound. */
   strict: boolean
 }
@@ -158,6 +218,8 @@ export class Page {
   hidden = false
   focused = false
   ad = false
+  /** A frame of its video, 320 by 180, where it shows something Mayorly reads. */
+  shows: Uint8ClampedArray | null = null
   /** Somebody has clicked or typed in it since it was loaded. */
   touched = false
   private marks = new Map<string, string>()
@@ -169,9 +231,9 @@ export class Page {
   private alive = { is: true }
   constructor(private browser: Browser, readonly id: number, public about: PageAbout) {}
 
-  /** Loaded, or loaded anew: a player begins as its page left it, muted or not. */
+  /** Loaded, or loaded anew: a player begins as its button was pressed last, in this page or in another one of the site's. */
   load(): void {
-    const was = this.video?.muted ?? false
+    const was = !this.about.forgets && (this.video && this.about.keeps ? this.video.muted : /(default|muted)\\?":true/.test(this.kept.get(this.keep) ?? ''))
     if (this.video) this.video.isConnected = false
     for (const t of this.timers.values()) clearTimeout(t.real)
     this.timers.clear()
@@ -180,24 +242,51 @@ export class Page {
     this.alive.is = false
     this.touched = false
     this.wants = null
-    this.video = this.player(was)
-    this.videos = [this.video]
+    const v = (this.video = this.player(was))
+    v.paused = this.about.waits
+    this.videos = [v]
+    if (this.about.loads) {
+      v.readyState = v.videoWidth = v.videoHeight = 0
+      setTimeout(() => {
+        if (!v.isConnected) return
+        ;[v.readyState, v.videoWidth, v.videoHeight] = [4, 1920, 1080]
+        this.tell('playing')
+      }, this.about.loads)
+    }
     this.run()
   }
+  /** Where its site writes down whether the next page begins silent. */
+  private get keep(): string { return this.about.site === 'twitch' ? 'video-muted' : 'yt-player-volume' }
+  private get kept(): Map<string, string> { return this.browser.keptBy(SITES[this.about.site].host) }
+  /** Closed. */
+  gone(): void {
+    this.video.isConnected = false
+    for (const t of this.timers.values()) clearTimeout(t.real)
+    this.timers.clear()
+    this.heard.clear()
+    this.alive.is = false
+  }
+  private own = { querySelector: (s: string) => (SITES[this.about.site].button && s.includes(SITES[this.about.site].button!) ? { click: () => this.turn(), getClientRects: () => [1] } : null) }
   private player(muted: boolean, volume = 1): Video {
     const v = new Video(muted, volume)
+    v.player = this.own
+    v.tells = (k) => this.tell(k)
+    if (!v.silent) v.quietSince = Infinity
     v.may = () => this.touched || !this.about.strict
+    // Refused its sound as it begins, a player goes without: silent, and the site told nothing of it.
+    if (!v.silent && !v.may()) v.muted = true
     return v
   }
 
-  /** Another video in the same player, as after an ad or a hiccup: as silent as the one before it. */
-  renew(): void {
+  /** Another video in the same player, as after an ad or a hiccup: as silent as the one before it, where the player does not forget that. */
+  renew({ muted = this.wants ?? this.video.muted } = {}): void {
     const was = this.video
     was.isConnected = false
-    const muted = this.wants ?? was.muted
     this.wants = null
-    this.video = this.player(muted, was.volume)
+    // Its volume goes with it, what was still on its way there included.
+    this.video = this.player(muted, muted ? was.volume : 1)
     this.videos = [this.video]
+    this.tell('playing')
   }
 
   front(): void {
@@ -231,25 +320,49 @@ export class Page {
     this.touched = true
     setTimeout(() => {
       this.tell('pointerup', { type: 'pointerup', isTrusted: true, buttons: 0 })
-      if (button) this.turn()
+      if (button) this.did = this.turn() ? 'silent' : 'heard'
     }, CLICK_MS)
   }
+  /** Option goes down with the page in front, the first half of Option+Q: the letter is Mayorly's alone, this the page hears. */
+  option(): void {
+    this.tell('keydown', { type: 'keydown', isTrusted: true, key: 'Alt', altKey: true, target: { tagName: 'BODY' } })
+  }
+  /** The wheel over the page, which needs no window in front. */
+  scroll(): void {
+    this.tell('wheel', { type: 'wheel', isTrusted: true, buttons: 0 })
+  }
+  /** What the person's last press of the button made of it, which is not always what they saw: a player on its way takes it the other way. */
+  did: 'silent' | 'heard' | null = null
   /** What is heard once the player has done what it was told last. */
   get silent(): boolean { return this.video.silent }
+  /** And what its button shows meanwhile, which is what the person goes by. */
+  get shown(): boolean { return this.wants ?? this.video.silent }
   /** The button: the player knows at once what it is to be, and its video follows when it gets to it. */
-  private turn(): void {
+  private turn(): boolean {
     const v = this.video
     const to = !(this.wants ?? v.silent)
     this.wants = to
-    const does = () => {
+    setTimeout(() => this.kept.set(this.keep, JSON.stringify(this.about.site === 'twitch' ? { default: to } : { data: JSON.stringify({ volume: 100, muted: to }) })), 5)
+    this.presses++
+    const up = () => {
       if (this.wants === to) this.wants = null
+      if (!v.muted && v.volume === 0) v.volume = 1
+    }
+    const does = () => {
       v.muted = to
-      if (!to && v.volume === 0) v.volume = 1
+      // Twitch's way: no volume either while it is muted, and that comes back a while after the mute is off.
+      if (to && this.about.steps) setTimeout(() => v.muted && (v.volume = 0), 4)
+      else if (to && this.about.rise) v.volume = 0
+      if (!to && v.volume === 0 && this.about.rise) setTimeout(up, this.about.rise)
+      else up()
     }
     if (this.about.slow) setTimeout(does, this.about.slow)
     else does()
+    return to
   }
   private wants: boolean | null = null
+  /** How often its button was pressed, by anybody. */
+  presses = 0
 
   /** The script goes into the page, as it does when the page loads and when the extension is replaced. */
   run(): void {
@@ -267,16 +380,19 @@ export class Page {
     Object.defineProperty(chrome.runtime, 'lastError', { get: () => browser.lastError })
     const on = (k: string, f: (e: unknown) => void) => this.heard.set(k, (this.heard.get(k) ?? new Set()).add(f))
     const box = { getClientRects: () => [1] }
-    const button = { click: () => this.turn(), ...box }
+    // Another player's button turns that one, and nothing of this.
+    const button = { click: () => (this.about.another ? undefined : void this.turn()), ...box }
     const marks = this.marks
     const page = this
+    const site = SITES[this.about.site]
     const document = {
       get visibilityState() { return page.hidden ? 'hidden' : 'visible' },
-      get title() { return `${page.about.channel} - Twitch` },
+      get title() { return `${page.about.channel} - ${site.name}` },
       pictureInPictureElement: null, hasFocus: () => page.focused, addEventListener: on, removeEventListener: () => {},
       documentElement: { setAttribute: (k: string, v: string) => marks.set(k, v), getAttribute: (k: string) => marks.get(k) ?? null },
       querySelector: (s: string) =>
-        s.includes('player-mute-unmute-button') ? button
+        site.button && s.includes(site.button) ? button
+          : s.includes('ytp-live-badge') ? (page.about.live ? box : null)
           : s.includes('stream-game-link') ? { textContent: page.about.game }
             : s.includes('video-ad-label') ? (page.ad ? box : null)
               : null,
@@ -285,13 +401,15 @@ export class Page {
     const window = { addEventListener: on, removeEventListener: () => {}, top: null as unknown }
     window.top = window
     const sessionStorage = { getItem: (k: string) => page.store.get(k) ?? null, setItem: (k: string, v: string) => page.store.set(k, v), removeItem: (k: string) => page.store.delete(k) }
-    const px = new Uint8ClampedArray(320 * 180 * 4).fill(120)
-    class Canvas { getContext() { return { drawImage: () => {}, getImageData: () => ({ data: px }) } } }
+    const kept = this.kept
+    const localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) }
+    const grey = new Uint8ClampedArray(320 * 180 * 4).fill(120)
+    class Canvas { getContext() { return { drawImage: () => {}, getImageData: () => ({ data: page.shows ?? grey }) } } }
     const wait = (f: () => void, ms = 0) => this.again(++this.n, f, Date.now() + ms)
     const stop = (k: number) => { clearTimeout(this.timers.get(k)?.real); this.timers.delete(k) }
     const navigator = { userActivation: { get hasBeenActive() { return page.touched } } }
-    new Function('chrome', 'document', 'window', 'navigator', 'location', 'sessionStorage', 'innerWidth', 'innerHeight', 'OffscreenCanvas', 'setTimeout', 'clearTimeout', this.browser.ext.eye)(
-      chrome, document, window, navigator, { hostname: 'www.twitch.tv' }, sessionStorage, 1600, 900, Canvas, wait, stop)
+    new Function('chrome', 'document', 'window', 'navigator', 'location', 'sessionStorage', 'localStorage', 'innerWidth', 'innerHeight', 'OffscreenCanvas', 'setTimeout', 'clearTimeout', this.browser.ext.eye)(
+      chrome, document, window, navigator, { hostname: site.host }, sessionStorage, localStorage, 1600, 900, Canvas, wait, stop)
   }
   /** The extension it came from is gone: it goes on, and every word it says fails. */
   orphan(): void {
@@ -301,11 +419,11 @@ export class Page {
   private tell(k: string, e: unknown = { type: k, isTrusted: true }): void {
     for (const f of [...(this.heard.get(k) ?? [])]) f(e)
   }
-  /** Chrome's own clock for a page: each second for one nobody sees, and each minute once it has been so, in silence, for five. */
+  /** Chrome's own clock for a page: each second for one nobody sees, and each minute once it has been so for five, the last half minute of it in silence. */
   private again(k: number, f: () => void, due: number): number {
     clearTimeout(this.timers.get(k)?.real)
     const now = Date.now()
-    const step = !this.hidden ? 0 : this.video?.silent && now - this.hiddenSince > 5 * 60_000 ? 60_000 : 1000
+    const step = !this.hidden ? 0 : this.video?.silent && now - this.video.quietSince > 30_000 && now - this.hiddenSince > 5 * 60_000 ? 60_000 : 1000
     const at = step ? Math.ceil(Math.max(due, now + 1) / step) * step : Math.max(due, now)
     const real = setTimeout(() => {
       this.timers.delete(k)
@@ -332,6 +450,8 @@ export class App {
   private onAct = new Set<(a: Action, changed: boolean) => void>()
   private n = 0
   readonly auto = { at: 0 }
+  /** When a window of its own last gave the keyboard back. */
+  gaveBack = -Infinity
   constructor(private make: typeof streamRule) {
     let s: MayorlyState = sampleState(Date.now(), this.id)
     s = { ...s, tokens: [...s.tokens, { id: 'seed', at: Date.now(), amount: 5000, reason: 'tomato', sittingId: null } as never] }
@@ -383,7 +503,7 @@ export class App {
     this.auto.at = 0
     this.rule = this.make({
       engine: engine as unknown as Engine, say: (x) => this.notices.push(x.text), send: () => {}, statusChannel: 'status', title: this.title,
-      auto: this.auto, traceFile: null, leagueHeld: () => false,
+      auto: this.auto, traceFile: null, leagueHeld: () => false, gaveBack: () => this.gaveBack,
     })
     this.rule.start()
   }

@@ -26,6 +26,7 @@ import {
   watchedCues,
   isWatched,
   leftStream,
+  leftLately,
   openStep,
   type AdMemory,
   type DeathMemory,
@@ -748,6 +749,20 @@ describe('leaving the stream task', () => {
     const rest = d.s
     d.act({ type: 'desk/skip' })
     expect(leftStream(rest, d.s)).toBeNull()
+  })
+
+  it('recovers the latest stream departure through an intervening task after restart', () => {
+    const d = desk()
+    d.act({ type: 'desk/select', entryId: d.alpha })
+    const segment = (id: string, end: number, stream: boolean): MayorlyState['segments'][number] => ({
+      id, sittingId: 'sitting', kind: stream ? 'leisure' : 'focus', ledgerId: null,
+      entryId: stream ? null : d.alpha, leisureId: stream ? d.stream : null, start: end - 1000, end,
+    })
+    const state = { ...d.s, segments: [segment('old', now - 80_000, true), segment('recent', now - 30_000, true), segment('work', now - 10_000, false)] }
+    expect(leftLately(state, now, 120_000)).toEqual({ id: d.stream, at: now - 30_000 })
+    expect(leftLately(state, now + 120_000, 120_000)).toBeNull()
+    d.act({ type: 'desk/select', leisureId: d.stream })
+    expect(leftLately({ ...d.s, segments: state.segments }, now, 120_000)).toBeNull()
   })
 })
 

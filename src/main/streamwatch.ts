@@ -10,6 +10,7 @@ import {
   deathStep,
   leftLately,
   graceStep,
+  isWatched,
   HELLO_MS,
   leagueFeatures,
   gameOf,
@@ -72,6 +73,12 @@ const isWord = (m: DeathMemory | WordMemory | null): m is WordMemory => !!m && '
 
 interface Tab {
   seen: TabSeen
+  /** Something played on it at its last word. */
+  plays: boolean
+  /** A live stream's page, whose video may only be loading. */
+  live: boolean
+  /** It said at its last word that it is silent for Mayorly's sake. */
+  held: boolean
   /** League's detector, or GTA's word. */
   memory: DeathMemory | WordMemory | null
   grid: StreamGrid | null
@@ -105,6 +112,10 @@ const NEAR: StreamReply = { armed: true, every: 1000 }
 const MUTE_WAITS = { bell: 10_000, older: 65_000 }
 /** How long after the desk left a stream's task a page not heard of until then is still muted for it, as just after a start. */
 const LEFT_MS = 120_000
+/** The eye that heard the bell first (1.18.0) took any key in its page within a second before the player's last step for the person's hand on its sound. */
+const HAND_MS = 1_100
+/** How long after Mayorly let go of the keyboard a page that has it again was not come to by anybody: one that says so at once, and an older one that looks once a second. */
+const KEYS_BACK = { bell: 800, older: 1_900 }
 /** How much of the trail a trace keeps, and how big the trace file may grow before it starts over. */
 const TRAIL_MS = 60_000
 const TRACE_MAX = 20 * 1024 * 1024
@@ -126,6 +137,8 @@ export function streamRule(o: {
   traceFile: string | null
   /** The desk is on the League task while a match of yours runs (leagueHolds): a stream brought to the front leaves it there. */
   leagueHeld: () => boolean
+  /** When a window of Mayorly's own last gave the keyboard back by itself, as its list or a panel closed: the page under it has it again then, and nobody came to it. */
+  gaveBack?: () => number
 }): StreamRule {
   const { engine } = o
   const tabs = new Map<string, Tab>()
@@ -152,11 +165,24 @@ export function streamRule(o: {
   let seen: { at: number; text: string; phase: string; tab: string } | null = null
   let timer: NodeJS.Timeout | null = null
   const bell = bellLine()
+  // To ring again in a while, for a page that has to say then how it is: the soonest counts.
+  let ringing: { timer: NodeJS.Timeout; at: number } | null = null
+  const ringIn = (ms: number) => {
+    const at = Date.now() + ms
+    if (ringing && ringing.at <= at) return
+    if (ringing) clearTimeout(ringing.timer)
+    const timer = setTimeout(() => {
+      ringing = null
+      if (started) bell.ring()
+    }, ms)
+    ringing = { timer, at }
+  }
   // When the desk last went from or to a stream's task, and what it goes by for the pages: as that changes, the bell rings.
   let movedAt = 0
   let lastRung = ''
   // The stream's task that was left, for a page heard of for the first time since: Mayorly may have been started a moment ago.
   let leftTask: { at: number; id: Id; only?: StreamSite; before?: boolean } | null = null
+  let startedAt = 0
   let offAction: (() => void) | null = null
   let offState: (() => void) | null = null
 
@@ -182,6 +208,14 @@ export function streamRule(o: {
   }
 
   const tabList = () => [...tabs.values()].flatMap((t) => (t.seen.site === 'youtubetv' ? [] : [t.seen]))
+  /**
+   * The tab that is a task's as far as the sound goes: among the live streams where there is one, since a film somebody plays
+   * beside them is none to choose, however big. One that nobody sees speaks once a minute, and counts all the same.
+   */
+  const tabOf = (title: string, now: number) => {
+    const live = [...tabs.values()].flatMap((t) => (t.live && t.seen.site !== 'youtubetv' && now - t.seen.at <= MUTE_WAITS.older ? [{ ...t.seen, at: now }] : []))
+    return pickTab(live.length ? live : tabList(), title, now, { ads: true })?.tab ?? null
+  }
 
   const status = (): StreamStatus => {
     const a = arm()
@@ -279,18 +313,27 @@ export function streamRule(o: {
     heard = true
     const prev = tabs.get(p.tab)
     const game = gameOf(p.category, p.title)
-    const tab: Tab = prev ?? { seen: null as unknown as TabSeen, memory: null, grid: null, tick: null, mute: null, mutedFor: null, told: null, again: { of: 0, n: 0 }, blocked: null, trail: [], focusSeen: null, ad: null, openAfterAd: null, adTried: null }
+    const tab: Tab = prev ?? { seen: null as unknown as TabSeen, plays: false, live: false, held: false, memory: null, grid: null, tick: null, mute: null, mutedFor: null, told: null, again: { of: 0, n: 0 }, blocked: null, trail: [], focusSeen: null, ad: null, openAfterAd: null, adTried: null }
     // Another game on the same tab (the streamer switched): its detector learns the picture afresh.
     if (prev && prev.seen.game !== game) prev.memory = null
     // Another load of the page, or another channel in it: its ad, a pre-roll included, is a break of its own.
-    if (prev?.ad && (prev.seen.eyeId !== p.eyeId || pageOf(prev.seen.title) !== pageOf(p.title))) prev.ad = null
+    const anew = !!prev && prev.seen.eyeId !== p.eyeId
+    const lost = anew && p.eye < BELL_EYE && prev.held && !p.held && prev.seen.site === p.site
+    if (prev?.ad && (anew || pageOf(prev.seen.title) !== pageOf(p.title))) prev.ad = null
     tab.seen = { tab: p.tab, site: p.site, title: p.title, category: p.category, game, visible: p.visible, active: p.active, area: p.area, tainted: p.kind === 'tainted', eye: p.eye, eyeId: p.eyeId, at: now }
+    // By its own word where it has one; an eye from before that says only how big the video is that it could read.
+    tab.plays = p.plays !== undefined ? p.plays !== null : p.area > 0 || p.kind === 'tainted' || p.ad
+    tab.live = p.live
+    tab.held = p.held
     tabs.set(p.tab, tab)
     for (const [k, t] of tabs) if (now - t.seen.at > LEAGUE.forgetMs) tabs.delete(k)
-    // Heard of for the first time, and there already as the desk left the stream's task: to be quiet too, unless its sound has
-    // changed since, which was Mayorly's doing or somebody's hand. An older eye tells neither.
-    if (!prev && !p.held && leftTask && mutes() && (!leftTask.only || leftTask.only === p.site)) {
-      const there = p.since === null ? now - leftTask.at <= TAB_STALE_MS && !leftTask.before : now - leftTask.at <= LEFT_MS && p.since <= leftTask.at && (p.soundAt === null || p.soundAt < leftTask.at)
+    // Heard of for the first time, and playing already as the desk left the stream's task: to be quiet too, unless its sound has
+    // changed since, which was Mayorly's doing or somebody's hand. What is played at work is no stream that was left: a video
+    // begun since is none, and where an older eye cannot say since when, only a Mayorly just started asks for it at all.
+    if (!prev && !p.held && (tab.plays || tab.live) && leftTask && mutes() && (!leftTask.only || leftTask.only === p.site)) {
+      const starting = leftTask.at - startedAt < MUTE_WAITS.older
+      const played = p.live || (typeof p.plays === 'number' ? p.plays <= leftTask.at : starting)
+      const there = p.since === null ? starting && !leftTask.before && now - leftTask.at <= TAB_STALE_MS : played && now - leftTask.at <= LEFT_MS && p.since <= leftTask.at && (p.soundAt === null || p.soundAt < leftTask.at)
       if (there) {
         tab.mute = now
         tab.mutedFor = leftTask.id
@@ -300,6 +343,12 @@ export function streamRule(o: {
       tab.blocked = p.eyeId
       log.info('[stream]', `${p.site} stays silent until its page is clicked: the browser gives no sound to one nobody has touched`)
       o.say({ phase: 'done', text: `${SITE_NAME[p.site]} is silent until you click its page once` })
+    }
+    // Told to be quiet, and gone before it was: what was on its way to a page that is loaded anew is lost with it, so that one is
+    // told. And so is one that was quiet before it was loaded anew, where its eye is from before the bell and keeps no note of it.
+    if ((anew && tab.told?.quiet && !p.held) || lost) {
+      tab.told = null
+      tab.mute = now
     }
     // What the page did with it, by its own word: a mute that did nothing looked no different in the log from one that worked.
     if (tab.told) {
@@ -311,15 +360,24 @@ export function streamRule(o: {
         const by = so && p.soundAt !== null && p.soundAt >= moved ? p.soundAt : null
         const took = `${by === null ? 'by ' : ''}${(Math.round(((by ?? now) - moved) / 10) / 100).toFixed(2)} s after the switch`
         if (so) log.info('[stream]', `${p.site} is ${quiet ? 'quiet' : 'heard again'}, ${took}`)
+        else if (p.silent === null && p.eye >= BELL_EYE) log.info('[stream]', `nothing plays on ${p.site} just now: ${quiet ? 'quiet as it does' : 'heard as it does'}`)
+        // One older than that says only whether it holds a mute, and holds none of what was silent before.
+        else if (p.silent === null && quiet) log.info('[stream]', `${p.site} holds no mute, ${took}: silent already, or nothing plays there (the extension in that page is older than this Mayorly)`)
         else log.warn('[stream]', `${p.site} did NOT ${quiet ? 'go quiet' : 'get its sound back'}, ${took}`)
       }
     }
+    // An eye from before the bell says only whether it holds a mute. Where it holds none, with nothing on its way to it, there is
+    // none of Mayorly's: they gave it its sound, or had it silent themselves. But in an ad its player may have made it let go.
+    if (p.eye < BELL_EYE && !p.held && !p.ad && !tab.ad?.on && tab.mute === null && !tab.told) tab.mutedFor = null
 
     // A live stream page brought to the front just now: onto the task that watches streams.
     // A page not live yet (YouTube still loading its badge) keeps its moment open for the next post in the 10 s.
     if (p.focusAt !== null && p.focusAt !== tab.focusSeen && (p.live || now - p.focusAt >= 10_000)) {
       tab.focusSeen = p.focusAt
-      if (now - p.focusAt < 10_000) {
+      // It was under a window of Mayorly's own that closed: Option+Q with the stream in front put the desk straight back on it.
+      const since = p.focusAt - (o.gaveBack?.() ?? -Infinity)
+      const ours = since > -300 && since < (p.eye < BELL_EYE ? KEYS_BACK.older : KEYS_BACK.bell)
+      if (now - p.focusAt < 10_000 && !ours) {
         const step = openStep(engine.state, engine.deviceId, { title: p.title, live: p.live }, { sinceFireMs: fired ? now - fired.at : Infinity, leagueHeld: o.leagueHeld() })
         // An ad on it now: the desk waits the ad out where it is (muted, with streamMute), and goes
         // onto the stream's task once the ad is over, rather than onto it and straight back off.
@@ -355,24 +413,40 @@ export function streamRule(o: {
     const isBack = () => {
       const on = onDeskId(engine.state)
       if (tab.mutedFor !== null && on === tab.mutedFor) return true
-      if (p.site === 'youtubetv') return tab.mutedFor === null && engine.state.leisure.some((l) => l.id === on)
+      // Television is nobody's stream: heard on any couch item but one that watches them.
+      if (p.site === 'youtubetv') return engine.state.leisure.some((l) => l.id === on && !isWatched(l))
       const task = streamTask(engine.state)
-      return !!task && (tab.mutedFor === null || pickTab(tabList(), task.title, now, { ads: true })?.tab === p.tab)
+      return !!task && (tab.mutedFor === null || tabOf(task.title, now) === p.tab)
     }
     // The desk left this tab: mute it now, if muting is on. Once it is back, or the rule or muting is off, say unmute; a tab
     // armed again needs no mute, and one that the desk is back on before it ever heard of the mute gets none.
     const answer = (r: StreamReply): StreamReply => {
       const back = !adHolds() && isBack()
       if (tab.mute !== null && now - tab.mute > (p.eye < BELL_EYE ? MUTE_WAITS.older : MUTE_WAITS.bell)) tab.mute = null
+      // Given its sound by the person's own hand since the desk left, before it had heard of that: theirs.
+      if (tab.mute !== null && p.byHand !== null && p.byHand > tab.mute && p.silent === false && !p.held) {
+        tab.mute = null
+        tab.mutedFor = null
+      }
       if (tab.again.of !== movedAt) tab.again = { of: movedAt, n: 0 }
-      // Loaded anew in the middle of it: still to be quiet, and heard all the same.
-      const again = p.held && p.silent === false && tab.mutedFor !== null && !tab.told && tab.again.n < 2 && mutes()
+      // Loaded anew in the middle of it: still to be quiet, and heard all the same. And an eye from before the bell lets go of its
+      // mute as an ad sets the player's sound anew, which it takes for the person's hand: told again while the ad shows.
+      const loud = p.held ? p.silent === false : p.silent === null && p.eye < BELL_EYE && p.ad && tab.mutedFor !== null
+      const again = loud && !tab.told && tab.again.n < 2 && mutes()
       if ((tab.mute !== null || again) && !r.armed && !back) {
+        // 1.18.0 takes its mute for the person's where they pressed a key in the page a moment before, as Option+Q is, and the
+        // stream stayed silent as they came back: a second later there is no such key any more.
+        const wait = p.eye === BELL_EYE && p.plays === undefined && tab.mute !== null ? HAND_MS - (now - tab.mute) : 0
+        if (wait > 0) {
+          ringIn(wait + 10)
+          return r
+        }
         if (tab.mute === null) tab.again.n++
+        const left = tab.mute === null ? 0 : now - tab.mute
         tab.mute = null
         tab.told = { quiet: true, at: now, moved: movedAt }
         log.info('[stream]', `muting ${p.site}`)
-        return { ...r, mute: true }
+        return { ...r, mute: true, left }
       }
       const late = tab.mute !== null && !p.held
       tab.mute = null
@@ -389,8 +463,8 @@ export function streamRule(o: {
       }
       return r
     }
-    // An eye without the bell, on a stream's task whose picture is not read.
-    const idle = (): StreamReply => (p.eye < BELL_EYE && p.kind !== 'tainted' && mutes() && !adHolds() && streamTask(engine.state) ? NEAR : OFF)
+    // An eye without the bell, on a stream's task whose picture is not read. Asked so, it unmutes: not one that is another task's.
+    const idle = (): StreamReply => (p.eye < BELL_EYE && p.kind !== 'tainted' && mutes() && !adHolds() && streamTask(engine.state) && (tab.mutedFor === null || isBack()) ? NEAR : OFF)
     // Television: muted and heard again, above, and nothing else.
     if (p.site === 'youtubetv') return answer(OFF)
     // An ad on the stream being watched: Alt+Q, and the stream muted on the way out (through
@@ -398,8 +472,12 @@ export function streamRule(o: {
     // stream's task while it still shows (a pre-roll, a break you came back to): the founder never
     // wants an ad on the stream's time. Once per break: back on the stream yourself after it switched
     // you is yours. Every break is a line in the log, with what it did and why.
+    // A page nobody sees speaks once a minute: no word from it for that long is no break that ended.
+    if (tab.ad && !p.visible && now - tab.ad.lastAt <= MUTE_WAITS.older) tab.ad = { ...tab.ad, lastAt: now }
     const brk = adWatch(tab.ad, { ad: p.ad }, now)
     tab.ad = brk.memory
+    // And asked meanwhile, or its end would be known a minute or two late.
+    if (tab.ad.on && !p.visible && p.eye >= BELL_EYE) ringIn(p.ad ? 5_000 : AD.endMs + 200)
     const by = p.adBy ? ` (${p.adBy})` : ''
     // A break that switched you away goes on: the desk brought back to the task it switched you off,
     // by something other than you (an AI prompt's swap-back), is switched off it again while the ad shows.
@@ -527,8 +605,10 @@ export function streamRule(o: {
     if (tick.event === 'death') void fire(tick, a, p.site, p.tab, words ? 'gta' : 'league')
     if (was !== tick.memory.phase) pushStatus()
     // A death switches at once when the own match check is fresh: the answer to this very frame
-    // then carries the mute, not the armed reply that would cancel it.
-    return answer(arm().on ? armedOr(armed) : OFF)
+    // then carries the mute, not the armed reply that would cancel it. And it may have gone to another task that watches
+    // streams, with another tab to it.
+    const then = arm()
+    return answer(then.on && pickTab(tabList(), then.title ?? '', now)?.tab === p.tab ? armedOr(armed) : OFF)
   }
 
   // Ground truth for tuning: you left a watched stream yourself (with what the detector saw just
@@ -539,14 +619,26 @@ export function streamRule(o: {
   const muteAll = (taskId: Id, only?: StreamSite) => {
     const now = Date.now()
     leftTask = { at: now, id: taskId, only }
-    // Also one not heard from for a while: a page nobody sees speaks once a minute, and now that the bell rings for it.
-    const all = [...tabs.values()].filter((t) => !only || t.seen.site === only)
+    // Also one not heard from for a while: a page nobody sees speaks once a minute, and now that the bell rings for it. Not one
+    // where nothing plays: what somebody starts there at work is theirs.
+    const all = [...tabs.values()].filter((t) => (t.plays || t.live) && (!only || t.seen.site === only))
     for (const t of all) {
       t.mute = now
       t.mutedFor = taskId
     }
     const live = all.filter((t) => now - t.seen.at <= 65_000)
     if (live.length) log.info('[stream]', `left ${o.title(taskId)}: muting ${only ? SITE_NAME[only] : `${live.length} stream${live.length === 1 ? '' : 's'}`}`)
+  }
+
+  // From one task that watches streams to another with a stream of its own: the one that was left goes quiet.
+  const handOver = (from: { id: Id; title: string }, to: { title: string }) => {
+    const now = Date.now()
+    const was = tabOf(from.title, now)
+    const t = was !== null && was !== tabOf(to.title, now) ? tabs.get(was) : undefined
+    if (!t) return
+    t.mute = now
+    t.mutedFor = from.id
+    log.info('[stream]', `from one stream to another: muting ${SITE_NAME[t.seen.site]}`)
   }
 
   const onAction = (action: Action, changed: boolean) => {
@@ -561,6 +653,8 @@ export function streamRule(o: {
     if (gone && mutes()) muteAll(gone)
     else if (couch && mutes()) muteAll(couch, 'youtubetv')
     else if (leftTask && (desk === leftTask.id || (!leftTask.only && streamTask(engine.state)))) leftTask = null
+    const [from, to] = [streamTask(before), streamTask(engine.state)]
+    if (from && to && from.id !== to.id && mutes()) handOver(from, to)
     ring()
     if (desk !== lastDesk) {
       const left = lastDesk
@@ -585,7 +679,7 @@ export function streamRule(o: {
     start() {
       if (started) return
       started = true
-      movedAt = Date.now()
+      movedAt = startedAt = Date.now()
       // Left just before Mayorly went, as for an update: a page that had not been told by then is told now.
       const left = leftLately(engine.state, movedAt, LEFT_MS)
       leftTask = left && { ...left, before: true }
@@ -611,6 +705,8 @@ export function streamRule(o: {
     stop() {
       started = false
       if (timer) clearInterval(timer)
+      if (ringing) clearTimeout(ringing.timer)
+      ringing = null
       offAction?.()
       offState?.()
       bell.end()

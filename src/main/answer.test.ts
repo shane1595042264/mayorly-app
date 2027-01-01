@@ -115,6 +115,24 @@ describe('the window of Ask AI', () => {
     expect(a.win().b.height).toBe(220)
   })
 
+  it('says when it gives the keyboard back, and not where a click somewhere else took it before', async () => {
+    const { gaveBack } = await import('./keyback')
+    const a = up()
+    const open = async () => {
+      a.w.open()
+      a.fits(58)
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    await open()
+    a.w.close()
+    const at = gaveBack()
+    expect(at).toBe(Date.now())
+    await open()
+    a.win().held = false
+    a.w.close()
+    expect(gaveBack()).toBe(at)
+  })
+
   it('goes when it is left with nothing written and nothing asked, and stays with either', async () => {
     const a = up()
     const open = async () => {

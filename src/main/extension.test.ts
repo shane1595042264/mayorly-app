@@ -43,6 +43,7 @@ const PAGE: Tab = { id: 4, windowId: 1, title: '(2) Ferns indoors', url: 'https:
 function browser(o: { app?: App; tab?: Tab; selected?: string; links?: Record<string, string>; db?: ReturnType<typeof shelf>; opens?: boolean } = {}) {
   const at = { app: o.app ?? 'up' as App, tab: o.tab ?? PAGE }
   const got: Record<string, unknown>[] = []
+  const requests: { door: string; body: Record<string, unknown> }[] = []
   const badges: string[] = []
   const menus: { id: string; title: string; contexts: string[] }[] = []
   const heard = { message: null as unknown as (m: unknown, s: unknown, r: (x: unknown) => void) => unknown, menu: null as unknown as (i: unknown, t: Tab) => void, installed: null as unknown as (d: { reason: string }) => void, turned: null as unknown as () => void }
@@ -53,8 +54,9 @@ function browser(o: { app?: App; tab?: Tab; selected?: string; links?: Record<st
     crypto, setTimeout, indexedDB: o.db ?? shelf(),
     fetch: async (url: string, init: { body?: string }) => {
       const door = new URL(url).pathname
+      requests.push({ door, body: JSON.parse(init.body ?? '{}') as Record<string, unknown> })
       if (at.app === 'down') throw new Error('refused')
-      const json = async () => (door === '/capture' ? (at.app === 'no' ? { error: 'Write what there is to do first.' } : { says: '' }) : door === '/hello' ? { off: false } : { token: 'tok' })
+      const json = async () => (door === '/capture' ? (at.app === 'no' ? { error: 'Write what there is to do first.' } : { says: '' }) : door === '/hello' ? { off: false } : door === '/stream' ? { armed: false, every: 5000, mute: true } : { token: 'tok' })
       if (door !== '/capture') return { ok: true, status: 200, json }
       if (at.app === 'old') return { ok: false, status: 403, json: async () => { throw new Error('nothing') } }
       if (at.app === 'busy' || at.app === 'no') return { ok: false, status: at.app === 'no' ? 400 : 503, json }
@@ -71,10 +73,23 @@ function browser(o: { app?: App; tab?: Tab; selected?: string; links?: Record<st
   }
   new Script(BACKGROUND).runInNewContext(sandbox)
   const ask = <T>(m: unknown) => new Promise<T>((ok) => expect(heard.message(m, {}, ok as (x: unknown) => void)).toBe(true))
-  return { at, got, badges, menus, heard, boxes: () => boxes, page: () => ask<{ page: Record<string, unknown> | null; waiting: number }>({ mayorly: 'page', tab: 4 }), add: (line: unknown) => ask<Record<string, unknown>>({ mayorly: 'add', line }), ping: () => ask({ mayorly: 'ping' }) }
+  return { at, got, requests, badges, menus, heard, boxes: () => boxes, page: () => ask<{ page: Record<string, unknown> | null; waiting: number }>({ mayorly: 'page', tab: 4 }), add: (line: unknown) => ask<Record<string, unknown>>({ mayorly: 'add', line }), ping: () => ask({ mayorly: 'ping' }) }
 }
 const settled = () => new Promise((r) => setTimeout(r, 40))
 const FERNS = { text: 'Ferns indoors', own: false, title: 'Ferns indoors', url: PAGE.url, quote: '' }
+
+describe('the worker carrying stream sound', () => {
+  it('keeps each frame separate and reports whether its tab is active', async () => {
+    const b = browser()
+    for (const [frameId, active] of [[0, true], [2, false]] as const) {
+      const reply = await new Promise((ok) => {
+        expect(b.heard.message({ mayorly: 'stream', kind: 'hello' }, { tab: { id: 4, active }, frameId }, ok)).toBe(true)
+      })
+      expect(reply).toEqual({ armed: false, every: 5000, mute: true })
+      expect(b.requests.filter((r) => r.door === '/stream').at(-1)?.body).toMatchObject({ tab: `4:${frameId}`, active })
+    }
+  })
+})
 
 describe('a page added from the browser', () => {
   it('begins with what is selected on it, else with what it is called, else with its address', async () => {

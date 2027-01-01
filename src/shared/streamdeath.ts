@@ -75,10 +75,14 @@ export interface StreamPost {
   silent: boolean | null
   /** When its sound last went off or on, by this computer's clock; null where that is not known. */
   soundAt: number | null
+  /** When the person's own hand made that change, as far as the page can tell; null where it was not theirs. */
+  byHand: number | null
   /** Chrome lets it make no sound before somebody has touched the page: its video goes on, silent, and is heard at the first click. */
   blocked: boolean
   /** Since when this page has been there, by this computer's clock; null from an eye older than the bell. */
   since: number | null
+  /** Since when something plays on it; null where nothing does, and missing from an eye that does not say (up to 1.18.0). */
+  plays?: number | null
   /** A live stream page: Twitch, Kick, Huya, Douyu, a Bilibili live room, a YouTube video that is live. */
   live: boolean
   /** When the page last came to the front (its window gained focus with it showing); null if never. */
@@ -98,6 +102,8 @@ export interface StreamReply {
   armed: boolean
   every: number
   mute?: boolean
+  /** With a mute: how long ago the desk left, in ms, so that a page which hears of it late knows what its person did since. */
+  left?: number
   /** Send the middle of each frame as word masks too: the stream is GTA. */
   word?: boolean
 }
@@ -164,8 +170,10 @@ export function streamPostOf(j: unknown): StreamPost | null {
     held: o.held === true,
     silent: typeof o.silent === 'boolean' ? o.silent : null,
     soundAt: typeof o.soundAt === 'number' && Number.isFinite(o.soundAt) ? o.soundAt : null,
+    byHand: typeof o.byHand === 'number' && Number.isFinite(o.byHand) ? o.byHand : null,
     blocked: o.blocked === true,
     since: typeof o.since === 'number' && Number.isFinite(o.since) ? o.since : null,
+    ...(o.plays === null ? { plays: null } : typeof o.plays === 'number' && Number.isFinite(o.plays) ? { plays: o.plays } : {}),
     live: o.live === true,
     focusAt: typeof o.focusAt === 'number' && Number.isFinite(o.focusAt) ? o.focusAt : null,
     cost,

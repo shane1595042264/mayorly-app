@@ -5,10 +5,15 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 
 ## Where it stands
 
+- **1.19.0 leaves nothing of its mute behind** (MAYOR-208): Twitch and YouTube write each press of their mute button down for
+  their next page, so a tab opened while Mayorly had a stream muted began silent, and nobody knew whose silence that was. It is
+  set back at once now. A sound the player ignores is asked for again. It says for how long a page's video has been playing, so
+  that one somebody opens at work is not taken for the stream, and a page counts as come to only once it stays in front, since
+  Ctrl+Tab passes over it. It asks for nothing new.
 - **1.18.0 has a stream's sound go with the desk at once** (MAYOR-208): the extension keeps one question open at the app, so
   that the pages hear of a switch within a few thousandths of a second, where they asked every five seconds. It asks for
   nothing new, so nobody has to allow anything. Before it is submitted the privacy page has to say what it says of the
-  sound (a push to main puts it live).
+  sound (a push to main puts it live). Submitted on 2026-12-31 and published the same day.
 - **2026-12-29: 1.17.0 is published.** Submitted on the 28th. It adds the page
   you are on, a link or the words you selected as a task, from the toolbar's box, the menu of a right click and a key
   (Alt+Shift+M, Option+Shift+M on a Mac). It asks for one permission more, `contextMenus`, and for no new site. Chrome
@@ -53,14 +58,14 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 - **Claude uploads and submits each new version by itself**, in the founder's Aside, with the
   steps below (their standing yes, 2026-12-25). Only a sign-in that Google asks for is theirs.
 
-## Upload 1.18.0
+## Upload 1.19.0
 
-The package: `mayorly-chrome-extension-store-1.18.0.zip`, on the newest release at
+The package: `mayorly-chrome-extension-store-1.19.0.zip`, on the newest release at
 https://github.com/shane1595042264/mayorly-app/releases/latest. The privacy policy has to say what it says about a
 stream's sound before this is submitted (https://mayorly.app/privacy, Watching a stream).
 
 1. Open https://chrome.google.com/webstore/devconsole and click **Mayorly**.
-2. **Package**, **Upload new package**, choose that zip. The version shown must be 1.18.0.
+2. **Package**, **Upload new package**, choose that zip. The version shown must be 1.19.0.
 3. **Privacy**: replace the **host permission** box with [Host permissions](#host-permissions). Everything else there stays,
    and so do the **Store listing** and the **Test instructions**. **Save draft**.
 4. **Store listing**, **Submit for review**, with automatic publishing left on. **Status** then says "This draft is

@@ -29,7 +29,7 @@ export const STREAM_MATCHES = [
 export const MANIFEST = {
   manifest_version: 3,
   name: 'Mayorly',
-  version: '1.18.0',
+  version: '1.19.0',
   // The store takes 132 characters at most.
   description: "Turns a page into a task for the Mayorly desk timer, which switches you while an AI answers or at a stream's death or ad break.",
   homepage_url: 'https://shanejli.com/mayorly',

@@ -41,8 +41,10 @@ vi.mock('electron', async () => {
     moveTop() {}
     setVisibleOnAllWorkspaces() {}
     setFocusable() {}
-    focus() {}
-    blur() {}
+    held = false
+    isFocused() { return this.held }
+    focus() { this.held = true }
+    blur() { this.held = false }
     close() {}
     loadFile() { return Promise.resolve() }
     loadURL() { return Promise.resolve() }
@@ -489,4 +491,56 @@ it('uses a small clickable Linux pet, separate panels and click-through effects'
     expect(h.wins.find((w) => w.opts.title === title)?.opts.focusable).toBe(true)
   }
   expect(h.wins.find((w) => w.opts.title === 'Mayorly effects')?.ignores).toBe(true)
+})
+
+describe.each(['win32', 'darwin'] as const)('the keyboard, given back by a panel that closes, on %s', (platform) => {
+  // The page under it has it again then, and a stream's page would say that somebody came to it: Option+Q with the stream in
+  // front put the desk straight back on the stream (streamwatch.ts asks for this moment).
+  it('is known by its moment, and not where somebody has gone somewhere else already', async () => {
+    vi.useFakeTimers({ now: 5_000_000 })
+    const { o, win } = await overlay(platform)
+    const { gaveBack } = await import('./keyback')
+    const at = () => gaveBack()
+    for (const mode of ['switcher', 'plus', 'deck', 'capture', 'find'] as UiMode[]) {
+      o.setMode(mode)
+      vi.advanceTimersByTime(2_000)
+      o.setMode('field')
+      expect(at(), mode).toBe(Date.now())
+      vi.advanceTimersByTime(2_000)
+    }
+    // A click into the page beneath takes the keyboard first, and that closes the panel: they came there themselves.
+    const last = at()
+    o.setMode('deck')
+    vi.advanceTimersByTime(2_000)
+    win.held = false
+    o.setMode('field')
+    expect(at()).toBe(last)
+    // Nor does a panel that was not open.
+    o.setMode('field')
+    expect(at()).toBe(last)
+  })
+
+  it('is known for the list of a quick Option+Q too, which goes before the system gave it the keyboard', async () => {
+    vi.useFakeTimers({ now: 5_000_000 })
+    const { o, win } = await overlay(platform)
+    const { gaveBack } = await import('./keyback')
+    o.setMode('switcher')
+    win.held = false
+    vi.advanceTimersByTime(90)
+    o.setMode('field')
+    expect(gaveBack()).toBe(Date.now())
+  })
+})
+
+it('gives the keyboard back as its own small windows close on a Mac, too', async () => {
+  vi.useFakeTimers({ now: 5_000_000 })
+  const { o } = await overlay('darwin')
+  const { gaveBack } = await import('./keyback')
+  for (const [open, close] of [[() => o.toggleDrawer(), () => o.closeDrawer()], [() => o.toggleSwitchLog(), () => o.closeSwitchLog()], [() => o.setMoving(true), () => o.setMoving(false)]]) {
+    open()
+    vi.advanceTimersByTime(2_000)
+    close()
+    expect(gaveBack()).toBe(Date.now())
+    vi.advanceTimersByTime(2_000)
+  }
 })

@@ -167,10 +167,11 @@ function mayorlyRest(o) {
 /**
  * The sound of the stream, as far as Mayorly has a word in it: quiet while the desk is elsewhere, heard again as it comes back,
  * and whatever the person does to it is theirs. `whose` is its silence: 0, none of Mayorly's; 1, Mayorly's; 2, given back by
- * Mayorly and not heard yet. `o.button()`: the player's own mute button, so that its picture and the volume it keeps stay
- * right, or null where the video itself is turned. `o.mark(on)`, `o.marked()`: a note in the tab that it is silent for
+ * Mayorly and not heard yet. `o.button(x)`: the mute button of the player that video is in, so that its picture and the volume it
+ * keeps stay right, or null where the video itself is turned. `o.mark(on)`, `o.marked()`: a note in the tab that it is silent for
  * Mayorly's sake, which outlives a reload, another copy of this script and a Mayorly started anew. `o.press()`, `o.pressed()`:
- * the moment the sound is turned, kept in the page, and when that was last, by any copy of this script; 0 for never. `o.fresh`: whether
+ * the moment the sound is turned, kept in the page, and when that was last, by any copy of this script; 0 for never. `o.forget()`:
+ * the site's own note of a press of that button, by which its next page begins silent, taken back. `o.fresh`: whether
  * this is the page's first copy of the script. `o.touched()`: whether anybody has touched the page since it was loaded. `o.alive()`: whether this copy is still the page's. `o.after(ms, f)`,
  * `o.clock()` as they say.
  */
@@ -180,13 +181,22 @@ function mayorlySound(o) {
   var v = null
   var was = null
   var changedAt = null
+  // When the person's own hand did that, if it was theirs, and when one last gave it its sound.
+  var byHand = null
+  var gaveAt = -Infinity
+  // When it last stopped.
+  var stoppedAt = -Infinity
   // Turned, and not done yet: a player takes its time from the press of its button to the sound.
   var doing = null
   var pressedAt = 0
+  // The video silenced without the player's button, which was not there yet.
+  var bare = null
   // What Mayorly asked for, while it cannot be done yet.
   var asked = null
   var waiting = false
   var handAt = -Infinity
+  /** And on a slider, which a player has for its volume. */
+  var slidAt = -Infinity
   var down = false
   // How often the player made itself heard again with nobody there, and how often it was given back in vain.
   var again = 0
@@ -208,6 +218,13 @@ function mayorlySound(o) {
     if (doing && (doing.v !== v || handAt > doing.at || o.clock() - doing.at > 1000)) doing = null
     return doing ? doing.on : silent(v)
   }
+  // Somebody gave it its sound a moment ago, a hand or a press of this script's, and only the volume is still to come: Twitch
+  // brings that back after the mute, in an ad half a second later and more. Another press would silence it again. A copy that
+  // has only just taken another one's place in an open page cannot know of either.
+  var bornAt = o.fresh ? -Infinity : o.clock()
+  var rising = function () {
+    return !v.muted && v.volume === 0 && o.clock() - Math.max(handAt, o.pressed(), bornAt) < 2000
+  }
   var refuse = function () {
     doing = null
     blocked = true
@@ -218,14 +235,29 @@ function mayorlySound(o) {
     var x = v
     var mine = (doing = { v: x, on: on, at: o.clock() })
     var played = !x.paused
-    var b = o.button()
+    // What was silenced on the video itself is heard again the same way: the player knows nothing of it, and a press would
+    // only have it think that it is silent.
+    var b = !on && bare === x ? null : o.button(x)
+    bare = on && !b ? x : null
     pressedAt = o.press()
     if (b) b.click()
     else x.muted = on
+    // The site writes a press down for its next page, a few milliseconds later (Twitch and YouTube, seen on 31 December 2026),
+    // and that one began silent for Mayorly's sake, with nobody who knew. It was heard here, and so that one shall be.
+    if (on && b) {
+      o.forget()
+      ;[15, 100, 400].forEach(function (ms) {
+        o.after(ms, function () {
+          if (whose === 1) o.forget()
+        })
+      })
+    }
     // Chrome gives no sound to a page that nobody has touched since it was loaded: it stops the video instead. On with it,
     // silent, then, and heard at the first touch.
     var refused = function () {
       if (on || !played || !x.paused || x.ended || o.touched() || !o.alive()) return false
+      // That comes in the moment of its sound. One that stops sooner or later does so for another reason, as for an eye break.
+      if (stoppedAt > mine.at && Math.abs(stoppedAt - changedAt) > 40) return false
       refuse()
       x.muted = true
       // The player's own idea of it goes back as well, or its button would show the wrong thing.
@@ -240,17 +272,40 @@ function mayorlySound(o) {
       if (!o.alive() || doing !== mine || refused()) return
       // The button did nothing: then the video itself. Not over a hand that came after it: once that is off the page.
       if (handAt > mine.at) ask(on, true)
-      else if (silent(x) !== on) x.muted = on
+      else if (silent(x) !== on) {
+        x.muted = on
+        if (!on) o.forget()
+      }
     })
+  }
+  // What its sound is now, and where that is another than before, when it became so and whether by the person's hand.
+  var note = function (now, theirs) {
+    if (was !== null && now !== was) {
+      changedAt = o.clock()
+      byHand = theirs ? handAt : null
+      if (theirs && !now) gaveAt = handAt
+    }
+    was = now
   }
   var changed = function () {
     if (!o.alive()) return void (v && v.removeEventListener('volumechange', changed))
+    var at = o.clock()
     var now = silent(v)
-    if (now !== was) changedAt = o.clock()
-    was = now
+    var turned = now !== was
     var mine = !!doing && doing.on === now
     if (mine) doing = null
-    var hand = o.clock() - handAt < 1000
+    // Theirs only where their hand came last. After a press of Mayorly's own a player goes on in steps (Twitch's and Kick's volume
+    // follows the mute), and those are no hand's, though there was one a moment before (Option+Q with the page in front) or the
+    // wheel turns all along: a step that turns nothing counts only once that press is long over, or where it was the slider.
+    var hand = at - handAt < 1000 && handAt >= pressedAt && (turned || at - pressedAt > 1000 || slidAt === handAt)
+    note(now, hand && !mine)
+    // On its way to what it was pressed for last, and not there yet.
+    if (doing && !mine && handAt <= doing.at && at - doing.at < 1000) return
+    judge(now, mine, hand)
+    // What was asked for meanwhile waited for that press.
+    if (asked !== null) settle()
+  }
+  var judge = function (now, mine, hand) {
     // A player that knows of Chrome's rule mutes itself again and plays on.
     if (now && !doing && !mine && !hand && whose !== 1 && !o.touched() && o.clock() - backAt < 1000) return refuse()
     if (!whose) return
@@ -270,7 +325,8 @@ function mayorlySound(o) {
   var take = function (x) {
     if (v) v.removeEventListener('volumechange', changed)
     v = x
-    was = silent(x)
+    // Another video in the place of the one before may sound where that one did not, and no event says so.
+    note(silent(x), o.clock() - handAt < 1000 && handAt >= pressedAt)
     doing = null
     x.addEventListener('volumechange', changed)
   }
@@ -280,8 +336,11 @@ function mayorlySound(o) {
     // Never while the person's hand is on the page: their click may be on its way to that very button, as when one comes to the
     // page to unmute it, and would undo what was done in the middle of it.
     // Nor while the player is still at what another copy of this script, just replaced by this one, pressed it for.
+    // And one press at a time: what the player makes of the one before is waited for (`changed` goes on from there). Several quick
+    // switches were several presses on their way at once, and the first to land was taken for the last.
     var theirs = o.pressed()
-    var wait = down && o.clock() - handAt < 3000 ? 60 : Math.max(handAt + 250, theirs === pressedAt ? 0 : theirs + 300) - o.clock()
+    var under = !!doing && doing.v === v && handAt <= doing.at && o.clock() - doing.at < 700
+    var wait = under ? 50 : down && o.clock() - handAt < 3000 ? 60 : Math.max(handAt + 250, theirs === pressedAt ? 0 : theirs + 300) - o.clock()
     if (wait > 0) {
       waiting = true
       return void o.after(Math.max(20, wait), settle)
@@ -292,6 +351,11 @@ function mayorlySound(o) {
     asked = null
     if (on) {
       blocked = false
+      // Its sound is on its way back, by a hand's press or by Mayorly's own a moment ago: quiet as soon as that is there.
+      if (is() && rising()) {
+        asked = waiting = true
+        return void o.after(100, settle)
+      }
       // Silent already, and not for Mayorly's sake: theirs, and it stays so.
       if (!whose && is()) return
       if (whose !== 1) own(1)
@@ -300,6 +364,11 @@ function mayorlySound(o) {
       turn(true)
     } else if (whose) {
       if (!is()) return own(0)
+      if (rising()) {
+        asked = false
+        waiting = true
+        return void o.after(100, settle)
+      }
       own(2)
       backAt = o.clock()
       tries++
@@ -312,41 +381,54 @@ function mayorlySound(o) {
     asked = on
     if (!waiting) settle()
   }
+  // The first video of the page, or another one in the place of the one before: whose silence that is, and what to do with it.
+  var meet = function (x) {
+    var first = !v
+    take(x)
+    if (first && o.marked()) {
+      // Loaded anew, or another copy of this script: silent for Mayorly's sake, or meant to be, which Mayorly then says.
+      // Heard after a hand was on it, or in a page where nothing is on its way any more: theirs. One that no copy had got to
+      // yet is as good as new.
+      if (!silent(x) && (handAt > -Infinity || (!o.fresh && o.pressed() && o.clock() - o.pressed() > 500))) own(0)
+      else {
+        whose = 1
+        claimedAt = o.clock()
+        // An older copy of this script left its press with the site. Else the page begins heard, for all the site knows:
+        // quiet from the first look on, and not only once Mayorly has answered.
+        if (silent(x)) o.forget()
+        else ask(true)
+      }
+    } else if (whose === 1 && !silent(x)) {
+      // Another video in the player, with its sound on, and nobody there: still quiet, then.
+      if (o.clock() - handAt > 5000) turn(true)
+      else own(0)
+    }
+  }
   return {
     /** Each look at the page: the stream's video just now, or null. */
     look: function (x) {
       if (!o.alive()) return
-      if (x && x !== v && (!v || !v.isConnected || !whose)) {
-        var first = !v
-        take(x)
-        if (first && o.marked()) {
-          // Loaded anew, or another copy of this script: silent for Mayorly's sake, or meant to be, which Mayorly then says.
-          // Heard after a hand was on it, or in a page where nothing is on its way any more: theirs.
-          if (!silent(x) && (handAt > -Infinity || (!o.fresh && o.clock() - o.pressed() > 500))) own(0)
-          else {
-            whose = 1
-            claimedAt = o.clock()
-          }
-        } else if (whose === 1 && !silent(x)) {
-          // Another video in the player, with its sound on, and nobody there: still quiet, then.
-          if (o.clock() - handAt > 5000) turn(true)
-          else own(0)
-        }
-      }
+      if (x && x !== v && (!v || !v.isConnected || !whose)) meet(x)
       if (x && asked !== null && !waiting) settle()
       if (!v || !whose) return
       // An older copy in the page may have taken the note away.
       if (!o.marked()) o.mark(true)
       if (whose === 2 && o.clock() - backAt > 500) {
         if (!silent(v) || handAt > backAt) own(0)
-        // Given back and not heard: Mayorly is told that it is still its own, and says it again, a few times at most.
-        else if (tries < 4) whose = 1
+        // Given back and not heard: that try is over, Mayorly is told that it is still its own, and says it again, a few times
+        // at most.
+        else if (tries < 4 && !rising()) {
+          whose = 1
+          doing = null
+        }
       }
       if (whose === 1 && claimedAt !== null && !silent(v) && o.clock() - claimedAt > 3000) own(0)
     },
-    /** Mayorly: quiet, `x` being what plays, or null for the next that does. */
-    quiet: function (x) {
-      if (x && x !== v && (!v || !v.isConnected || !whose)) take(x)
+    /** Mayorly: quiet, `x` being what plays, or null for the next that does. The desk left `left` ms ago. */
+    quiet: function (x, left) {
+      // Heard of late, and the person gave it its sound since: that is the later word.
+      if (gaveAt > o.clock() - left) return
+      if (x && x !== v && (!v || !v.isConnected || !whose)) meet(x)
       ask(true)
     },
     /** Mayorly: heard again, if it was Mayorly who silenced it. */
@@ -362,7 +444,10 @@ function mayorlySound(o) {
       // Words written in the chat are none; a slider is a box of its own kind.
       var at = e.target
       if ((e.type === 'keydown' || e.type === 'input') && at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName || '')) && at.type !== 'range') return
+      // Nor is a key that goes to another program or to the browser, as Option+Q does: no player turns its sound by one.
+      if (e.type === 'keydown' && (e.altKey || e.ctrlKey || e.metaKey || /^(Alt|Control|Meta|Shift|CapsLock|Fn)$/.test(e.key || ''))) return
       handAt = o.clock()
+      if (e.type === 'input') slidAt = handAt
       down = /^pointer(down|move)$/.test(e.type) ? true : /^pointer(up|cancel)$/.test(e.type) ? false : down
       // The touch that Chrome waited for.
       if (blocked && !down) {
@@ -374,6 +459,14 @@ function mayorlySound(o) {
     held: function () {
       return whose === 1
     },
+    /** The video stopped. */
+    stopped: function () {
+      stoppedAt = o.clock()
+    },
+    /** Whether the person's hand was in the page within the last `ms`. */
+    handled: function (ms) {
+      return o.clock() - handAt < ms
+    },
     /** Something is still to be heard from Mayorly or to be done. */
     open: function () {
       return whose !== 0 || asked !== null
@@ -384,7 +477,15 @@ function mayorlySound(o) {
     changedAt: function () {
       return changedAt
     },
+    /** When the person's own hand made that change; null where it was not theirs. */
+    byHand: function () {
+      return byHand
+    },
     silent: silent,
+    /** And as it is told Mayorly: one that is to go quiet and whose volume is only on its way up is not silent yet. */
+    says: function (x) {
+      return silent(x) && !(x === v && asked === true && rising())
+    },
   }
 }
 
@@ -477,8 +578,11 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
     // its chat or any frame of it included (hasFocus); or, already in front, it turned into a live
     // stream (YouTube moving from a video to a live without a reload). The top frame alone says so.
     var top = window === window.top
+    var cameAt = null
     var focusAt = null
     var focusSent = null
+    // One that is only passed over, on the way to another tab, was not brought to the front: that is one which stays there.
+    var STAYS = 400
     // Whether the last post said an ad was on: a change is said at once, with or without a video
     // the eye can read (an ad in another shape than the stream).
     var adSent = false
@@ -493,16 +597,18 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
       if (!top) return
       var has = document.visibilityState === 'visible' && document.hasFocus()
       var isLive = live()
-      if ((has && !hadFocus) || (has && isLive && !wasLive)) focusAt = Date.now()
+      if (has && (!hadFocus || (isLive && !wasLive))) cameAt = Date.now()
       hadFocus = has
       wasLive = isLive
+      if (has && cameAt !== null && Date.now() - cameAt >= STAYS) focusAt = cameAt
     }
-    // Brought to the front: said there and then. Left and come back to within a second is twice, though no look fell between.
+    // Brought to the front: said as soon as it has stayed there for a moment, and not at the next look.
     var onFocus = function () {
       if (!alive()) return
-      var was = focusAt
+      var was = cameAt
       noteFocus()
-      if (focusAt !== was) wake()
+      if (cameAt !== was) setTimeout(onFocus, STAYS + 10)
+      else if (focusAt !== focusSent) wake()
     }
     var alive = function () {
       return !stopped && mine()
@@ -597,17 +703,45 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
       for (var i = 0; i < vs.length; i++) if (!vs[i].paused && !vs[i].ended) return vs[i]
       return null
     }
-    // The player's own mute button, so its icon and remembered volume stay right; else the video itself.
-    var muteButton = function () {
-      if (site === 'twitch') return document.querySelector('button[data-a-target="player-mute-unmute-button"]')
+    // The biggest that is to be heard, however small: beside Twitch's small player a bigger film may play without a sound.
+    var loud = function () {
+      var best = null
+      var most = -1
+      var vs = document.querySelectorAll('video')
+      for (var i = 0; i < vs.length; i++) {
+        var v = vs[i]
+        if (v.paused || v.ended || sound.silent(v)) continue
+        var rc = v.getBoundingClientRect()
+        var a = (rc.right - rc.left) * (rc.bottom - rc.top)
+        if (a > most) {
+          best = v
+          most = a
+        }
+      }
+      return best
+    }
+    // The player's own mute button, so its icon and remembered volume stay right; else the video itself. That of the player the
+    // video is in: the page one came from may have left another, whose button stands before it (YouTube, a channel's own film).
+    var muteButton = function (v) {
+      var at = (v && v.closest && v.closest(site === 'twitch' ? '[data-a-target="video-player"]' : '.html5-video-player')) || document
+      if (site === 'twitch') return at.querySelector('button[data-a-target="player-mute-unmute-button"]') || document.querySelector('button[data-a-target="player-mute-unmute-button"]')
       if (site === 'youtube' || site === 'youtubetv') {
-        var y = document.querySelector('.ytp-mute-button')
+        var y = at.querySelector('.ytp-mute-button')
         // Its television has controls of its own, and may keep these in the page unseen: then it is the video's own mute.
         return y && (site === 'youtube' || y.getClientRects().length > 0) ? y : null
       }
       return null
     }
     var KEY = 'mayorly-muted'
+    // Where the site keeps whether its next page begins silent.
+    var KEEPS = { twitch: 'video-muted', youtube: 'yt-player-volume', youtubetv: 'yt-player-volume' }[site]
+    var marked = function () {
+      try {
+        return sessionStorage.getItem(KEY) === '1'
+      } catch (e) {
+        return false
+      }
+    }
     var sound = mayorlySound({
       alive: alive,
       fresh: !second,
@@ -619,17 +753,18 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
       touched: function () {
         return !navigator.userActivation || navigator.userActivation.hasBeenActive
       },
-      marked: function () {
-        try {
-          return sessionStorage.getItem(KEY) === '1'
-        } catch (e) {
-          return false
-        }
-      },
+      marked: marked,
       mark: function (on) {
         try {
           if (on) sessionStorage.setItem(KEY, '1')
           else sessionStorage.removeItem(KEY)
+        } catch (e) {}
+      },
+      forget: function () {
+        try {
+          var is = KEEPS ? localStorage.getItem(KEEPS) : null
+          var heard = is && is.replace(/((?:default|muted)\\?":)true/, '$1false')
+          if (heard !== is) localStorage.setItem(KEEPS, heard)
         } catch (e) {}
       },
       press: function () {
@@ -644,14 +779,27 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
     ;['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'keydown', 'wheel', 'input'].forEach(function (k) {
       window.addEventListener(k, sound.hand, { capture: true, passive: true })
     })
+    // Silent for Mayorly's sake, and the page or its player begins anew, with its sound on as far as the site knows: quiet as
+    // it begins, and not only at the next look. And Mayorly is asked there and then, since the desk may have moved meanwhile, and
+    // a page nobody sees has its looks once a minute.
+    document.addEventListener('playing', function () {
+      if (!alive()) return
+      plays()
+      if (!sound.held() && !marked()) return
+      var found = video()
+      if (found) sound.look(found.v)
+      wake()
+    }, true)
     var post = function (m) {
       return new Promise(function (resolve) {
+        // One that is never answered would be the last look this page ever takes.
+        setTimeout(resolve, 30000, null)
         try {
           var by = adBy()
           adSent = !!by
           hadVideo = (m.area || 0) > 0 || m.kind === 'tainted'
           first = false
-          var msg = { mayorly: 'stream', v: V, eye: EYE, eyeId: me, site: site, title: document.title, category: category(), visible: visible(), ad: !!by, adBy: by, cost: cost, held: sound.held(), silent: shownVideo ? sound.silent(shownVideo) : null, soundAt: sound.changedAt(), blocked: sound.blocked(), since: since, live: live(), focusAt: focusAt }
+          var msg = { mayorly: 'stream', v: V, eye: EYE, eyeId: me, site: site, title: document.title, category: category(), visible: visible(), ad: !!by, adBy: by, cost: cost, held: sound.held(), silent: shownVideo ? sound.says(shownVideo) : null, soundAt: sound.changedAt(), byHand: sound.byHand(), blocked: sound.blocked(), since: since, plays: plays(), live: live(), focusAt: focusAt }
           focusSent = focusAt
           for (var k in m) msg[k] = m[k]
           chrome.runtime.sendMessage(msg, function (r) {
@@ -700,8 +848,22 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
     // One look at a time; the bell has the next one come at once.
     var busy = false
     var rung = false
-    // The stream's video as of this look.
+    // The stream's video as of this look, as far as its sound goes.
     var shownVideo = null
+    // Since when something plays here, for Mayorly to tell what played as the desk left from what was started at work.
+    var playsFrom = null
+    var plays = function () {
+      if (!anyVideo()) playsFrom = null
+      else if (playsFrom === null) playsFrom = Date.now()
+      return playsFrom
+    }
+    // It stopped with nobody's hand in the page, for an eye break or as its line was gone: it goes on by itself as well.
+    var stands = false
+    document.addEventListener('pause', function () {
+      if (!alive()) return
+      sound.stopped()
+      stands = !sound.handled(250)
+    }, true)
     var timer = null
     var wake = function () {
       rung = true
@@ -719,7 +881,9 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
       rung = false
       noteFocus()
       var found = video()
-      shownVideo = found ? found.v : null
+      plays()
+      if (found) stands = false
+      shownVideo = (found && !sound.silent(found.v) ? found.v : sound.open() ? null : loud()) || (found ? found.v : null)
       sound.look(shownVideo)
       var now = Date.now()
       var r = null
@@ -764,7 +928,7 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
         // What came of it is said half a second later, once the player has had time for it.
         if (typeof r.mute === 'boolean') setTimeout(wake, 600)
         // No video the eye reads (an ad in another shape): whatever plays, else the next that does.
-        if (r.mute === true) sound.quiet(found ? found.v : anyVideo())
+        if (r.mute === true) sound.quiet(shownVideo || anyVideo(), Number(r.left) || 0)
         else if (r.mute === false || armed) sound.back()
       }
       busy = false
@@ -773,7 +937,7 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
       if (rung) return tick()
       timer = setTimeout(tick, armed ? every : 1000)
     }
-    timer = setTimeout(tick, 1000)
+    timer = setTimeout(tick, marked() ? 0 : 1000)
     var tell = function (m) {
       return new Promise(function (resolve) {
         try {
@@ -796,7 +960,7 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
       later: later,
       clock: Date.now,
       needs: function () {
-        return sound.open() || !!anyVideo()
+        return sound.open() || stands || !!anyVideo()
       },
       ask: function (n) {
         return tell({ mayorly: 'bell', n: n })

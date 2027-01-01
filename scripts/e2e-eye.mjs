@@ -3,6 +3,8 @@
 //
 //   node scripts/e2e-eye.mjs            0: it holds, 1: it does not, 3: it cannot be tried on this computer
 //   EYE_SRC=<another checkout>/src/main node scripts/e2e-eye.mjs       the same of another copy of the code
+//   EYE_REAL=https://www.twitch.tv/<somebody live> node scripts/e2e-eye.mjs       on the real page, by hand (EYE_EXT=1.18.0: with that one of the store's)
+//   EYE_MORE=<a file> EYE_ONLY=<words of a check's name> node scripts/e2e-eye.mjs       checks of one's own beside these
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -33,7 +35,7 @@ try {
     stdin: {
       contents: `
         export { App } from '${join(root, 'src/main/streamroom.fixture').replaceAll('\\', '/')}'
-        export { OLDER } from '${join(root, 'src/main/olderextension.fixture').replaceAll('\\', '/')}'
+        export { IN_THE_STORE } from '${join(root, 'src/main/olderextension.fixture').replaceAll('\\', '/')}'
         export { streamRule } from './streamwatch'
         export { watchAgents } from './agents'
         export { extensionFiles } from './extension'
@@ -53,8 +55,9 @@ try {
         b.onLoad({ filter: /[\\/]main[\\/]log\.ts$/ }, () => ({ contents: "const at = (...a) => void globalThis.MAYORLY_LINES.push(a.join(' '))\nexport const log = { info: at, warn: at, error: at }", loader: 'ts' }))
         b.onLoad({ filter: /[\\/]main[\\/]agents\.ts$/ }, (x) => {
           const text = readFileSync(x.path, 'utf8')
-          if (!text.includes('.listen(AGENT_PORT,')) throw new Error('agents.ts opens its door in another way than this check knows')
-          return { contents: text.replace('.listen(AGENT_PORT,', '.listen((globalThis as unknown as { MAYORLY_PORT: number }).MAYORLY_PORT,'), loader: 'ts' }
+          const way = ['openDoor(server, AGENT_PORT)', '.listen(AGENT_PORT,'].find((w) => text.includes(w))
+          if (!way) throw new Error('agents.ts opens its door in another way than this check knows')
+          return { contents: text.replace(way, way.replace('AGENT_PORT', '(globalThis as unknown as { MAYORLY_PORT: number }).MAYORLY_PORT')), loader: 'ts' }
         })
       },
     }],
@@ -70,6 +73,7 @@ try {
   } else {
     for (const s of result.said) console.log(s.fail.length ? `✗ ${s.name}:\n${s.fail.map((f) => `    ${f}`).join('\n')}` : `✓ ${s.name}: ${s.says}`)
     const bad = result.said.some((s) => s.fail.length)
+    if (result.still > (bad ? 100 : 500)) console.log(`This computer stood still for ${(result.still / 1000).toFixed(1)} s at a time meanwhile.`)
     if (bad) console.log(result.lines.slice(-40).join('\n'))
     // A public repository's logs need a sign-in to read, its annotations do not.
     if (process.env.GITHUB_ACTIONS) console.log(`::notice title=The sound of a stream::${result.said.map((s) => `${s.name}: ${s.fail.length ? `NOT: ${s.fail[0]}` : s.says}`).join('; ')}`)

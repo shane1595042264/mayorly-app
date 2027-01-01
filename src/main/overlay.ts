@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, powerSaveBlocker, screen, type Display, type Rectangle, type WebContents } from 'electron'
 import { IPC, type CaptionStyle, type Effect, type Layout, type UiMode, type VoiceBoard } from '../shared/bridge'
 import { CAPTION, DRAWER, LOG, TASKBAR, LOOK, TOMATO, anchorInBox, besideStats, captionBox, carryStep, choreBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, lineBox, lookAt, nearPet, overlaps, panelBox, petBox, sideOf, type Carry, type PanelWhere, type Side, type Worn } from '../shared/pet'
+import { lettingGo } from './keyback'
 import { pace } from './pace'
 import { framesOn, nextStrike, reachOf, sweepOf, wallsOf, type Conductors, type Impact, type Strike } from '../shared/impact'
 
@@ -483,6 +484,8 @@ export class Overlay {
     if (mode !== 'field') this.setCaption(null)
     this.syncChore()
     if (mode === 'field') {
+      lettingGo(this.win, this.tookAt)
+      this.tookAt = -Infinity
       this.win.blur()
       if (!linux) this.win.setFocusable(false)
       if (petWindow) this.fit()
@@ -501,11 +504,14 @@ export class Overlay {
       if (!petWindow && besidePet(mode)) this.win.setIgnoreMouseEvents(!this.hit, { forward: true })
       else this.win.setIgnoreMouseEvents(false)
       if (!linux) this.win.setFocusable(true)
+      this.tookAt = Date.now()
       this.win.focus()
       this.win.webContents.focus()
     }
     this.pin()
   }
+  /** When this window last asked for the keyboard. */
+  private tookAt = -Infinity
 
   /** Windows field mode: the pointer is over a HUD control, so stop ignoring the mouse. */
   setHit(hit: boolean) {
@@ -551,6 +557,7 @@ export class Overlay {
       this.win.focus()
       this.win.webContents.focus()
     } else {
+      lettingGo(this.win)
       this.win.blur()
       if (!linux) this.win.setFocusable(false)
     }
@@ -696,6 +703,7 @@ export class Overlay {
 
   toggleVisible() {
     if (this.win.isVisible()) {
+      lettingGo(this.win)
       this.win.hide()
       this.setCaption(null)
       this.stopHoverPoll()
@@ -961,7 +969,10 @@ export class Overlay {
   }
 
   closeDrawer() {
-    if (this.drawer && !this.drawer.isDestroyed() && this.drawer.isVisible()) this.drawer.hide()
+    if (this.drawer && !this.drawer.isDestroyed() && this.drawer.isVisible()) {
+      lettingGo(this.drawer)
+      this.drawer.hide()
+    }
     this.syncChore()
   }
 
@@ -1030,7 +1041,10 @@ export class Overlay {
   }
 
   closeSwitchLog() {
-    if (this.switchLog && !this.switchLog.isDestroyed() && this.switchLog.isVisible()) this.switchLog.hide()
+    if (this.switchLog && !this.switchLog.isDestroyed() && this.switchLog.isVisible()) {
+      lettingGo(this.switchLog)
+      this.switchLog.hide()
+    }
     this.syncChore()
   }
 
@@ -1108,6 +1122,7 @@ export class Overlay {
   closeImmersive() {
     const win = this.immersive
     if (!win || win.isDestroyed()) return
+    lettingGo(win)
     if (mac && win.isSimpleFullScreen()) win.setSimpleFullScreen(false)
     win.close()
   }
