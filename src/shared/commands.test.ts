@@ -335,3 +335,33 @@ describe('a shortcut of its own', () => {
     expect(hits.some((h) => h.command.id === 'set:longRestEvery' && h.value !== undefined)).toBe(false)
   })
 })
+
+
+describe('a plain line, whatever settings there are by now', () => {
+  // A new setting has words of its own, and each of these came to one of them for a day or two: on Enter it was changed.
+  it.each([
+    ['turn off work hours', 'spot:work'], ['work hours off', 'spot:work'], ['work hours', 'spot:work'], ['work', 'spot:work'], ['blocked hours', 'spot:work'],
+    ['tasks', 'go:Flow'], ['task', 'key:find'], ['change task', 'key:find'], ['vacation', 'do:dayoff'], ['day off', 'do:dayoff'],
+    ['every screen', 'set:impact.everyScreen'], ['claude', 'key:ask'], ['chatgpt', 'key:ask'], ['gemini', 'key:ask'],
+  ])('%s opens %s and changes nothing', (line, id) => {
+    expect(top(line).command.id).toBe(id)
+    expect(top(line).value).toBeUndefined()
+  })
+
+  it.each(['rest off', 'turn off rest', 'turn on rest', 'pause off'])('%s never changes the team', (line) => {
+    expect(['set:chores.on', 'set:eyes.video']).toContain(top(line).command.id)
+    expect(top(line).value).toBe(line.includes('on') ? true : false)
+  })
+
+  it.each([
+    ['turn off chatgpt', 'set:team.work.chatgpt', 'off'], ['chatgpt off', 'set:team.work.chatgpt', 'off'], ['chatgpt on', 'set:team.work.chatgpt', 'on'], ['claude on vacation', 'set:team.work.claude', 'off'],
+    ['sweatshop', 'set:team.auto', 'sweatshop'], ['balanced', 'set:team.auto', 'balanced'], ['lone wolf', 'set:team.auto', 'wolf'],
+    // The one a word alone stands for, and not the shortest line that has it in it.
+    ['voice off', 'set:voice.on', false], ['reminders off', 'set:reminders.on', false], ['narration off', 'set:voice.talk', false], ['sounds off', 'set:sound', false], ['breaks 7', 'set:shortRestMin', 7],
+    // Its name has the very words in it that turn something off elsewhere.
+    ['us holidays off', 'set:calendar.work.usHolidays', true], ['turn off holidays', 'set:calendar.work.usHolidays', false],
+    ['mute the stream', 'set:autoSwitch.streamMute', true], ['unmute the stream', 'set:autoSwitch.streamMute', false], ['mute sounds', 'set:sound', false],
+  ])('%s sets %s', (line, id, value) => {
+    expect(top(line)).toMatchObject({ command: { id }, value })
+  })
+})

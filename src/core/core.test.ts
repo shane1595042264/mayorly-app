@@ -1,3 +1,4 @@
+import { eyeClock, eyeStep, type EyeLook } from '../shared/eyes'
 import { describe, expect, it } from 'vitest'
 import './frozen.setup'
 import { DEFAULT_HOTKEYS, DEFAULT_SETTINGS, firstRunState, migrate, RULE_HOTKEY } from './seed'
@@ -3353,5 +3354,23 @@ describe('what a rest leads to', () => {
     while (w.s.desk.block!.kind !== 'rest') w.wait(MIN)
     const broke = { ...w.s, tokens: [] } as MayorlyState
     expect(afterRest(broke)).toBeNull()
+  })
+})
+
+
+describe('an eye break temporarily off during an update', () => {
+  it('keeps force mode and goes black when switched on again', () => {
+    const { tell: _, ...eyes } = DEFAULT_SETTINGS.eyes
+    const s = migrate({ ...JSON.parse(JSON.stringify(world().s)), settings: { eyes: { ...eyes, on: false, force: true } } })!
+    const next = reduce(s, { type: 'settings/update', patch: { eyes: { ...s.settings.eyes, on: true } } }, { now: T0, newId: () => 'eye', random: () => 0.5, device: 'here' }).state
+    let c = eyeClock(T0)
+    const seen = new Set<string>()
+    for (let t = 1; t <= 1500; t++) {
+      const look: EyeLook = { now: T0 + t * 1000, on: true, counts: true, rests: false, hold: null, soon: false, idleMs: 0, force: next.settings.eyes.force, tell: next.settings.eyes.tell }
+      c = eyeStep(c, look)[0]
+      seen.add(c.phase)
+    }
+    expect(seen).toContain('black')
+    expect(migrate(JSON.parse(JSON.stringify(next)))!.settings.eyes.tell).toBe(false)
   })
 })

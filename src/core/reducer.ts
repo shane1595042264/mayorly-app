@@ -1,6 +1,6 @@
 import { LEDGER_THEMES, type DeepPartial, type DeviceOrder, type CalBlock, type CalendarSettings, type ClerkSettings, type CalEvent, type CalFeed, type ClerkCommand, type Wait, type Epoch, type ExternalEvent, type HoursWindow, type Interval, type LedgerTheme, type Overflow, type Calendar, type ClerkAllow, type Recipe, type RecipeWhen, type ImpactMoment, type ImpactSettings, type ImpactStyle, type Asker, type VoiceTrigger } from './model'
 import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTask } from './schedule'
-import { blockedNow } from './blocked'
+import { blockedBack, blockedNow, cleanHoursBeforeBlocked } from './blocked'
 import { ASKERS, DEFAULT_SETTINGS, hotkeysOf, teamOf } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Fill, type Filing } from './clerk'
 import type {
@@ -362,6 +362,7 @@ function migrateSync(raw: unknown, local: MayorlyState, now: Epoch): MayorlyStat
   if (calendar?.defaultMin === undefined) incoming.settings.calendar.defaultMin = local.settings.calendar.defaultMin
   if (calendar?.weekBegins === undefined) incoming.settings.calendar.weekBegins = local.settings.calendar.weekBegins
   if (calendar?.asTaken === undefined) incoming.settings.calendar.asTaken = local.settings.calendar.asTaken
+  if (calendar?.hoursBeforeBlocked === undefined) incoming.settings.calendar = blockedBack(local.settings.calendar, { ...incoming.settings.calendar, hoursBeforeBlocked: undefined })
   return incoming
 }
 
@@ -3124,6 +3125,7 @@ function sanitiseCalendar(c: Partial<CalendarSettings> | undefined): CalendarSet
   return {
     tz: typeof c?.tz === 'string' ? c.tz.slice(0, 64) : base.tz,
     hours: cleanHours(Array.isArray(c?.hours) ? c!.hours : base.hours),
+    ...(c?.hoursBeforeBlocked === undefined ? {} : { hoursBeforeBlocked: cleanHoursBeforeBlocked(c.hoursBeforeBlocked) }),
     breakMin: step5(c?.breakMin, 0, 60, base.breakMin),
     minChunkMin: step5(c?.minChunkMin, 5, 240, base.minChunkMin),
     horizonDays: Math.min(28, Math.max(1, Math.round(Number(c?.horizonDays)) || base.horizonDays)),

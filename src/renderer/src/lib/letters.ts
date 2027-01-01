@@ -116,13 +116,19 @@ function marksOf(form: HTMLElement, s: Settings): Mark[] {
     return !el.closest(SMALL) && !inRow
   })
   const not = form.dataset.lettersNot?.split(' ') ?? []
-  const taken = new Set([...KEPT, ...(form.closest('[data-row]') ? KEPT_IN_ROW : []), ...not].flatMap((id) => (id.length === 1 ? [id] : keysFor(id, s))).filter((k) => k.length === 1))
+  // A key somebody has given to something of the list or the deck goes on doing that, and no letter of a form takes it.
+  const given = new Set(Object.entries(s.keymap ?? {}).flatMap(([id, keys]) => (/^(?:deck|list|shelf|cal)\./.test(id) ? keys ?? [] : [])))
+  const taken = new Set([...[...KEPT, ...(form.closest('[data-row]') ? KEPT_IN_ROW : []), ...not].flatMap((id) => (id.length === 1 ? [id] : keysFor(id, s))), ...given].filter((k) => k.length === 1))
+  const letterOf = (id: string) => {
+    const letter = keysFor(`field.${id}`, s)[0]
+    return letter && (s.keymap?.[`field.${id}`]?.length || !given.has(letter)) ? letter : ''
+  }
   const found: (Omit<Mark, 'host' | 'at'> & { name: string })[] = []
   const times = new Map<string, number>()
   for (const el of all) {
     const id = el.closest<HTMLElement>('[data-field]')?.dataset.field ?? null
     const own = ownKey(el, s)
-    const mark = own ?? (id && keysFor(`field.${id}`, s)[0]) ?? ''
+    const mark = own ?? (id ? letterOf(id) : '')
     const name = nameOf(el)
     const nth = (times.get(name) ?? 0) + 1
     times.set(name, nth)

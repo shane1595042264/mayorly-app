@@ -2113,6 +2113,9 @@ button.due-chip:hover { color: var(--ink); border-color: var(--ink-2); }
   position: absolute; z-index: 8; left: 50%; bottom: 18px; translate: -50% 0; display: flex; align-items: center; gap: 14px; max-width: min(640px, 84%);
   padding: 7px 8px 7px 16px; border: 1px solid var(--line-2); background: #14181a; box-shadow: 0 14px 34px rgb(0 0 0 / 0.55); font-size: 15px;
 }
+.undo-bar.at-left { left: 18px; translate: none; }
+.undo-bar.at-right { left: auto; right: 18px; translate: none; }
+.undo-bar.at-top { top: 78px; bottom: auto; }
 .undo-says { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .undo-do { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 11px; border: 1px solid var(--accent-2); background: none; color: var(--accent); font: inherit; cursor: pointer; }
 .undo-do:hover { border-color: var(--accent); background: var(--accent-3); }

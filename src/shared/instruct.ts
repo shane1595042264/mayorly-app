@@ -1,5 +1,5 @@
 import { dayText, dayTime, epochOf, foldSearch, searchWords, type Action, type ClerkAllow, type HotkeyAction, type MayorlyState, type Recipe, type RecipeWhen } from '../core/index'
-import { KNOBS, patchOf, saidOf, valueFrom, valueOf, type On, type Value } from './commands'
+import { CALLED, KNOBS, patchOf, saidOf, valueFrom, valueOf, type On, type Value } from './commands'
 import { recipeSaid, recipeWhen } from './recipes'
 import { byItself, dayKey, wallClock, workOn, zonedEpoch } from './windows'
 
@@ -8,8 +8,20 @@ import { byItself, dayKey, wallClock, workOn, zonedEpoch } from './windows'
 // Nothing here writes state; main applies what may be done at once and the capture box asks
 // about the rest. A calendar request goes to the calendar's own clerk, which shows its plan.
 
-/** From when to when, as people type it: 9 to 5, 8:30am-4. */
-const HOURS_SAID = String.raw`\d{1,2}(:\d\d)?\s*(am|pm|a\.m\.|p\.m\.)?\s*(to|until|till|-)\s*\d`
+// Hours and days as people type them, for a line that is about them and nothing else: with whatever it is for behind them
+// ("block 2 to 4pm for the report") it is something to do, and goes the way every task does.
+const HOUR = String.raw`\d{1,2}(?::\d\d)?\s*(?:am|pm|a\.m\.|p\.m\.)?`
+/** 9 to 5, 8:30am-4. */
+const HOURS_SAID = String.raw`(?:from )?${HOUR}\s*(?:to|until|till|-)\s*${HOUR}`
+const WEEKDAY = String.raw`(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?`
+/** Days that come again: weekdays, on mondays, mon-fri, every day. */
+const DAYS_SAID = String.raw`(?:on )?(?:weekdays|workdays|weekends|${WEEKDAY}s|${WEEKDAY}\s*(?:to|through|thru|until|till|-)\s*${WEEKDAY}|(?:every|each) (?:day|weekday|workday|${WEEKDAY})|daily|all week)`
+/** When nothing is to be planned: on sundays, before 9, while I am at work, in the evenings, next week. */
+const SPAN = String.raw`(?:(?:the|my|all) )?(?:(?:work(?:ing)?|office|school|blocked) hours|mornings?|afternoons?|evenings?|nights?|weekends?|weekdays|workdays|holidays|vacation|work|days? off|${WEEKDAY}s?|\d{1,2}(?:st|nd|rd|th))`
+const WHEN = String.raw`\s+(?:(?:on |in |during |at |over |for )?(?:${SPAN}|today|tonight|tomorrow|(?:this|next) (?:week|weekend|month|${SPAN}))|(?:before|after|until|till|past) (?:${HOUR}|noon|midnight|breakfast|lunch|dinner|work)|between ${HOUR} (?:and|to) ${HOUR}|(?:while|when) i(?:'m| am) (?:at work|at school|at the office|working|off|away|asleep))`
+/** What those hours are blocked for, where that is no single thing. */
+const FOR_WORK = String.raw`(?: for (?:my )?(?:work|job|day job|school))?`
+const END = String.raw`\s*[.!]?$`
 /**
  * Lines that read as orders about how Mayorly works, not things to do. A bare verb is not enough:
  * "make an app for the stream overlay" and "switch phone plans" are tasks, so a verb counts only
@@ -23,14 +35,16 @@ const LOOKS_LIKE = new RegExp(
     String.raw`|(every|each)\s+(day|workday|weekday|morning|evening|week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b.*\b(create|add|make|start|remind)\b` +
     String.raw`|whenever|from now on|in the future|when i press|create a (shortcut|hotkey|recipe|rule)|no work|i('m| am)? off|take (today|tomorrow|[a-z]+day) off|clear my (day|calendar|schedule)|move my (work|schedule|calendar)|my work (schedule|hours|days)\b|work (schedule|hours) ` +
     // The hours of a job, and that nothing is to be planned in them.
-    String.raw`|(un)?block (off )?((my|the|these|all|all my) )?((work|working|office|school|job|blocked) )?hours\b|(un)?block (off )?(from )?${HOURS_SAID}|i work (from )?${HOURS_SAID}|no more (blocked|work|working) hours\b` +
-    String.raw`|(don't|dont|do not|never|stop) (plan|planning|schedule|scheduling) (anything|something|things|stuff|tasks|my tasks|my stuff|work|me)\b)`,
+    String.raw`|(un)?block (off )?((my|the|these|all|all my) )?((work|working|office|school|job|blocked) )?hours( ${HOURS_SAID})?( ${DAYS_SAID})?${FOR_WORK}${END}` +
+    String.raw`|(un)?block (off )?(${DAYS_SAID} )?${HOURS_SAID}( ${DAYS_SAID})?${FOR_WORK}${END}|i work (${DAYS_SAID} )?${HOURS_SAID}( ${DAYS_SAID})?${END}|no more (blocked|work|working) hours${END}` +
+    String.raw`|(don't|dont|do not|never|stop) (plan|planning|schedule|scheduling) (anything|things|stuff|tasks|my tasks|my stuff|work|me)(${WHEN})*${END})`,
   'i',
 )
 
 /** True when a captured line should go to the clerk as an instruction first. A leading "!" forces it; "do:" too. */
 export function looksLikeInstruction(text: string): boolean {
-  const t = text.trim()
+  // An iPhone's keyboard writes don't with a curly one.
+  const t = text.trim().replace(/[\u2018\u2019]/g, "'")
   return /^(!|do:)/i.test(t) || LOOKS_LIKE.test(t)
 }
 
@@ -45,19 +59,6 @@ export const stripInstruction = (text: string) => text.trim().replace(/^(!|do:)\
  */
 export type OrderWay = { way: 'set'; path: string; value: Value } | { way: 'clerk' } | { way: 'tell' }
 
-/** What people call a setting beside its title. Only words that are no thing in a room: "the microphone" may be one to switch off. */
-const CALLED: Record<string, RegExp> = {
-  sound: /^(?:sounds?|sound (?:cues?|effects?)|audio)$/,
-  'voice.on': /^(?:voice|voice (?:control|commands?)|listening)$/,
-  'voice.talk': /^(?:narration|narrating|talking)$/,
-  'eyes.on': /^(?:20 20 20|eye breaks?)$/,
-  'reminders.on': /^(?:reminders?|notifications?)$/,
-  gaming: /^(?:gaming|gaming mode|game mode)$/,
-  'tips.on': /^(?:tips|the tips|mouse tips)$/,
-  focusMin: /^(?:(?:focus|work) (?:blocks?|time|length|sessions?)|blocks?|focus|pomodoros?|tomato(?:es)?)$/,
-  shortRestMin: /^(?:rests?|breaks?|short (?:rests?|breaks?)|rest (?:length|time))$/,
-  longRestMin: /^long (?:rests?|breaks?)$/,
-}
 const one = (w: string) => (w.length > 3 ? w.replace(/s$/, '') : w)
 /** Whether that is what the setting is called: by one of its names, or by its title or most of it, and nothing beside it. */
 function calls(path: string, said: string): boolean {

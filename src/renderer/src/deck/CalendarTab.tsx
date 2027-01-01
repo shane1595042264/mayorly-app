@@ -52,6 +52,9 @@ function itemsIn(s: MayorlyState, open: Map<Id, Entry>, from: number, to: number
   return out.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id))
 }
 
+/** What the calendar hears while its plan's settings are up beside it. */
+const PLAN_KEYS = ['cal.prevWeek', 'cal.nextWeek', 'cal.today', 'cal.pin', 'cal.new', 'cal.ask', 'cal.room', 'cal.off', 'cal.dayOff', 'cal.longer', 'cal.shorter', 'cal.later', 'cal.all', 'cal.settings', 'list.left', 'list.right', 'list.top', 'list.bottom', 'list.moveUp', 'list.moveDown', 'list.clear', 'list.delete', 'list.rename', 'list.cues', 'list.due', 'list.often', 'list.estimate', 'list.rush', 'list.level', 'list.later', 'list.restore']
+
 export function CalendarTab({ s }: { s: MayorlyState }) {
   const now = useNow(30_000)
   const cal = s.calendar
@@ -118,6 +121,8 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
   const [into, setInto] = useState<{ box: string } | null>(null)
   // The keys are on the sheet beside the week, by the letters on its fields, and not the calendar's.
   const [inside, setInside] = useState(false)
+  // One of the calendar's own keys (d, E, D, r) is putting the cursor in a box: left again, the keys are the calendar's.
+  const own = useRef(false)
   // What a drag or a key did to one of a series, for as long as the others can have it too.
   const [alone, setAlone] = useState<Alone | null>(null)
   // A day h or l went to, once its week is: what is nearest there is picked.
@@ -177,6 +182,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
   const goInto = (box: string) => {
     setPanel(false)
     setAdding(false)
+    own.current = true
     setInto({ box })
   }
 
@@ -198,7 +204,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
         return true
       case 'list.rename':
         if (it?.kind === 'event') edit()
-        else if (e) { setPanel(false); setAdding(false); setNaming((n) => n + 1) }
+        else if (e) { setPanel(false); setAdding(false); own.current = true; setNaming((n) => n + 1) }
         else return false
         return true
       case 'list.cues':
@@ -300,6 +306,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
     if (!into) return
     const el = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`.cal-panel .row-sheet ${into.box}`)
     el?.focus()
+    own.current = false
     if (el instanceof HTMLInputElement) el.select()
     setInto(null)
   }, [into])
@@ -446,7 +453,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
         {alone && !form && <AloneLine s={s} alone={alone} now={now} also={also} close={() => setAlone(null)} />}
         <div className="cal-panel">
           {panel ? (
-            <section className="cal-sel" {...lettered(true)}>
+            <section className="cal-sel" {...lettered(true, 'plan', PLAN_KEYS)}>
               <div className="cal-settings-head">
                 <h3 className="side-title caps">Plan settings</h3>
                 <button type="button" className="icon-btn" aria-label="Close plan settings" onClick={() => setPanel(false)} {...tip('cal.settings', "close the plan's settings")}><X size={14} /></button>
@@ -459,7 +466,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
             <CalEventForm key={`${picked.id}:${editing}`} event={picked.event} at={picked.event} tz={tz} often={editing === 'often'} done={leaveForm} />
           ) : shown ? (
             <CalPanel
-              s={s} shown={shown} late={late} tz={tz} naming={naming} named={() => setNaming(0)} inside={inside} enter={() => setInside(true)}
+              s={s} shown={shown} late={late} tz={tz} naming={naming} named={() => setNaming(0)} inside={inside} enter={() => { if (!own.current) setInside(true); own.current = false }}
               acts={{ start: begin, clear: (e) => clear(e, sel), pin: () => pin(picked), off: () => off(entryAt(sel)), edit: () => edit(), remove: () => { if (picked?.kind === 'event') remove(picked.event) } }}
             />
           ) : (

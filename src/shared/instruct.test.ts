@@ -454,3 +454,36 @@ describe('a recipe', () => {
     expect(recipeRunsOn(cal, [], { days: 'everyday', holidays: false }, saturday)).toBe(true)
   })
 })
+
+
+describe('a line with hours or days in it', () => {
+  // Until 1 January 2027 each of these went to the clerk as an order about the blocked hours, and was no task.
+  it.each([
+    'block 2 to 4pm for the report', 'Block 2-4 for the essay', 'block off 9-10 for the dentist', 'Block from 1 to 3 tomorrow for the slides',
+    'block off 12 to 1 for lunch', 'block 9 to 11 tomorrow for the dentist', 'block 10 to 11 for a call', 'block off 3-4pm for the school pickup',
+    'block hours for the thesis', 'block the hours for the move', 'block my hours for moving house', 'block working hours for the presentation',
+    'I work 9-5 on Saturday', 'I work 9 to 5 on the slides', "don't plan something on the 4th", "don't plan something expensive for dinner",
+    "don't plan anything fancy for the party", "don't schedule anything with the plumber before the quote", 'never schedule work on the roof in rain',
+    'never schedule work without checking the forecast', 'stop scheduling tasks by hand', 'stop scheduling tasks in a notebook',
+    'no more working hours on my phone', 'unblock the drain',
+  ])('%s is something to do', (line) => {
+    expect(looksLikeInstruction(line)).toBe(false)
+    expect(orderWay(line, base(), { mac: true, app: true }, true)).toBeNull()
+  })
+
+  it.each([
+    'I work 9 to 5', 'I work 9 to 5 on weekdays', 'I work from 8am to 4pm on mondays', 'I work 9 to 6 every day', 'I work mon-fri 9-5', 'I work monday to friday 9 to 5',
+    'block 9 to 5 on weekdays', 'block 10am to 6pm on weekdays', 'block off 7 to 3 monday to friday', 'block 9-5 mon-fri', 'block weekdays 9 to 5', 'block 8:30am to 4:30pm every weekday',
+    'block 9 to 5 monday to friday for work', 'block my work hours', 'block my work hours 9 to 6 monday to friday', 'block office hours', 'unblock my work hours', 'no more blocked hours', 'no more working hours',
+    "don't plan anything on Friday", "don't plan anything on the 4th", "don't plan anything next week", "don't plan things on saturday", "don't schedule me on sundays", "don't schedule anything before 7 am",
+    'never schedule anything after 8 pm', "don't schedule anything between 12 and 2", 'never schedule me in the evenings', 'never plan anything on sundays', "don't schedule anything at work", "don't plan anything while I'm working",
+    "don't plan anything in my work hours", 'stop planning my tasks during work', "stop planning stuff while i'm at work", "do not schedule anything while i'm at work",
+  ])('%s is for Mayorly', (line) => {
+    expect(looksLikeInstruction(line)).toBe(true)
+    expect(orderWay(line, base(), { mac: true, app: true }, true)).toEqual({ way: 'clerk' })
+  })
+
+  it("is read with the apostrophe an iPhone's keyboard writes", () => {
+    expect(looksLikeInstruction('Don\u2019t plan anything while I\u2019m at work')).toBe(true)
+  })
+})

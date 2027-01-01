@@ -409,6 +409,8 @@ export interface CalendarSettings {
   tz: string
   /** Seven lists of windows, Sunday first. An empty list is a day off. */
   hours: HoursWindow[][]
+  /** Original hours and the automatic extension, by weekday. Empty means all extensions were settled. */
+  hoursBeforeBlocked?: Record<string, { before: HoursWindow[]; after: HoursWindow[] }>
   /** Padding after every placed block, minutes. */
   breakMin: number
   /** Smallest chunk, minutes (25: one tomato). */

@@ -1,3 +1,4 @@
+import { baseOf } from './merge'
 import { describe, expect, it } from 'vitest'
 import { blockedFrom, blockedNow, roomBeside } from './blocked'
 import type { Action } from './reducer'
@@ -78,4 +79,107 @@ describe('blocked hours', () => {
     expect(set(base(), { work: { tasks: 'off' } }).settings.calendar.work.tasks).toBe('off')
     expect(set(base(), { work: { tasks: 'never' as never } }).settings.calendar.work.tasks).toBe('around')
   })
+})
+
+
+describe('taking blocked hours off again', () => {
+  const original = () => set(base(), { hours: days([h(8, 12), h(13, 17)], [h(10, 14)]), work: { hours: days([]) } })
+  const block = (s: MayorlyState) => set(s, { work: { hours: days([h(8, 18)]) } })
+  const clear = (s: MayorlyState) => set(s, { work: { hours: days([]) } })
+
+  it('restores each original day after a save and after changing the blocked hours twice', () => {
+    const s = original()
+    const job = block(s)
+    expect(job.settings.calendar.hours[1]).toEqual([h(8, 12), h(13, 22)])
+    const late = set(job, { work: { hours: days([h(8, 21)]) } })
+    expect(clear(migrate(JSON.parse(JSON.stringify(late)))!).settings.calendar.hours).toEqual(s.settings.calendar.hours)
+  })
+
+  it('restores only days nobody edited, including hours changed and then changed back', () => {
+    const s = original()
+    const job = block(s)
+    const hours = job.settings.calendar.hours.map((d, i) => i === 2 ? [h(12, 23)] : d)
+    const edited = set(job, { hours })
+    expect(clear(edited).settings.calendar.hours).toEqual(s.settings.calendar.hours.map((d, i) => i === 2 ? hours[i] : d))
+    const back = set(edited, { hours: job.settings.calendar.hours })
+    expect(clear(back).settings.calendar.hours[2]).toEqual(job.settings.calendar.hours[2])
+    const friday = set(job, { work: { hours: job.settings.calendar.work.hours.map((d, i) => i === 5 ? [] : d) } })
+    expect(friday.settings.calendar.hours[5]).toEqual(s.settings.calendar.hours[5])
+    expect(friday.settings.calendar.hours[1]).toEqual(job.settings.calendar.hours[1])
+  })
+
+  it('keeps the originals when an older app omits the new field, on replacement and three-way sync', () => {
+    const s = original()
+    const job = block(s)
+    const sent = JSON.parse(JSON.stringify(job)) as MayorlyState
+    delete (sent.settings.calendar as unknown as Record<string, unknown>).hoursBeforeBlocked
+    sent.settings.calendar.sessionMin = 45
+    for (const type of ['sync/replace', 'sync/merge'] as const) {
+      const heard = run(job, { type, state: sent, syncedAt: NOW, base: baseOf(job) } as Action)
+      expect(clear(heard).settings.calendar.hours, type).toEqual(s.settings.calendar.hours)
+      const newer = run(s, { type, state: job, syncedAt: NOW, base: baseOf(s) } as Action)
+      expect(clear(newer).settings.calendar.hours, type).toEqual(s.settings.calendar.hours)
+    }
+  })
+
+  it('records hours lengthened during migration as well', () => {
+    const s = original()
+    s.settings.calendar.work.hours = days([h(8, 18)])
+    delete (s.settings.calendar.work as Partial<WorkSchedule>).tasks
+    expect(clear(migrate(JSON.parse(JSON.stringify(s)))!).settings.calendar.hours).toEqual(s.settings.calendar.hours)
+  })
+
+  it('hears blocks removed on an older device, but keeps a day that device edited', () => {
+    const s = original()
+    const job = block(s)
+    for (const type of ['sync/replace', 'sync/merge'] as const) {
+      const sent = JSON.parse(JSON.stringify(job)) as MayorlyState
+      delete sent.settings.calendar.hoursBeforeBlocked
+      sent.settings.calendar.work.hours = days([])
+      sent.settings.calendar.hours[3] = [h(11, 19)]
+      const heard = run(job, { type, state: sent, syncedAt: NOW, base: baseOf(job) } as Action)
+      expect(heard.settings.calendar.hours).toEqual(s.settings.calendar.hours.map((d, i) => i === 3 ? [h(11, 19)] : d))
+      expect(heard.settings.calendar.hoursBeforeBlocked).toEqual({})
+    }
+  })
+
+  it('takes a known empty history from another device after a manual edit', () => {
+    const s = original()
+    const job = block(s)
+    const edited = set(job, { hours: days([h(11, 23)], [h(10, 14)]) })
+    const back = set(edited, { hours: job.settings.calendar.hours })
+    for (const type of ['sync/replace', 'sync/merge'] as const) {
+      const heard = run(job, { type, state: back, syncedAt: NOW, base: baseOf(job) } as Action)
+      expect(clear(heard).settings.calendar.hours).toEqual(job.settings.calendar.hours)
+    }
+  })
+
+  it('keeps the original when taking blocks off is undone with the saved settings', () => {
+    const s = original()
+    const job = block(s)
+    const undone = set(clear(job), job.settings.calendar)
+    expect(clear(undone).settings.calendar.hours).toEqual(s.settings.calendar.hours)
+  })
+
+  it('discards malformed saved history and cannot restore hours outside a day', () => {
+    const s = block(original())
+    const raw = JSON.parse(JSON.stringify(s))
+    raw.settings.calendar.hoursBeforeBlocked = {
+      '1': { before: [{ start: -60, end: 2000 }], after: s.settings.calendar.hours[1] },
+      '2': { before: 'morning', after: [] },
+      '7': { before: [h(8, 17)], after: [h(8, 22)] },
+    }
+    const loaded = migrate(raw)!
+    expect(loaded.settings.calendar.hoursBeforeBlocked).toEqual({})
+    expect(clear(loaded).settings.calendar.hours).toEqual(s.settings.calendar.hours)
+  })
+
+
+  it('recognizes unchanged hours when a save writes object keys in another order', () => {
+    const s = original()
+    const job = JSON.parse(JSON.stringify(block(s))) as MayorlyState
+    job.settings.calendar.hours = job.settings.calendar.hours.map((d) => d.map(({ start, end }) => ({ end, start })))
+    expect(clear(job).settings.calendar.hours).toEqual(s.settings.calendar.hours)
+  })
+
 })

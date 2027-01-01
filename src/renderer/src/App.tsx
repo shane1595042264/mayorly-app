@@ -34,7 +34,7 @@ import { Feed } from './hud/Feed'
 import { Objectives } from './hud/Objectives'
 import { Pet } from './hud/Pet'
 import { acceleratorHere } from '../../shared/accelerator'
-import { IS_MAC, MODIFIER_KEYS, hotkeyLabel, matchesAcceleratorKey, physicalKey } from './lib/keys'
+import { IS_MAC, MODIFIER_KEYS, acceleratorOf, hotkeyLabel, matchesAcceleratorKey, physicalKey } from './lib/keys'
 import { setSoundEnabled, sfx } from './lib/sound'
 import { useHoverJuice } from './lib/hoverJuice'
 import { onCalendarAsk } from './lib/calendarAsk'
@@ -518,6 +518,13 @@ export function App() {
     const v = switcherRef.current
     if (v) setSwitcher({ ...v, at: (v.at + by + v.rows.length) % v.rows.length })
   }
+  // The switch key pressed again while the list is up. A held key repeats: a step at a readable pace, as Alt+Tab does.
+  const stepAgain = () => {
+    const now = Date.now()
+    if (now - switcherStep.current < 130) return
+    switcherStep.current = now
+    stepSwitcher(1)
+  }
   // The list opens in the middle of the screen, often right under a resting pointer, and a twitch
   // there used to move the highlight to whatever row was under it; letting go then took that row.
   // The pointer only steers once it has really moved from where it was when the list appeared.
@@ -565,6 +572,8 @@ export function App() {
       e.stopPropagation()
       if (e.key === 'Escape') return finishSwitcher(false)
       const st = current()
+      // In a browser's tab the shortcut itself comes here as well: the shell, which hears it elsewhere, is this page there.
+      if (st && acceleratorOf(e) === acceleratorHere(st.settings.hotkeys.switch, IS_MAC)) return stepAgain()
       const a = st ? actionFor(e, 'switcher', st.settings, { ignoreAlt: true }) : null
       if (a === 'switcher.pick') finishSwitcher(true)
       else if (a === 'switcher.down') stepSwitcher(1)
@@ -605,14 +614,7 @@ export function App() {
         }
         if (cmd === 'switcher') {
           recordUse('global.switch')
-          const now = Date.now()
-          if (cur === 'switcher') {
-            // A held key repeats: step at a readable pace, as Alt+Tab does.
-            if (now - switcherStep.current < 130) return
-            switcherStep.current = now
-            stepSwitcher(1)
-            return
-          }
+          if (cur === 'switcher') return stepAgain()
           const st = current()
           if (!st) return
           const { rows, start } = switcherRows(st)
@@ -621,7 +623,7 @@ export function App() {
             void dispatch({ type: 'desk/switch' })
             return
           }
-          switcherStep.current = now
+          switcherStep.current = Date.now()
           switcherPointer.current = null
           setSwitcher({ rows, start, at: start })
           setMode('switcher')

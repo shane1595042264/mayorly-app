@@ -1200,7 +1200,7 @@ function PlanSheet({ onClose }: { onClose: () => void }) {
       <p className="help">{BLOCKED_HELP} To free a single day, tap its Blocked chip at the top of that day.</p>
       {work && (
         <>
-          <span className="label cal-label">Tasks for work</span>
+          <span className="label cal-label">Planning tasks from work ledgers</span>
           <Seg label="Where tasks for work are planned" options={WORK_TASKS} value={c.work.tasks} onChange={(tasks) => setWork({ tasks })} />
           <p className="help">{WORK_TASKS_HELP[c.work.tasks]}</p>
           {c.work.tasks !== 'around' && <div className="cal-work-ledgers" role="group" aria-label="Work ledgers">

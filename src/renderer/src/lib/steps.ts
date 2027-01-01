@@ -121,10 +121,11 @@ export function useSteered(ids: Id[], at: number) {
 
 const MARK = 'row-away'
 /** Where a row wears its number: in the place of the one it has, else on its edge. */
-function placeIn(row: HTMLElement): HTMLElement {
-  const host = row.querySelector<HTMLElement>(':scope > .row-n') ?? (row instanceof HTMLTableRowElement ? row.cells[0] : row)
-  if (getComputedStyle(host).position === 'static') host.style.position = 'relative'
-  return host
+const placeIn = (row: HTMLElement): HTMLElement => row.querySelector<HTMLElement>(':scope > .row-n') ?? (row instanceof HTMLTableRowElement ? row.cells[0] : row)
+/** Read for all of them before anything is written on one, or the page works out its styles anew for each row. */
+function standing(rows: HTMLElement[]) {
+  const still = rows.filter((row) => !row.querySelector(`:scope > .${MARK}, :scope > * > .${MARK}`)).map(placeIn).filter((host) => getComputedStyle(host).position === 'static')
+  for (const host of still) host.style.position = 'relative'
 }
 function wear(row: HTMLElement, text: string) {
   let mark = row.querySelector<HTMLElement>(`:scope > .${MARK}, :scope > * > .${MARK}`)
@@ -142,15 +143,17 @@ function wear(row: HTMLElement, text: string) {
 export function number() {
   if (typeof document === 'undefined') return
   const show = !!steered && wanted()
-  document.documentElement.toggleAttribute('data-steps', show)
-  if (!steered || !show) return
+  if (!steered || !show) {
+    document.documentElement.toggleAttribute('data-steps', false)
+    return
+  }
   const ids = steered.ids()
   const rows = new Map([...document.querySelectorAll<HTMLElement>('[data-row]')].map((el) => [el.dataset.row ?? '', el]))
   const held = holding()
   const steps = stepsFrom(held && held.of === undefined ? held.from : steered.at(), ids.length, (from, dir, by) => steered!.reach(from, dir, by), steered.grid())
-  ids.forEach((id, i) => {
-    const el = rows.get(id)
-    if (el) wear(el, steps.has(i) ? String(steps.get(i)) : '')
-  })
+  const worn = ids.flatMap((id, i) => { const el = rows.get(id); return el ? [{ el, text: steps.has(i) ? String(steps.get(i)) : '' }] : [] })
+  standing(worn.filter((w) => w.text).map((w) => w.el))
+  document.documentElement.toggleAttribute('data-steps', true)
+  for (const { el, text } of worn) wear(el, text)
 }
 onCount(number)

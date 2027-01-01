@@ -66,7 +66,7 @@ const mate = (who: string): Knob => ({ title: `${who} on the team`, area: 'accou
 
 /** Every setting with a value one can say, by its place in the settings. */
 export const KNOBS: Record<string, Knob> = {
-  focusMin: { title: 'Focus length', area: 'timer', is: number(1, 180, 5, 'min'), words: 'pomodoro, tomato, block, work, minutes, timer' },
+  focusMin: { title: 'Focus length', area: 'timer', is: number(1, 180, 5, 'min'), words: 'pomodoro, tomato, block, work minutes, timer' },
   shortRestMin: { title: 'Rest length', area: 'timer', is: number(0, 60, 1, 'min'), words: 'break, short break, short rest, minutes, timer' },
   longRestMin: { title: 'Long rest length', area: 'timer', is: number(0, 120, 5, 'min'), words: 'long break, minutes, timer' },
   longRestEvery: { title: 'Focus blocks before a long rest', area: 'timer', is: number(1, 12, 1), words: 'long rest every, long break, rounds, cycle' },
@@ -172,8 +172,8 @@ export const KNOBS: Record<string, Knob> = {
     put: (s, v) => ({ calendar: { ...s.calendar, sessionMax: Number(v), sessionMin: Math.min(Number(v), s.calendar.sessionMin) } }),
   },
   'calendar.asTaken': { title: 'Plan by how long things really take', area: 'calendar', is: on, words: 'calendar, estimate, usual length, longer than I think, twice as long, realistic, schedule' },
-  'calendar.work.usHolidays': { title: 'US holidays off', area: 'calendar', is: on, words: 'calendar, work, federal, days off, blocked hours' },
-  'calendar.work.tasks': { title: 'Tasks for work on the plan', area: 'calendar', is: one([['around', 'Around the blocked hours'], ['inside', 'In the blocked hours'], ['off', 'Not planned']]), words: 'calendar, job, work hours, blocked hours, schedule' },
+  'calendar.work.usHolidays': { title: 'US holidays off', area: 'calendar', is: on, words: 'calendar, work, federal, days off' },
+  'calendar.work.tasks': { title: 'Planning tasks from work ledgers', area: 'calendar', is: one([['around', 'Around the blocked hours'], ['inside', 'In the blocked hours'], ['off', 'Not planned']]), words: 'calendar, job, work hours, blocked hours, schedule' },
   birthdays: { title: "Birthdays from this Mac's Contacts", area: 'calendar', is: on, words: 'calendar, contacts, address book', only: 'mac' },
 
   'clerk.createLedgers': { title: 'Clerk: may start a ledger', area: 'clerk', is: on, words: 'ai, new ledger, list' },
@@ -206,7 +206,7 @@ export const KNOBS: Record<string, Knob> = {
   'team.lead': { title: 'Orchestrator mode: who leads', area: 'account', is: one([['claude', 'Claude'], ['chatgpt', 'ChatGPT']]), words: 'team, cto, agents, leader', only: 'app' },
   'team.auto': {
     title: 'Team mode', area: 'account', words: 'orchestrator, agents, claude, chatgpt, gemini, alone, by itself, pace, mark, who works, rest, nonstop, until they run out', only: 'app',
-    is: one([['balanced', 'Balanced', 'balanced mode, balanced auto'], ['wolf', 'Leader lone wolf', 'lone wolf, lone wolf mode, leader lone wolf mode'], ['sweatshop', 'Sweatshop', 'sweatshop, sweatshop mode, sweat shop, sweat shop mode']]),
+    is: one([['balanced', 'Balanced', 'balanced, balanced mode, balanced auto'], ['wolf', 'Leader lone wolf', 'lone wolf, lone wolf mode, leader lone wolf mode'], ['sweatshop', 'Sweatshop', 'sweatshop, sweatshop mode, sweat shop, sweat shop mode']]),
     // None of them, where none counts: the key then goes to the first, as on the AI tab.
     get: (s) => (byHand(s) ? '' : s.team.auto), put: (s, v) => ({ team: teamBy(s.team, v as TeamAuto) }),
   },
@@ -224,6 +224,7 @@ export const NOT_HERE: Record<string, string> = {
   views: 'the flow: Keep this view',
   'impact.made': 'nobody sets it',
   'chores.again': 'read by nothing',
+  'calendar.hoursBeforeBlocked': 'Original hours before automatic extensions',
   'calendar.tz': 'Settings, Calendar', 'calendar.hours': 'Settings, Calendar', 'calendar.work.hours': 'Settings, Calendar', 'calendar.work.ledgerIds': 'Settings, Calendar',
   'calendar.breakMin': 'read by nothing', 'calendar.minChunkMin': 'read by nothing', 'calendar.defaultMin': 'read by nothing',
   'voice.phrase': 'Settings, Voice', 'voice.mic': 'Settings, Voice', 'voice.triggers': 'Settings, Voice', 'voice.askers': 'the AI tab', 'voice.askModel': 'Settings, Voice',
@@ -380,7 +381,7 @@ export const DEEDS: Record<string, Deed> = {
   'at:keys': area('Hotkeys', 'keys', 'shortcuts, tips'),
   'at:account': area('Account and data', 'account', 'sign in, sync, export, version'),
 
-  'spot:work': spot('Blocked hours', 'calendar', 'work hours, job, schedule, office hours, work ledgers, busy, do not schedule, nothing planned, keep free'),
+  'spot:work': spot('Blocked hours', 'calendar', 'work, work hours, job, schedule, office hours, work ledgers, busy, do not schedule, nothing planned, keep free'),
   'spot:hours': spot('Your hours', 'calendar', 'available, free time, evenings, weekend'),
   'spot:feed': spot('Your plan in Google Calendar', 'calendar', 'subscribe, address, ics, export the plan', 'app'),
   'spot:outside': spot('Outside calendars', 'calendar', 'google calendar, connect, sign in, ics, ical, outlook', 'app'),
@@ -610,6 +611,20 @@ export function askedOf(typed: string): Asked {
 /** What goes in front of the number, for a setting that takes one: "focus" of "focus 45". */
 export const beforeNumber = (words: string) => words.replace(/^(?:make) (?:the |my )?/i, '').replace(/(?: to|[:=])? ?\d{1,4} ?(?:%|m|min|mins|minutes?|percent)?$/i, '').trim()
 
+/** What people call a setting beside its title. Only words that are no thing in a room: "the microphone" may be one to switch off. */
+export const CALLED: Record<string, RegExp> = {
+  sound: /^(?:sounds?|sound (?:cues?|effects?)|audio)$/,
+  'voice.on': /^(?:voice|voice (?:control|commands?)|listening)$/,
+  'voice.talk': /^(?:narration|narrating|talking)$/,
+  'eyes.on': /^(?:20 20 20|eye breaks?)$/,
+  'reminders.on': /^(?:reminders?|notifications?)$/,
+  gaming: /^(?:gaming|gaming mode|game mode)$/,
+  'tips.on': /^(?:tips|the tips|mouse tips)$/,
+  focusMin: /^(?:(?:focus|work) (?:blocks?|time|length|sessions?)|blocks?|focus|pomodoros?|tomato(?:es)?)$/,
+  shortRestMin: /^(?:rests?|breaks?|short (?:rests?|breaks?)|rest (?:length|time))$/,
+  longRestMin: /^long (?:rests?|breaks?)$/,
+}
+
 /** A line of the box as it was found. `value`: what Enter makes of the setting, where the line said so. */
 export interface Hit { command: Command; value?: Value; rank: number }
 
@@ -633,6 +648,8 @@ const named = (c: Command, line: string) => {
 /** How well a line fits the words: 0 the best, null not at all. Its name counts for more than what else it is called. */
 function fit(c: Command, words: string[], q: string): number | null {
   const title = foldSearch(c.title)
+  // A teammate's bare name asks AI; its general words do not outrank the things already called those.
+  if (c.who && !q.includes(' ') && (foldSearch(c.who) === q || c.words.split(', ').includes(q))) return 3
   if (title === q) return 0
   if (title.startsWith(q)) return 1
   // All of what it is called as well: "take a break" is Rest now before it is anything about the eye break.
@@ -651,29 +668,40 @@ function fit(c: Command, words: string[], q: string): number | null {
  */
 export function searchCommands(list: Command[], typed: string, uses: (id: string) => number = () => 0): Hit[] {
   const asked = askedOf(typed)
+  /** "Mute the stream" turns the setting on that does it, where there is one, and what makes a sound off. */
+  const mutes = /^(?:un)?mute /i.test(typed.trim()) ? (c: Command) => /^mut/i.test(c.title) : () => false
   const by = (text: string, of: Command[], value?: (c: Command) => Value | null): Hit[] => {
     const q = foldSearch(text)
     const words = searchWords(q)
     if (!words.length) return []
     return of.flatMap((command) => {
-      const rank = fit(command, words, q)
+      const fits = fit(command, words, q)
+      const rank = !value ? fits : command.who && words.includes(foldSearch(command.who)) ? 1 : CALLED[command.id.slice(4)]?.test(q) || (fits !== null && mutes(command)) ? 0 : fits
       const v = value?.(command)
       return rank === null || v === null ? [] : [{ command, rank, ...(v === undefined ? {} : { value: v }) }]
     })
   }
   const knobs = list.filter((c) => c.is)
+  const names = (c: Command) => !!c.who && searchWords(foldSearch(asked.words)).includes(foldSearch(c.who))
   const said = asked.n !== undefined
     ? by(beforeNumber(asked.words), knobs.filter((c) => c.is!.kind === 'number'), (c) => (c.is!.kind === 'number' && asked.n! >= c.is!.min && asked.n! <= c.is!.max ? valueFrom(c.is!, asked.n) : null))
-    : asked.on !== undefined ? by(asked.words, knobs.filter((c) => c.is!.kind === 'on' || c.who), (c) => (c.who ? (asked.on ? 'on' : 'off') : asked.on!)) : []
+    : asked.on !== undefined ? by(asked.words, knobs.filter((c) => c.is!.kind === 'on' || names(c)), (c) => (c.who ? (asked.on ? 'on' : 'off') : mutes(c) ? !asked.on : asked.on!)) : []
+  const q = foldSearch(asked.words)
+  const words = searchWords(q)
+  const called = (c: Command) => (fit(c, words, q) ?? Infinity) <= 2
   for (const command of knobs) {
+    if (command.who && !names(command)) continue
     const choice = named(command, asked.words)
-    if (choice) said.push({ command, rank: 1.5, value: choice[0] })
+    // A generic choice such as Every screen may already name a different command.
+    if (choice && (called(command) || !list.some(called))) said.push({ command, rank: 1.5, value: choice[0] })
   }
-  const ids = new Set(said.map((h) => h.command.id))
-  const plain = by(asked.on === undefined ? asked.words : typed, list).concat(asked.on === undefined ? [] : by(asked.words, list)).filter((h) => !ids.has(h.command.id) && ids.add(h.command.id))
+  // What is called just what was typed is that, whatever the line could be taken apart into: "day off" turns nothing off.
+  const whole = asked.on === undefined ? [] : by(typed, list).filter((h) => h.rank <= 1.5 && !h.command.who).map((h) => (h.command.is?.kind === 'on' ? { ...h, value: true } : h))
+  const ids = new Set([...whole, ...said].map((h) => h.command.id))
   const often = (h: Hit) => Math.min(3, Math.log2(1 + uses(h.command.id)))
   const sorted = (hits: Hit[]) => hits.sort((a, b) => a.rank - b.rank || often(b) - often(a) || a.command.title.length - b.command.title.length)
-  return [...sorted(said), ...sorted(plain)]
+  const plain = sorted(by(asked.on === undefined ? asked.words : typed, list).concat(asked.on === undefined ? [] : by(asked.words, list))).filter((h) => !ids.has(h.command.id) && ids.add(h.command.id))
+  return [...sorted(whole), ...sorted(said).filter((h) => !whole.some((w) => w.command.id === h.command.id)), ...plain]
 }
 
 // ---- Keys of its own ----

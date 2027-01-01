@@ -208,7 +208,7 @@ function Editor({ s, draft, setDraft, dirty, isNew, running, start, save, revert
   const focusTotal = draft.slots.reduce((n, sl) => n + sl.minutes, 0) * rounds
 
   return (
-    <section className="ss-editor" {...lettered(true, 'superset', ['list.rename', 'list.new', 'list.delete', 'list.restore', 'list.keep', 'list.market', 'list.blitz'])}>
+    <section className="ss-editor" {...lettered(true, 'superset', ['list.rename', 'list.new', 'list.delete', 'list.restore', 'list.keep', 'list.market', 'list.blitz', 'list.top', 'list.bottom'])}>
       <div className="form-row">
         <label className="field grow" {...field('title')}>
           <span className="field-label caps">Name</span>

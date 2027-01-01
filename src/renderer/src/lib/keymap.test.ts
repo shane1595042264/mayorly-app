@@ -38,3 +38,43 @@ describe('the letters of the fields', () => {
     expect([actionFor(x, 'list', settings()), actionFor(x, 'field', settings())]).toEqual(['list.delete', null])
   })
 })
+
+
+describe('a key that came with an update', () => {
+  it('stays with what somebody had given it to, and is the new action\'s for everybody else', async () => {
+    const { YOUNG, keysFor } = await import('./keymap')
+    for (const id of YOUNG) for (const key of keysFor(id, settings({}))) {
+      const mine = settings({ 'list.clear': [key] })
+      expect(keysFor(id, mine), id).not.toContain(key)
+      expect(keysFor('list.clear', mine), id).toEqual([key])
+      // Given to both on purpose, it is for the Keymap to say so.
+      expect(keysFor(id, settings({ [id]: [key], 'list.clear': [key] })), id).toEqual([key])
+      // Somewhere the two are never heard together it takes nothing from anybody.
+      expect(keysFor(id, settings({ 'immersive.hold': [key] })), id).toContain(key)
+    }
+    expect(keysFor('list.down', settings({ 'list.clear': ['j'] }))).toContain('j')
+  })
+
+  it('is one of an action that is known as new: without that it would take a key from somebody', async () => {
+    const { KEYS, YOUNG } = await import('./keymap')
+    // What was there on 1 January 2027. Nothing is added here: a new action goes into YOUNG.
+    const there: Record<string, string> = {
+    immersive: 'hold chore another close',
+    plus: 'ledger entry mode orders prev next pick couch apply deck close',
+    capture: 'file start keep',
+    find: 'start add down up',
+    palette: 'run stay key down up more less',
+    switcher: 'down up pick',
+    deck: 'close prevTab nextTab tab keymap help undo redo',
+    list: 'down up left right count top bottom go clear delete rename mark markDown markUp markAll due often tags wait estimate rush level twin copy print link file ledgerNext ledgerPrev moveDown moveUp new section market cues later blitz sort history restore trash view order byPlan keep plan close refresh search',
+    field: 'title note step next file level section due from remind often tags wait takes sitting piece cue place alarm skip off recipe usual unfill watch talk',
+    day: 'yes today tomorrow week leave done delete rest undo back',
+    shelf: 'left right up down open edit new share couch back',
+    cal: 'prevWeek nextWeek today pin new ask off dayOff longer shorter later all settings',
+    move: 'left down up right bigger smaller corner done',
+    keymap: 'search move bind reset remove close',
+    }
+    const known = new Set(Object.entries(there).flatMap(([scope, names]) => names.split(' ').map((n) => `${scope}.${n}`)))
+    expect(KEYS.map((k) => k.id).filter((id) => !known.has(id) && !YOUNG.has(id))).toEqual([])
+  })
+})

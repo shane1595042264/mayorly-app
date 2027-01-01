@@ -122,7 +122,7 @@ function CouchList({ s }: { s: MayorlyState }) {
   const [draft, setDraft] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
-  useEscape(open !== null, () => setOpen(null))
+  useEscape(items.some((x) => x.id === open), () => setOpen(null))
   const [flights, setFlights] = useState<Flight[]>([])
   const purse = useRef<HTMLDivElement>(null)
   const price = COUCH_COINS_PER_TOMATO

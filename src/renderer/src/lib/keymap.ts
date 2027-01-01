@@ -281,11 +281,22 @@ export function keyLabel(key: string): string {
   return parts.join('+')
 }
 
+/**
+ * Actions that came with a key somebody may have given to something else by then. What they gave it to keeps it, where the two
+ * are heard at the same time, and the new one has none until it is given another. Each new action goes in here
+ * (keymap.test.ts has the list of those that were there before).
+ */
+export const YOUNG = new Set(['deck.letters', 'shelf.focus', 'cal.room'])
+
 /** The keys bound to an action: the user's, else the default. */
 export function keysFor(id: string, settings: Settings): string[] {
   const o = settings.keymap?.[id]
   if (o && o.length) return o
-  return DEF.get(id)?.keys ?? []
+  const def = DEF.get(id)
+  if (!def) return []
+  if (!YOUNG.has(id)) return def.keys
+  const given = Object.entries(settings.keymap ?? {}).flatMap(([other, keys]) => (DEF.has(other) && scopesOverlap(DEF.get(other)!.scope, def.scope) ? keys ?? [] : []))
+  return def.keys.filter((k) => !given.includes(k))
 }
 
 /** Control down beside Option or Alt, as the twin of a shortcut leaves them on a Mac while it is held (shared/accelerator.ts), and one of the Control set's anywhere (shared/keysets.ts). */

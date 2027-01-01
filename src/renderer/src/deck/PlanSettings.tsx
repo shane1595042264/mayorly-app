@@ -112,7 +112,7 @@ export function WorkFields({ s }: { s: MayorlyState }) {
       {hasWork && (
         <>
           <div className="field blocked-work">
-            <span className="field-label caps">Tasks for work</span>
+            <span className="field-label caps">Planning tasks from work ledgers</span>
             <div className="seg" role="radiogroup" aria-label="Where tasks for work are planned">
               {WORK_TASKS.map(([tasks, label]) => (
                 <button key={tasks} type="button" role="radio" aria-checked={c.work.tasks === tasks} className={c.work.tasks === tasks ? 'on' : ''} onClick={() => setWork({ tasks })}>{label}</button>

@@ -1,3 +1,4 @@
+import { blockedBack } from './blocked'
 import { released } from './facts'
 import { oneEach } from './repeats'
 import type { CalFeed, Entry, Id, MayorlyState, Segment, Superset, WorkMark } from './model'
@@ -197,6 +198,7 @@ const settled = (s: MayorlyState, local: MayorlyState, incoming: MayorlyState): 
  * the server, or null if never; `base` is what the two had in common then.
  */
 export function mergeStates(local: MayorlyState, incoming: MayorlyState, syncedAt: number | null, self?: string, base?: SyncBase | null): MayorlyState {
+  incoming = { ...incoming, settings: { ...incoming.settings, calendar: blockedBack(local.settings.calendar, incoming.settings.calendar) } }
   const since = syncedAt ?? 0
   const theirs = <T extends object>(l: T, t: T, was?: T) => (was ? threeWay(was, l, t, bothTask) : t)
   const sittings = unionLogs(local.sittings, incoming.sittings, (l, t) => {

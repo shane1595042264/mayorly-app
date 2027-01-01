@@ -425,7 +425,7 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
     settled.current = true
     done()
   }
-  useEscape(true, () => { if (!ledger) keepDraft(NEW_LEDGER, null); leave() })
+  useEscape(true, done)
   // The box of hours tells what was typed into it as it goes, which is a moment after this.
   const aim = useRef(aimMin)
   useLeave(() => queueMicrotask(() => {

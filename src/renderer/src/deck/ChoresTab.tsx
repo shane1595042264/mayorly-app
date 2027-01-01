@@ -43,7 +43,7 @@ export function ChoresTab({ s }: { s: MayorlyState }) {
   const [note, setNote] = useState<Note | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [rename, setRename] = useState({ id: '', n: 0 })
-  useEscape(open !== null, () => setOpen(null))
+  useEscape([...list, ...ahead].some((c) => c.id === open), () => setOpen(null))
 
   const finish = (c: Chore) => {
     void dispatch({ type: 'chore/done', id: c.id })
