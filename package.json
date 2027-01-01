@@ -22,7 +22,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "icon": "node scripts/make-icon.mjs",
     "dist": "electron-vite build && electron-builder --publish never",
-    "dist:win": "electron-vite build && electron-builder --win --publish never",
+    "dist:win": "node scripts/check.mjs --install && electron-vite build && electron-builder --win --publish never",
     "dist:mac": "electron-vite build && electron-builder --mac --publish never",
     "dist:mas": "electron-vite build && electron-builder --mac mas --publish never",
     "ship:mac": "sh scripts/ship-mac.sh",

@@ -13,6 +13,9 @@ mobile/www/
 # Review runs of the end-to-end roasting skill
 .roast/
 
+# Worktrees, the one a proof is made in among them
+.claude/worktrees/
+
 # Local Apple SDK checks and Swift package products
 .scratch/
 mobile/apple/.build/

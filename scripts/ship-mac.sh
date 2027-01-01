@@ -5,16 +5,11 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-# Nothing is installed that is not proven: every test, the types and a stream in a real browser engine, on this very commit
+# Nothing is installed that is not proven: every test, the types, a stream and the everyday keys in a real browser engine, on this very commit
 # (scripts/check.mjs; a moment where the push has proven it already). On 2026-12-31 an install that had run no test at all put
-# a fault on this Mac. What is in no commit is in no proof either, but for package.json's own lines of scripts.
-LOOSE=$(git status --porcelain --untracked-files=no | grep -v ' package.json$' || true)
-if [ -n "$LOOSE" ]; then
-  echo "ship-mac: these changes are in no commit, so nothing proves them. Commit them first:" >&2
-  echo "$LOOSE" >&2
-  exit 1
-fi
-node scripts/check.mjs --commit HEAD || { echo "ship-mac: not proven, so nothing was built and nothing installed" >&2; exit 1; }
+# a fault on this Mac.
+WHAT=$(git rev-parse HEAD)
+node scripts/check.mjs --install || { echo "ship-mac: not proven, so nothing was built and nothing installed" >&2; exit 1; }
 
 case "$(uname -m)" in
   arm64) FLAG=--arm64 ;;
@@ -56,6 +51,7 @@ npm run build
 npx electron-builder --mac dir "$FLAG" "$SIGN" --publish never -c.extraMetadata.version="$MAYORLY_VERSION"
 APP=$(ls -d dist/mac*/Mayorly.app 2>/dev/null | head -1)
 [ -n "$APP" ] || { echo "ship-mac: no Mayorly.app under dist/"; exit 1; }
+node scripts/check.mjs --still "$WHAT" || { echo "ship-mac: this folder went on while the app was built, so that build is not installed" >&2; exit 1; }
 
 # Quit whatever holds the single-instance lock: the installed app, or a dev instance of this checkout.
 # Wait until it is really gone; a new instance started while the old one is still quitting
@@ -96,6 +92,7 @@ fi
 unstage
 rm -rf /Applications/Mayorly.app
 ditto "$APP" /Applications/Mayorly.app
+OPENED=$(date +%s)
 open -a /Applications/Mayorly.app
 for _ in $(seq 1 40); do pgrep -f "/Applications/Mayorly.app/Contents/MacOS/Mayorly" >/dev/null 2>&1 && break; sleep 0.25; done
 if pgrep -f "/Applications/Mayorly.app/Contents/MacOS/Mayorly" >/dev/null 2>&1; then
@@ -103,7 +100,7 @@ if pgrep -f "/Applications/Mayorly.app/Contents/MacOS/Mayorly" >/dev/null 2>&1; 
   unfind
   echo "ship-mac: /Applications/Mayorly.app installed and launched"
   # And that it is well: this version, still up, nothing wrong in its log, the browser's extension heard.
-  node scripts/installed.mjs "$MAYORLY_VERSION"
+  node scripts/installed.mjs "$MAYORLY_VERSION" "$OPENED"
 else
   echo "ship-mac: installed, but the app is not running; check the log in the data folder" >&2
   exit 1

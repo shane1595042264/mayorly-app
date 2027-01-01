@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error a script, not typed
-import { deadLock, failureLines, oldProofs, parts, proofMatches, pushCommits, testEnvironment, uncovered, vitestResult } from '../../scripts/check-lib.mjs'
+import { deadLock, failureLines, fewerTests, oldProofs, onPurpose, otherPackages, parts, proofMatches, pushCommits, pushes, sameButScripts, testEnvironment, testsBefore, uncovered, vitestResult } from '../../scripts/check-lib.mjs'
 
 const sha = 'a'.repeat(40)
 const other = 'b'.repeat(40)
@@ -57,6 +58,57 @@ describe('the local proof', () => {
   it('covers every test file git knows in this repository', () => {
     const files = execFileSync('git', ['ls-files', '-z', '*.test.ts'], { encoding: 'utf8' }).split('\0')
     expect(uncovered(files)).toEqual([])
+  })
+
+  it('has no test that is switched off', () => {
+    const files = execFileSync('git', ['ls-files', '-z', '*.test.ts'], { encoding: 'utf8' }).split('\0').filter(Boolean)
+    const off = files.filter((f) => /\b(?:it|test|describe)\.(?:skip|todo|only|fails)\b/.test(readFileSync(f, 'utf8')))
+    expect(off).toEqual([])
+  })
+
+  it('knows what main was before each push, for what it held then', () => {
+    const none = '0'.repeat(40)
+    expect(pushes(`refs/heads/work ${sha} refs/heads/main ${other}`)).toEqual([{ sha, before: other }])
+    expect(pushes(`refs/heads/main ${sha} refs/heads/main ${none}`)).toEqual([{ sha, before: null }])
+  })
+
+  it('tries the tests a push changes or takes away as they were, with what they stand on', () => {
+    const status = ['M\tsrc/core/day.test.ts', 'D\tsrc/main/old.test.ts', 'A\tsrc/core/new.test.ts', 'M\tsrc/main/streamroom.fixture.ts', 'M\tserver/src/test/db.ts', 'M\tsrc/core/day.ts', ''].join('\n')
+    expect(testsBefore(status)).toEqual([
+      { path: 'src/core/day.test.ts', gone: false, test: true }, { path: 'src/main/old.test.ts', gone: true, test: true },
+      { path: 'src/main/streamroom.fixture.ts', gone: false, test: false }, { path: 'server/src/test/db.ts', gone: false, test: false },
+    ])
+  })
+
+  it('takes a promise back only where a commit says which and why', () => {
+    const said = onPurpose(['A rest is black no more', '', 'Changed on purpose: src/shared/eyes.test.ts: a break only tells, as the founder asked for', 'Changed on purpose: src/core/day.test.ts: yes',
+      'changed on purpose: src/core/a.test.ts: written small', 'Changed on purpose: src/core/b.test.ts'].join('\n'))
+    expect([...said]).toEqual([['src/shared/eyes.test.ts', 'a break only tells, as the founder asked for']])
+  })
+
+  it('tells the parts in which fewer tests ran than before', () => {
+    const of = (core: number, app: number) => ({ parts: [{ name: 'tests, core', tests: core }, { name: 'tests, app', tests: app }] })
+    expect(fewerTests(of(5, 7), of(5, 9))).toEqual([])
+    expect(fewerTests(of(5, 7), of(6, 6))).toEqual([{ name: 'tests, app', then: 7, now: 6 }])
+    expect(fewerTests(of(5, 7), { parts: [{ name: 'tests, core', tests: 5 }] })).toEqual([{ name: 'tests, app', then: 7, now: 0 }])
+    // Main was pushed from another computer, whose proof is not here.
+    expect(fewerTests(null, of(1, 1))).toEqual([])
+  })
+
+  it('installs beside nothing that is in no commit, but for scripts somebody else has in package.json', () => {
+    const is = JSON.stringify({ name: 'x', scripts: { test: 'vitest run' }, dependencies: { a: '1.0.0' } })
+    const like = (o: object) => JSON.stringify({ ...JSON.parse(is), ...o }, null, 2)
+    expect(sameButScripts(is, like({}))).toBe(true)
+    expect(sameButScripts(is, like({ scripts: { test: 'vitest run', mobile: 'vite' } }))).toBe(true)
+    expect(sameButScripts(is, like({ scripts: { test: 'true' } }))).toBe(false)
+    expect(sameButScripts(is, like({ scripts: {} }))).toBe(false)
+    expect(sameButScripts(is, like({ dependencies: { a: '2.0.0' } }))).toBe(false)
+  })
+
+  it('proves nothing with other packages than the commit asks for', () => {
+    const asked = { packages: { '': {}, 'node_modules/a': { version: '1.0.0' }, 'node_modules/a/node_modules/b': { version: '2.0.0' }, 'node_modules/win': { version: '1.0.0', optional: true, os: ['win32'] } } }
+    expect(otherPackages(asked, { packages: { 'node_modules/a': { version: '1.0.0' }, 'node_modules/a/node_modules/b': { version: '2.0.0' } } })).toEqual([])
+    expect(otherPackages(asked, { packages: { 'node_modules/a': { version: '0.9.0' } } })).toEqual(['a 1.0.0, and 0.9.0 is there', 'b 2.0.0, which is not there'])
   })
 
   it('keeps the newest 60 proofs without changing the list it was given', () => {

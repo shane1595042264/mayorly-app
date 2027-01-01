@@ -1,0 +1,3 @@
+# The same files on every computer: Git for Windows would write them with other line ends, and a proof is of these.
+* text=auto eol=lf
+*.bat -text

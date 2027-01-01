@@ -12,6 +12,10 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+# Nothing goes out to testers that is not proven (scripts/check.mjs).
+WHAT=$(git rev-parse HEAD)
+node scripts/check.mjs --install || { echo "ship-testflight: not proven, so nothing was built and nothing uploaded" >&2; exit 1; }
+
 TEAM=${IOS_TEAM:-88FX7T6985}
 npm run phone:build
 # The watch's native client uses the same API as the phone's production page.
@@ -28,6 +32,8 @@ mkdir -p "$OUT"
 xcodebuild -quiet -packageAuthorizationProvider netrc -project "$PROJECT" -scheme App -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$OUT/Mayorly.xcarchive" \
   -allowProvisioningUpdates DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NO" MARKETING_VERSION="$MAYORLY_VERSION" MAIN_VITE_API_URL="$MAYORLY_API" archive
+
+node scripts/check.mjs --still "$WHAT" || { echo "ship-testflight: this folder went on while the app was built, so that build is not uploaded" >&2; exit 1; }
 
 cat > "$OUT/ExportOptions.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

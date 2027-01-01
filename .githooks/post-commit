@@ -1,0 +1,4 @@
+#!/bin/sh
+# A pull that had a conflict ends here and not in post-merge.
+git rev-parse -q --verify HEAD^2 >/dev/null || exit 0
+exec "$(dirname "$0")/post-merge"

@@ -78,7 +78,7 @@ No installed app ever goes to a lower version: not Windows, not a Mac, not a pho
 2. **Put it right with a newer one.** Mostly that is the fix, or the change taken out again, pushed as ever:
 
    ```
-   git revert <the commit>      then push main: a release some 13 minutes later
+   git revert <the commit>      then push main: a release some 13 minutes later (its own words, "This reverts commit", tell the checks that the tests it takes back are meant)
    ```
 
    When nobody knows yet which change it was, release an earlier commit again, under a new and higher version:
@@ -156,9 +156,18 @@ Nobody else can do these: they need his name, his money or his accounts.
 
 ## Checks before pushing to main
 
-```
-npm test
-npm run typecheck
-npm run build
-npm run ship:mac      and use it for a day
-```
+Git runs them by itself, once `npm install` has set its hooks up (`node scripts/check.mjs --hooks` does it by hand). `npm run check` runs the same over the files as they lie, before a commit.
+
+- **Every push to `main`** (`.githooks/pre-push`): all tests, the types, and in a real browser engine a stream's sound and the everyday things by real keys (switching, Capture, Find, the swap menu, the deck's pages, the couch, the market, the calendar, Settings, the AI team), on that very commit, in a clean worktree of its own (`.claude/worktrees/proof`), three to four minutes. What passes is kept as a proof of those files, so the same ones are never tried twice, an install after the push included. Then the tests the push changes or throws away are tried as they were before: one that held and does not any more stops the push, unless a commit in it says that it is meant, a line for each file. So does one for which fewer tests ran than for what `main` has now:
+
+  ```
+  Changed on purpose: src/shared/eyes.test.ts: a break only tells you, as the founder asked for
+  ```
+
+- **Every pull** (`.githooks/post-merge`, `post-rewrite` after a rebase, `post-commit` after one that had a conflict): the same checks on what came in. A pull cannot be taken back by a check, so it says what is wrong, and nothing can be installed from there until it is mended.
+- **Every install and deploy by hand** (`ship:mac`, `dist:win` on a PC, `ship:ios`, `ship:testflight`, the server's `npm run deploy`): only a proven commit, with nothing loose beside it, and with the packages that commit asks for; looked at once more after the build, since somebody may have gone on in that folder meanwhile (`--still`). After `ship:mac` it looks whether the new version is up, its start was a good one, its log is clean and the browser's extension is heard (`scripts/installed.mjs`).
+- **GitHub** runs its own on top, on its Macs, Windows and Linux machines, and a release or the server waits for them (above).
+
+What the checks hold is listed in [promises.md](promises.md), ticket by ticket, with what nothing holds yet. Something reported broken gets a check that fails on the code as it is, before it is mended.
+
+A proof that should not be believed any more is made again with `node scripts/check.mjs --commit HEAD --again`. The folder it is made in and `<the repository>/.git/mayorly-proof` can be deleted at any time. Two checks at once wait for each other, as long as the first is at it; one that is not through after twenty minutes is stopped, and its part is named.

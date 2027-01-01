@@ -51,11 +51,17 @@ const PAGE = ['src/site', 'vite.site.config.ts', 'src/phone', 'src/shared', 'src
 const sent = ['package.json', 'package-lock.json', 'tsconfig.json', 'src', 'site']
 
 const commit = git('rev-parse', 'HEAD').trim()
-const changed = git('status', '--porcelain', '--untracked-files=all', '--', ...[...sent, 'Dockerfile', '.railway'].map((f) => `server/${f}`), ...outside.map((f) => relative(repo, f)), ...PAGE)
+const loose = () => git('status', '--porcelain', '--untracked-files=all', '--', ...[...sent, 'Dockerfile', '.railway'].map((f) => `server/${f}`), ...outside.map((f) => relative(repo, f)), ...PAGE)
+const changed = loose()
 if (changed) {
   const why = `these are not as in ${commit.slice(0, 7)}:\n${changed.trimEnd()}`
   if (dry) say(`a deploy would stop here, since ${why}`)
   else refuse(`commit first, or put them back: ${why}`)
+}
+// By hand it goes live as a push does: proven, every test and the types, on this very commit (../scripts/check.mjs). On GitHub the
+// workflow has waited for the same.
+if (!dry && !image && process.env.CI === undefined && spawnSync(process.execPath, [join(repo, 'scripts/check.mjs'), '--install'], { cwd: repo, stdio: 'inherit' }).status !== 0) {
+  refuse('not proven, so nothing was uploaded')
 }
 // The image is bundled by esbuild, which reads no types.
 const types = spawnSync('npx', ['tsc', '--noEmit', '-p', 'tsconfig.json'], { cwd: server, stdio: 'inherit' })
@@ -76,6 +82,11 @@ const home = spawnSync('npx', ['vite', 'build', '--config', 'vite.site.config.ts
 if (home.status !== 0 || !existsSync(join(stage, 'server', 'home', 'index.html'))) {
   rmSync(stage, { recursive: true, force: true })
   refuse('The home page did not build, so nothing was uploaded')
+}
+// It was proven, its types were read and its pages were built, and all of that took minutes.
+if (!dry && (git('rev-parse', 'HEAD').trim() !== commit || loose())) {
+  rmSync(stage, { recursive: true, force: true })
+  refuse(`this folder went on while ${commit.slice(0, 7)} was made ready, so nothing was uploaded`)
 }
 // In the image and not among the service's variables, so that one Railway goes back to says its own.
 appendFileSync(join(stage, 'Dockerfile'), `\nENV MAYORLY_COMMIT=${commit}\n`)

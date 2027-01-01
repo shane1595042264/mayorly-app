@@ -4,8 +4,9 @@ const plain = (text) => stripVTControlCharacters(text).replaceAll('\u2014', '-')
 
 export function testEnvironment(env) {
   const clean = { ...env }
-  // A parent's team role must not change the role of a test's own helper.
-  delete clean.MAYORLY_ASKS
+  // A parent's team role must not change the role of a test's own helper, nor what somebody asked of a test in this terminal
+  // before what is tried of it now (DAYS=2000, SEED=17, EYE_SRC=...).
+  for (const name of Object.keys(clean)) if (/^(?:MAYORLY_ASKS|(?:EYE|E2E)_\w+|FROM|DAYS|STORIES|SEEDS?|PEEK|OWN|TIDY|SIRI|LONGER|MIXES)$/.test(name)) delete clean[name]
   return clean
 }
 
@@ -18,15 +19,48 @@ export const parts = [
   { name: 'tests, server', dir: 'server', tool: 'vitest', paths: ['server/src/'], args: ['--maxWorkers=1'] },
 ]
 
-export function pushCommits(input) {
-  const commits = []
+/** What goes to main, each commit once, and what main was before it. */
+export function pushes(input) {
+  const list = []
   for (const line of input.split(/\r?\n/).filter((line) => line.trim())) {
-    const [, sha, remote] = line.trim().split(/\s+/)
+    const [, sha, remote, before] = line.trim().split(/\s+/)
     if (remote !== 'refs/heads/main' || /^0+$/.test(sha)) continue
     if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha ?? '')) throw new Error('Invalid commit in pre-push input.')
-    if (!commits.includes(sha)) commits.push(sha)
+    if (!list.some((p) => p.sha === sha)) list.push({ sha, before: /^0*$/.test(before ?? '') ? null : before })
   }
-  return commits
+  return list
+}
+export const pushCommits = (input) => pushes(input).map((p) => p.sha)
+
+/** The tests a change touches, and what they stand on, out of `git diff --name-status`: as they were is how they are tried. */
+export const testsBefore = (status) => status.split(/\r?\n/).map((line) => line.split('\t'))
+  .filter(([kind, path]) => /^[MD]$/.test(kind) && /\.(?:test|fixtures?|setup)\.(?:ts|json)$|^server\/src\/test\//.test(path ?? ''))
+  .map(([kind, path]) => ({ path, gone: kind === 'D', test: path.endsWith('.test.ts') }))
+
+/** The parts in which fewer tests ran than before, out of two proofs. With one of them missing nobody can tell. */
+export const fewerTests = (before, after) => (before?.parts && after?.parts ? before.parts : [])
+  .map((p) => ({ name: p.name, then: p.tests, now: after.parts.find((n) => n.name === p.name)?.tests ?? 0 })).filter((p) => p.now < p.then)
+
+/** "Changed on purpose: src/core/day.test.ts: what is otherwise now, and who asked for it", a line for each file. */
+export const onPurpose = (messages) => new Map([...messages.matchAll(/^Changed on purpose: (\S+): (\S.{9,})$/gm)].map((m) => [m[1], m[2].trim()]))
+
+/** Whether a package.json has nothing otherwise than the one in the commit, but for scripts of its own beside that one's. */
+export function sameButScripts(committed, here) {
+  const [a, b] = [committed, here].map((text) => JSON.parse(text))
+  return JSON.stringify({ ...a, scripts: null }) === JSON.stringify({ ...b, scripts: null }) &&
+    Object.entries(a.scripts ?? {}).every(([name, run]) => b.scripts?.[name] === run)
+}
+
+/** The packages a commit asks for that are not the ones installed. What is only for another system is not there, and may be so. */
+export function otherPackages(asked, installed) {
+  const out = []
+  for (const [path, p] of Object.entries(asked.packages ?? {})) {
+    if (!path || p.link) continue
+    const has = installed.packages?.[path]
+    if (!has) { if (!p.optional && !p.devOptional && !p.peer && !p.os && !p.cpu) out.push(`${path.replace(/^.*node_modules\//, '')} ${p.version}, which is not there`) }
+    else if (has.version !== p.version) out.push(`${path.replace(/^.*node_modules\//, '')} ${p.version}, and ${has.version} is there`)
+  }
+  return out
 }
 
 export const uncovered = (files) => files.filter((file) => file.endsWith('.test.ts') && !parts.some((part) =>

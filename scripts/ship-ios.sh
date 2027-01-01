@@ -23,6 +23,10 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+# Nothing goes onto the phone that is not proven (scripts/check.mjs), as on the Mac.
+WHAT=$(git rev-parse HEAD)
+node scripts/check.mjs --install || { echo "ship-ios: not proven, so nothing was built and nothing installed" >&2; exit 1; }
+
 npm run phone:build
 # The watch's native client uses the same API as the phone's production page.
 MAYORLY_API=$(node --input-type=module -e 'import { loadEnv } from "vite"; process.stdout.write(loadEnv("production", process.cwd(), "MAIN_VITE_API_URL").MAIN_VITE_API_URL ?? "")')
@@ -108,6 +112,7 @@ xcodebuild -quiet -packageAuthorizationProvider netrc -project "$PROJECT" -schem
   DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NO" MARKETING_VERSION="$MAYORLY_VERSION" MAIN_VITE_API_URL="$MAYORLY_API" build
 APP="$DERIVED/Build/Products/Release-iphoneos/App.app"
 [ -d "$APP" ] || { echo "ship-ios: the build made no App.app" >&2; exit 1; }
+node scripts/check.mjs --still "$WHAT" || { echo "ship-ios: this folder went on while the app was built, so that build is not installed" >&2; exit 1; }
 
 xcrun devicectl device install app --device "$DEVICE" "$APP" >/dev/null
 xcrun devicectl device process launch --device "$DEVICE" app.mayorly >/dev/null 2>&1 || \
