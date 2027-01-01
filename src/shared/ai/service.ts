@@ -333,6 +333,8 @@ const REMOVED_KEEP = 50
 const MAX_PROBES = 4
 const USAGE_KEEP = 500
 const HEARD_SAVE_MS = 5 * 60_000
+/** How soon the server is asked again for the free uses, while nothing has been heard of them yet. */
+const FREE_AGAIN_MS = 60_000
 const FILE_TIMEOUT_MS = 9_000
 /** What a person sees when the free uses are gone. */
 export const FREE_USED_UP = 'The 10 free AI uses are used up. Sign in to your Claude or ChatGPT on a computer, on the AI tab, and the clerk files on that.'
@@ -370,6 +372,7 @@ export class AiClerk {
   /** The free uses on Mayorly's own key: null until asked, or when no one is signed in. */
   private free: { used: number; limit: number; available: boolean; unlimited: boolean; admin: boolean } | null = null
   private freeLink: FreeLink | null = null
+  private freeAgain: ReturnType<typeof setTimeout> | undefined
   private data: Saved = { keys: [], preferredProvider: null, usage: [], vault: null, removed: [], tuning: {} }
   private tuningNow: Promise<void> | null = null
   private tuningDone = 0
@@ -518,6 +521,7 @@ export class AiClerk {
 
   /** Asks the server how many free uses this account has spent. Quiet when it cannot reach it. */
   async refreshFree(): Promise<void> {
+    clearTimeout(this.freeAgain)
     void this.refreshPremium()
     const token = this.freeLink?.token()
     if (!this.freeLink || !token) {
@@ -527,12 +531,15 @@ export class AiClerk {
     }
     try {
       const res = await fetch(`${this.freeLink.apiUrl}/ai/allowance`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) })
+      if (res.status >= 500) throw new Error(`The server answered ${res.status}`)
       if (!res.ok) return
       const b = (await res.json()) as { used?: number; limit?: number; available?: boolean; unlimited?: boolean; admin?: boolean }
       this.free = { used: Number(b.used ?? 0), limit: Number(b.limit ?? 0), available: !!b.available, unlimited: b.unlimited === true, admin: b.admin === true }
       this.onChange(this.public())
     } catch {
-      // Offline: the last count stands.
+      // Out of reach: the last count stands. With none yet, as on a computer that started before its network did, it is asked
+      // again, or the free uses and what an admin sees would stay away until the next start.
+      if (!this.free) this.freeAgain = setTimeout(() => void this.refreshFree(), FREE_AGAIN_MS)
     }
   }
 

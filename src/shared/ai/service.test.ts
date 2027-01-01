@@ -123,6 +123,34 @@ describe('when the person\'s own key fails', () => {
     await expect(clerk.fileMany([{ id: 'e1', title: 'prep for the onsite' }], ledgers)).rejects.toThrow(/high demand/)
     expect(free).toHaveLength(1)
   })
+
+  it('asks for them again on a computer that started before its network, and then goes by what it heard', async () => {
+    vi.useFakeTimers()
+    let server: () => Response = () => { throw new TypeError('fetch failed') }
+    let asked = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!url.includes('/ai/allowance')) return Response.json({})
+      asked++
+      return server()
+    }))
+    const dir = mkdtempSync(join(tmpdir(), 'mayorly-ai-test-'))
+    dirs.push(dir)
+    const clerk = new AiClerk(sealedClerkStore(dir, new Seal(dir, true)), () => {})
+    clerk.setFreeLink({ apiUrl: 'https://api.test', token: () => 'session' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect([asked, clerk.canFile(), clerk.public().free?.admin]).toEqual([1, false, false])
+    // A server on its way up is no answer either.
+    server = () => new Response('', { status: 502 })
+    await vi.advanceTimersByTimeAsync(60_000)
+    server = () => Response.json({ used: 1, limit: 10, available: true, unlimited: true, admin: true })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect([asked, clerk.canFile(), clerk.public().free?.admin]).toEqual([3, true, true])
+    server = () => { throw new TypeError('fetch failed') }
+    await clerk.refreshFree()
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect([asked, clerk.canFile()]).toEqual([4, true])
+    vi.useRealTimers()
+  })
 })
 
 describe('Premium', () => {
