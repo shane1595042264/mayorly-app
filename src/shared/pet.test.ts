@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anchorInBox, BARS, CAPTION, captionBox, CHORE, choreBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, INSET, lineBox, LOG, nearPet, overlaps, panelBox, petBox, petFoot, petHeight, sideOf, STAT, TOMATO, type Point, type Rect } from './pet'
+import { anchorInBox, BARS, CAPTION, captionBox, CHORE, choreBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, INSET, lineBox, linesUnder, LOG, nearPet, overlaps, panelBox, petBox, petFoot, petHeight, sideOf, STAT, TOMATO, type Point, type Rect } from './pet'
 
 // The Mac pet window's geometry as overlay.ts computed it before it moved here, kept verbatim
 // so the shared functions are held to it: the Mac must not move by a pixel.
@@ -172,6 +172,8 @@ describe('pet geometry matches the Mac pet window', () => {
       expect([line.below, line.y + 5 > a.y + foot], `${scale}`).toEqual([true, true])
       expect(captionBox(a, wa, 'right', scale, 'above', 1, under)).toEqual(captionBox(a, wa, 'right', scale, 'above', 1))
     }
+    // What the AI key has cost stands beside them and takes no line of its own, but where there is no bar.
+    expect([linesUnder(0, false), linesUnder(4, false), linesUnder(4, true), linesUnder(1, true), linesUnder(0, true)]).toEqual([0, 4, 4, 1, 1])
     // Clear of what the founder drew it with.
     expect(BARS.gap).toBeGreaterThan(3)
   })

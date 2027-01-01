@@ -10,7 +10,7 @@ import type { GoogleAccount } from '../../../shared/gcal'
 import type { AiPublic, Bridge, ClerkNotice, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
 import { eyeClock, eyeDesk, eyeForced, eyeFrom, eyeNow, eyeRing, eyeSays, eyeSkipped, eyeStep, sameRing, type EyeClock, type EyeLook, type EyeRing } from '../../../shared/eyes'
 import { deskSeen, impactFor, nextStrike, previewImpact, voiceImpact, type Impact, type Strike } from '../../../shared/impact'
-import { LOOK, choreBox, clampAnchor, cornerAnchor, homeAnchor, lookAt, petBox, sideOf, type Point } from '../../../shared/pet'
+import { LOOK, choreBox, clampAnchor, cornerAnchor, homeAnchor, linesUnder, lookAt, petBox, sideOf, type Point } from '../../../shared/pet'
 import { newsFor, remembered, seenMarks, unread } from '../../../shared/notes'
 import { BUILD } from '../../../shared/build'
 import { sampleHistory } from '../../../shared/feedback'
@@ -23,7 +23,7 @@ import { demoTrouble } from './troubledemo'
 import { regionOf } from '../../../shared/region'
 import { demoDates } from './datesdemo'
 import { demoAsks } from './askdemo'
-import { sampleAdminCosts, type KeyIs, type SaleIs } from '../../../shared/admin'
+import { keyCostOf, sampleAdminCosts, type KeyIs, type SaleIs } from '../../../shared/admin'
 import { HOUSE, samplePremium } from '../../../shared/premium'
 import { planBars, type UsageView } from '../../../shared/usage'
 import { demoTeam } from './teamdemo'
@@ -202,6 +202,8 @@ export function createWebBridge(): Bridge {
   // `voice('switch to the dishes')` hears a line as a computer's microphone would hand it over (voicedemo.ts).
   const usage = demoUsage(params.get('ai'))
   let usageNow: UsageView | null = null
+  const adminSample = () => sampleAdminCosts(Date.now(), (params.get('sale') as SaleIs | null) ?? 'on', (params.get('key') as KeyIs | null) ?? 'in')
+  const keyCost = demo && params.has('admin') ? keyCostOf(adminSample()) : null
   void usage.get().then((v) => (usageNow = v))
   const asks = scratch ? demoAsks(() => state, (patch) => dispatch({ type: 'settings/update', patch: { voice: { ...state.settings.voice, ...patch } } }), () => usageNow) : undefined
   const moment = (m: 'asleep' | 'awake') => {
@@ -443,7 +445,7 @@ export function createWebBridge(): Bridge {
     const a = anchor ? clampAnchor(anchor, area(), state.settings.hudScale) : homeAnchor(area(), state.settings.hudScale, state.settings.hudSide)
     const side = sideOf(area(), a)
     const asked = state.settings.gaming ? null : shownChore(state, Date.now())
-    const chore = asked || ringsNow.up.length ? choreBox(petBox(a, area(), state.settings.hudScale, state.settings.text.pet, { over: state.settings.eyes.on, under: state.settings.planBars ? planBars(usageNow, Date.now()).length : 0 }), area(), side, ringsNow.up.length || !asked || asked.chore ? 0 : asked.others.length, state.settings.text.pet) : null
+    const chore = asked || ringsNow.up.length ? choreBox(petBox(a, area(), state.settings.hudScale, state.settings.text.pet, { over: state.settings.eyes.on, under: state.settings.planBars ? linesUnder(planBars(usageNow, Date.now()).length, !!keyCost) : 0 }), area(), side, ringsNow.up.length || !asked || asked.chore ? 0 : asked.others.length, state.settings.text.pet) : null
     return { compact: false, side, dragging: false, pet: a, chore }
   }
   // The shell's part on a desktop: the card comes with the rest, and one you did goes after a moment.
@@ -562,8 +564,9 @@ export function createWebBridge(): Bridge {
       },
       costs: async () => {
         if (!(demo && params.has('admin'))) throw new Error('Sign in as an admin first')
-        return sampleAdminCosts(Date.now(), (new URLSearchParams(location.search).get('sale') as SaleIs | null) ?? 'on', (new URLSearchParams(location.search).get('key') as KeyIs | null) ?? 'in')
+        return adminSample()
       },
+      key: { get: async () => keyCost, onView: () => () => {} },
       add: async (email: string) => {
         const e = email.trim().toLowerCase()
         if (!demoMembers.includes(e)) demoMembers.unshift(e)

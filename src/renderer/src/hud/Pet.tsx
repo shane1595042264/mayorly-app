@@ -4,8 +4,9 @@ import { AnimatePresence, motion, useReducedMotion, type TransformProperties } f
 import { afterRest, blockView, clock, clockText, dayStats, DEFAULT_HOTKEYS, nextBlock, todayFrom, switchTarget, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
 import type { UiMode, VoiceLight } from '../../../shared/bridge'
 import type { EyeRing } from '../../../shared/eyes'
-import { INSET, anchorInBox, captionBox, dragScale, lineBox, petBox, petFoot, type Point, type Rect } from '../../../shared/pet'
-import { barWords, planBars, type PlanBar, type UsageView } from '../../../shared/usage'
+import { keyCostWords, type KeyCost } from '../../../shared/admin'
+import { INSET, anchorInBox, captionBox, dragScale, linesUnder, lineBox, petBox, petFoot, type Point, type Rect } from '../../../shared/pet'
+import { barWords, planBars, type UsageView } from '../../../shared/usage'
 import { vacationIn, vacationSaid } from '../../../shared/vacation'
 import { art } from '../lib/art'
 import { PixelZoom } from '../lib/Pixel'
@@ -14,10 +15,10 @@ import { bridge } from '../bridge'
 import { IS_MAC, hotkeyLabel } from '../lib/keys'
 import { ledgerVars } from '../lib/themes'
 import { useAi, useHudEvents, useNow, useSecond } from '../store'
-import { requestDeckTab } from '../lib/deckTab'
+import { requestAiCard } from '../lib/deckTab'
 import { EyeMeter } from './EyeMeter'
 import { useEyeTells } from './eyeTells'
-import { PlanBars } from './PlanBars'
+import { PlanBars, type BarAt } from './PlanBars'
 import { Stats } from './Stat'
 import { PetSprite, petDrawn } from './PetSprite'
 import { drawnPlay, petPlays, type PetMoment, type PetTone } from './petMoves'
@@ -81,6 +82,8 @@ interface Props {
   tells?: EyeRing['tells']
   /** What is left of the AI plans, for the bars under it; null where they are off. */
   plans?: UsageView | null
+  /** What Mayorly's own AI key has cost, right of those bars; null but for an admin. */
+  cost?: KeyCost | null
 }
 
 /**
@@ -126,7 +129,7 @@ function wholePixels(t: TransformProperties, scaled = true): string {
   return parts.filter(Boolean).join(' ') || 'none'
 }
 
-export function Pet({ s, away, moving, open, side, dragging, compact, notice: noticed, must: mustRead, oops, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice, eye, tells, plans }: Props) {
+export function Pet({ s, away, moving, open, side, dragging, compact, notice: noticed, must: mustRead, oops, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice, eye, tells, plans, cost }: Props) {
   const now = useSecond(s)
   const { locked } = useAi()
   const reduce = useReducedMotion()
@@ -137,9 +140,10 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice: no
   // The AI plans' bars, looked at once a minute; the one pointed at says itself in the caption.
   const minute = useNow(60_000)
   const bars = planBars(plans ?? null, minute)
-  const [barAt, setBarAt] = useState<PlanBar['id'] | null>(null)
+  const [barAt, setBarAt] = useState<BarAt | null>(null)
   const bar = bars.find((b) => b.id === barAt)
-  const worn = { over: !!eye, under: bars.length }
+  const costAt = barAt === 'house' ? cost : null
+  const worn = { over: !!eye, under: linesUnder(bars.length, !!cost) }
   const asked = useEyeTells(tells)
   const notice = noticed ?? asked
   const must = noticed ? mustRead : !!asked
@@ -237,7 +241,9 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice: no
   const starts = click ? `Click for the deck${key('plus') ? `, ${key('plus')} to start something` : ''}.` : key('plus') ? `${key('plus')} to start something.` : 'The sign starts something.'
   // In the team it may get no work just now, which is not for lack of any left.
   const off = bar && bar.id !== 'skydive' && !locked ? vacationIn(s.settings, bar.id, plans ?? null, minute) : null
-  const hint = bar
+  const hint = costAt
+    ? keyCostWords(costAt)
+    : bar
     ? `${barWords(bar, minute)}${off ? ` ${vacationSaid(off, minute)}.` : ''}`
     : gaming
     ? eye?.waits && !s.settings.eyes.force
@@ -253,7 +259,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice: no
     ? nextEntry ? `Next: ${nextEntry.title}, ${nextAt}. ${starts}` : `Desk idle. ${starts}`
     : [back && key('switch') ? `${key('switch')}: back to ${back}${click ? '.' : ''}` : '', click ? 'Click for the deck.' : ''].filter(Boolean).join(' ')
   /** What a click does is said clear of the task's name, as a plan's bar is: it is there at every hover. */
-  const clear = !!bar || (click && !!v)
+  const clear = !!bar || !!costAt || (click && !!v)
   const quiet = !moving && !notice && !!nudge && !(hover && !dragging)
   const text = moving ? MOVE_HINT : (notice ?? (quiet ? nudge! : hint))
   const showCaption = moving || !!notice || quiet || (hover && !dragging && hint !== '')
@@ -506,9 +512,9 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice: no
           </motion.div>
           {/* On its own over the tomato, which hops under it. */}
           {eye && <Stats side={side}><EyeMeter ring={eye} /></Stats>}
-          {bars.length > 0 && (
-            <PlanBars bars={bars} side={side} now={minute} point={setBarAt} open={() => {
-              requestDeckTab('AI')
+          {worn.under > 0 && (
+            <PlanBars bars={bars} cost={cost ?? null} side={side} now={minute} point={setBarAt} open={(at) => {
+              requestAiCard(at)
               open('deck')
             }} />
           )}

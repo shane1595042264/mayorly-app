@@ -7,6 +7,7 @@ import { APART, appApart, earlyWords, howLong, paceOf, paceWords, resetWords, sk
 import { vacationIn, vacationSaid, wolfOf, type Vacation } from '../../../shared/vacation'
 import { bridge } from '../bridge'
 import { IS_MAC } from '../lib/keys'
+import { takeAiCard } from '../lib/deckTab'
 import { lettered } from '../lib/letters'
 import { useListKeys } from '../lib/listkeys'
 import { PLAN_LOOK } from '../lib/planLook'
@@ -72,7 +73,7 @@ export function AiTab({ s }: { s: MayorlyState }) {
   // The cards, the AIs in their order, and the sessions, as they stand on the page.
   const askers = who ? s.settings.voice.askers.map((a) => a.id) : []
   const sessions = team ? sessionsShown(team, whose, more).some : []
-  const { sel } = useListKeys(['claude', 'chatgpt', ...(gpt?.is === 'missing' ? [] : ['skydive']), 'gemini', ...(admin ? ['house'] : []), ...askers.map(askerRow), ...sessions.map(sessionRow)], ({ action, id }) => {
+  const { sel, setSel } = useListKeys(['claude', 'chatgpt', ...(gpt?.is === 'missing' ? [] : ['skydive']), 'gemini', ...(admin ? ['house'] : []), ...askers.map(askerRow), ...sessions.map(sessionRow)], ({ action, id }) => {
     const asker = askers.find((x) => askerRow(x) === id)
     const session = sessions.find((x) => sessionRow(x) === id)
     if (action === 'list.refresh') again()
@@ -86,6 +87,11 @@ export function AiTab({ s }: { s: MayorlyState }) {
     else return false
     return true
   }, true, { spatial: true })
+  // Come here by a click under the tomato: the keys begin on what was clicked, once its card is there.
+  useEffect(() => {
+    const at = v && takeAiCard()
+    if (at) setSel(at)
+  }, [!v])
   if (!v) return <div className="ai" />
 
   const wolf = locked ? null : wolfOf(s.settings.team, v, now)

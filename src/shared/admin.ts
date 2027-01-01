@@ -95,6 +95,36 @@ export function dollars(micro: number): string {
   return `$${whole}.${String(cents % 100).padStart(2, '0')}`
 }
 
+/** The same where there is room for the number alone: under the tomato. From a thousand dollars on without the cents. */
+export const figure = (micro: number): string =>
+  micro >= 999_995_000 ? dollars(Math.round(micro / 1_000_000) * 1_000_000).slice(0, -3) : dollars(micro).replace('under ', '<')
+
+/** What the key has cost, as it stands right of the plans' bars under the tomato (hud/PlanBars.tsx): sums alone, and nobody's account. */
+export interface KeyCost {
+  total: Spent
+  month: Spent
+  today: Spent
+  since: string | null
+  /** What is wrong with the key, in a sentence; null while it answers. */
+  wrong: string | null
+}
+/** Null where the server has no AI of its own. */
+export const keyCostOf = (c: AdminCosts): KeyCost | null =>
+  c.provider ? { total: c.total, month: c.month, today: c.today, since: c.since, wrong: keyTrouble(c)?.why ?? null } : null
+
+/** What pointing at that number says. */
+export function keyCostWords({ total, month, today, since, wrong }: KeyCost): string {
+  const soFar = `${dollars(total.micro)} so far`
+  if (wrong) return `${wrong} It has cost ${soFar}.`
+  const answers = total.uses === 1 ? '1 answer' : `${total.uses.toLocaleString('en-US')} answers`
+  const of = [
+    // On the first of a month that is today, and in the first month it is all there is.
+    ...(month.micro > today.micro && month.micro < total.micro ? [`${dollars(month.micro)} this month`] : []),
+    ...(today.micro > 0 ? [`${dollars(today.micro)} today`] : []),
+  ]
+  return `Mayorly's AI key: ${soFar}, ${answers}${since ? ` since ${shortDay(since)}` : ''}.${of.length ? ` Of that, ${of.join(' and ')}.` : ''}`
+}
+
 /** 'YYYY-MM-DD' as 'Dec 30', read in UTC so local time zones never shift the day. */
 export function shortDay(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)

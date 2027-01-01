@@ -78,6 +78,7 @@ const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
   admin: {
     people: () => ipcRenderer.invoke(IPC.adminPeople),
     costs: () => ipcRenderer.invoke(IPC.adminCosts),
+    key: { get: () => ipcRenderer.invoke(IPC.adminKeyGet), onView: (fn) => sub(IPC.adminKey, fn) },
     add: (email) => ipcRenderer.invoke(IPC.adminAdd, email),
     remove: (email) => ipcRenderer.invoke(IPC.adminRemove, email),
   },

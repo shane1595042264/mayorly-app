@@ -61,6 +61,8 @@ export const STAT = { size: 36, over: 16, gap: 4, top: 2 }
  */
 export const BARS = { gap: 6, row: 13, pad: 4 }
 export const barsHeight = (lines: number): number => (lines ? lines * BARS.row + 2 * BARS.pad : 0)
+/** How many lines stand there: a plan's bar each, and beside them, for an admin, what Mayorly's AI key has cost, which takes a line of its own only where there is no bar. */
+export const linesUnder = (bars: number, cost: boolean): number => Math.max(bars, cost ? 1 : 0)
 /** What the pet wears: stats over the tomato, so many bars under it. Its box has room for each only where it is there. */
 export interface Worn { over?: boolean; under?: number }
 /** From the tomato's foot to the foot of the pet's box, but for the inset, in whole pixels. */

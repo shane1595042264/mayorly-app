@@ -458,6 +458,8 @@ export interface Bridge {
   admin: {
     people(): Promise<import('./admin').AdminPeople>
     costs(): Promise<import('./admin').AdminCosts>
+    /** What the key has cost so far, kept up to date by the shell for the bars under the tomato; null for whoever is no admin. */
+    key: { get(): Promise<import('./admin').KeyCost | null>; onView(fn: (k: import('./admin').KeyCost | null) => void): () => void }
     add(email: string): Promise<void>
     remove(email: string): Promise<void>
   }
@@ -782,6 +784,8 @@ export const IPC = {
   linkPhone: 'mayorly:link-phone',
   adminPeople: 'mayorly:admin-people',
   adminCosts: 'mayorly:admin-costs',
+  adminKey: 'mayorly:admin-key',
+  adminKeyGet: 'mayorly:admin-key-get',
   adminAdd: 'mayorly:admin-add',
   adminRemove: 'mayorly:admin-remove',
   sendFeedback: 'mayorly:send-feedback',

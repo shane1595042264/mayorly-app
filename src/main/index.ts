@@ -118,6 +118,8 @@ import { apiRequest, apiSaid, type ApiAsk, type ApiSaid } from '../shared/api'
 import { geminiHere, geminiInAside, makeUsage, SKYDIVE_MS, skydiveHere } from './usage'
 import { withNames } from '../shared/ai/round'
 import { USAGE_PAGE, planBars, type UsageId } from '../shared/usage'
+import { linesUnder } from '../shared/pet'
+import { makeHouseCost } from './housecost'
 import { nearMark, vacationIn, wolfOf } from '../shared/vacation'
 import { makeAis } from './ais'
 import { aiReporter } from './aireport'
@@ -550,10 +552,13 @@ function boot() {
   let keysChanged = () => {}
   /** What waits for Premium and runs outside of the clerk: one AI leading the others. */
   let lockChanged = (_locked: boolean) => {}
+  /** What an admin alone sees under the tomato. */
+  let adminChanged = () => {}
   let wasLocked = false
   const clerk: AiClerk = new AiClerk(sealedClerkStore(dataDir, seal), (pub) => {
     send(IPC.ai, pub)
     keysChanged()
+    adminChanged()
     if (!!pub.locked !== wasLocked) lockChanged((wasLocked = !!pub.locked))
   })
   wasLocked = clerk.locked
@@ -771,8 +776,21 @@ function boot() {
       say({ phase: 'done', text: `${by === 'claude' ? "Claude's app" : 'The ChatGPT app'} did not open` })
     })
   })
-  // Its bars under the tomato, where there is a plan to show.
-  const wearBars = () => overlay.setWorn({ under: engine.state.settings.planBars ? planBars(usage.view(), Date.now()).length : 0 })
+  // Its bars under the tomato, where there is a plan to show, and right of them, for an admin, what Mayorly's own AI key has cost.
+  const wearBars = () => overlay.setWorn({ under: engine.state.settings.planBars ? linesUnder(planBars(usage.view(), Date.now()).length, !!house.view()) : 0 })
+  const house = makeHouseCost({
+    ask: () => adminCosts(config.apiUrl, session?.token ?? null),
+    wants: () => {
+      const { free } = clerk.public()
+      return engine.state.settings.planBars && !!free?.signedIn && !!free.admin
+    },
+    pace,
+    changed: (k) => {
+      send(IPC.adminKey, k)
+      wearBars()
+    },
+  })
+  adminChanged = house.settle
   ipcMain.handle(IPC.usageGet, () => usage.view())
   ipcMain.handle(IPC.usageLook, (_e, anew: boolean) => usage.look(anew === true))
   ipcMain.on(IPC.usageOpen, (_e, id: UsageId) => {
@@ -1241,7 +1259,8 @@ function boot() {
   })
   // The admin page: the server checks the session is an admin's; a change is logged, never the email.
   ipcMain.handle(IPC.adminPeople, () => adminPeople(config.apiUrl, session?.token ?? null))
-  ipcMain.handle(IPC.adminCosts, () => adminCosts(config.apiUrl, session?.token ?? null))
+  ipcMain.handle(IPC.adminCosts, () => house.read())
+  ipcMain.handle(IPC.adminKeyGet, () => house.view())
   ipcMain.handle(IPC.adminAdd, async (_e, email: string) => {
     await adminAdd(config.apiUrl, session?.token ?? null, String(email ?? ''))
     log.info('[admin] added a member')
@@ -1900,6 +1919,7 @@ function boot() {
     overlay.setScale(s.hudScale)
     overlay.setTextSize(s.text.pet)
     overlay.setWorn({ over: s.eyes.on })
+    house.settle()
     wearBars()
     // Turned off, what the server has goes within the minute, and not only with the next reading of a plan.
     const hands = `${s.plansOnPhone} ${s.titlesOnPhone}`

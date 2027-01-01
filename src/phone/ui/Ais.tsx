@@ -119,9 +119,9 @@ function HouseKeyCard() {
       {trouble && <p className="ais-say">{trouble.why}{trouble.said && <span className="dim"> It says: {trouble.said}</span>}</p>}
       {costs && costs.provider !== null && (
         <>
-          <p className="ais-big num"><b>{dollars(costs.month.micro)}</b> this month</p>
+          <p className="ais-big num"><b>{dollars(costs.total.micro)}</b> so far{costs.since ? `, since ${shortDay(costs.since)}` : ''}</p>
+          <p className="ais-small num"><span>This month</span><span>{dollars(costs.month.micro)}</span></p>
           <p className="ais-small num"><span>Today</span><span>{dollars(costs.today.micro)}</span></p>
-          <p className="ais-small num"><span>So far{costs.since ? `, since ${shortDay(costs.since)}` : ''}</span><span>{dollars(costs.total.micro)}</span></p>
         </>
       )}
     </section>

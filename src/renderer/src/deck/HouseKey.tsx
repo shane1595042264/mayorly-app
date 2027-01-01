@@ -107,8 +107,8 @@ export function HouseKey({ state, now, selected }: { state: HouseCostsState; now
       {costs && costs.provider !== null && (
         <>
           <p className="ai-big">
-            <b className="num">{dollars(costs.month.micro)}</b>
-            <span>this month</span>
+            <b className="num">{dollars(costs.total.micro)}</b>
+            <span>so far{costs.since ? `, since ${shortDay(costs.since)}` : ''}</span>
           </p>
 
           <div className="ai-house-chart">
@@ -139,12 +139,12 @@ export function HouseKey({ state, now, selected }: { state: HouseCostsState; now
 
           <dl className="ai-house-rows">
             <div>
-              <dt>Today</dt>
-              <dd className="mono num">{dollars(costs.today.micro)}</dd>
+              <dt>This month</dt>
+              <dd className="mono num">{dollars(costs.month.micro)}</dd>
             </div>
             <div>
-              <dt>So far{costs.since ? <span className="dim"> since {shortDay(costs.since)}</span> : null}</dt>
-              <dd className="mono num">{dollars(costs.total.micro)}</dd>
+              <dt>Today</dt>
+              <dd className="mono num">{dollars(costs.today.micro)}</dd>
             </div>
           </dl>
 

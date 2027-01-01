@@ -271,7 +271,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
               <Row title="AI plans" desc="What is left of Claude, ChatGPT, Skydive and Gemini, when each resets and whether you are on pace to use it all are on the deck's AI tab. The pet can say so before any of it is lost." setting="AI usage, limits, usage limit, quota, how much is left, reset, weekly limit, 5 hours, subscription, Claude, ChatGPT, Codex, Skydive, Gemini, waste, unused, pace, reminder, warn">
                 <div className="checks">
                   <Check scope="unusedNotice" label="Say a word before a week resets with a good part unused" value={st.unusedNotice} onChange={(unusedNotice) => set({ unusedNotice })} />
-                  <Check scope="planBars" label="Show how much of each is used, as bars under the tomato" value={st.planBars} onChange={(planBars) => set({ planBars })} />
+                  <Check scope="planBars" label={`Show how much of each is used, as bars under the tomato${admin ? ', and beside them what Mayorly\'s AI key has cost' : ''}`} value={st.planBars} onChange={(planBars) => set({ planBars })} />
                 </div>
                 <button type="button" className="btn" onClick={() => requestDeckTab('AI')}><Gauge size={14} /> Open the AI tab</button>
               </Row>

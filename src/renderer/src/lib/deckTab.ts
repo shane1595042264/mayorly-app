@@ -16,6 +16,18 @@ export function takeDeckTab(): string | null {
   return t
 }
 
+let card: string | null = null
+/** The AI tab, with the keys on that card: a plan's, or that of Mayorly's own key ('house'). */
+export function requestAiCard(id: string) {
+  card = id
+  requestDeckTab('AI')
+}
+export function takeAiCard(): string | null {
+  const c = card
+  card = null
+  return c
+}
+
 let area: string | null = null
 let section: string | null = null
 /** The deck on Settings, at one of its areas ('voice'): the window with an AI's answer has nobody to ask. `title`: the section to show there. */

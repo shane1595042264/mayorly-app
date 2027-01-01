@@ -3,7 +3,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import type { Action, FoundTask, HudEvent } from '@core/index'
 import type { ClerkNotice, Command, Layout, UiMode } from '../../shared/bridge'
 import { planBars, type UsageView } from '../../shared/usage'
-import { LOG, clampScale, drawerBox, homeAnchor, panelBox, petBox, sideOf, type Point } from '../../shared/pet'
+import type { KeyCost } from '../../shared/admin'
+import { LOG, clampScale, drawerBox, homeAnchor, linesUnder, panelBox, petBox, sideOf, type Point } from '../../shared/pet'
 import { SwitchLog } from './hud/SwitchLog'
 import { ChoreCard } from './hud/Chore'
 import { RingCard, useRings } from './hud/Ring'
@@ -89,6 +90,13 @@ export function App() {
     return bridge.usage?.onView(setUsage)
   }, [])
   const plans = s?.settings.planBars ? usage : null
+  // And for an admin, right of those bars, what Mayorly's own AI key has cost.
+  const [keyCost, setKeyCost] = useState<KeyCost | null>(null)
+  useEffect(() => {
+    void bridge.admin.key.get().then((k) => setKeyCost((had) => had ?? k))
+    return bridge.admin.key.onView(setKeyCost)
+  }, [])
+  const cost = s?.settings.planBars ? keyCost : null
   const modeRef = useRef<UiMode>('field')
   // Browsing the Plus menu is temporary. Only its final choice reaches the engine on close.
   const plusChoice = useRef<Action | null>(null)
@@ -797,7 +805,7 @@ export function App() {
   if (!s) return null
   const close = () => setMode('field')
   // Windows: the drawer in the box the Mac gives its window, under the pet or over it.
-  const worn = { over: !!eye, under: planBars(plans, Date.now()).length }
+  const worn = { over: !!eye, under: linesUnder(planBars(plans, Date.now()).length, !!cost) }
   const drawerRect = anchor ? drawerBox(petBox(anchor, whole, s.settings.hudScale, s.settings.text.pet, worn), whole, petSide) : null
   const drawerAt = drawerRect ? { left: drawerRect.x + 4, top: drawerRect.y + 4, right: 'auto', bottom: 'auto' } : undefined
   // The switch log: under the pet, over it or beside it, wherever it stays whole on this screen.
@@ -871,6 +879,7 @@ export function App() {
         eye={eye}
         tells={ring?.tells}
         plans={plans}
+        cost={cost}
       />}
       <Feed />
       <Callout quiet={mode !== 'field'} />
