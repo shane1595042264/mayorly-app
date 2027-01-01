@@ -16,6 +16,8 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "test": "vitest run",
+    "check": "node scripts/check.mjs",
+    "prepare": "node scripts/check.mjs --hooks",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "icon": "node scripts/make-icon.mjs",

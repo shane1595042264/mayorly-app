@@ -1,0 +1,6 @@
+#!/bin/sh
+[ "$1" = rebase ] || exit 0
+command -v node >/dev/null 2>&1 || PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH
+command -v node >/dev/null 2>&1 || { echo 'Node is needed to check this pull. The pull already happened. Nothing can be installed until it is proven.' >&2; exit 1; }
+exec node scripts/check.mjs --commit HEAD --after-pull

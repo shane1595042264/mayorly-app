@@ -1,0 +1,5 @@
+#!/bin/sh
+command -v node >/dev/null 2>&1 || PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH
+command -v node >/dev/null 2>&1 || { echo 'Node is needed to check main. Nothing was pushed.' >&2; exit 1; }
+exec node scripts/check.mjs --pre-push

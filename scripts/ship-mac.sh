@@ -5,6 +5,17 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+# Nothing is installed that is not proven: every test, the types and a stream in a real browser engine, on this very commit
+# (scripts/check.mjs; a moment where the push has proven it already). On 2026-12-31 an install that had run no test at all put
+# a fault on this Mac. What is in no commit is in no proof either, but for package.json's own lines of scripts.
+LOOSE=$(git status --porcelain --untracked-files=no | grep -v ' package.json$' || true)
+if [ -n "$LOOSE" ]; then
+  echo "ship-mac: these changes are in no commit, so nothing proves them. Commit them first:" >&2
+  echo "$LOOSE" >&2
+  exit 1
+fi
+node scripts/check.mjs --commit HEAD || { echo "ship-mac: not proven, so nothing was built and nothing installed" >&2; exit 1; }
+
 case "$(uname -m)" in
   arm64) FLAG=--arm64 ;;
   *) FLAG=--x64 ;;
@@ -91,6 +102,8 @@ if pgrep -f "/Applications/Mayorly.app/Contents/MacOS/Mayorly" >/dev/null 2>&1; 
   # Only now: had the copy gone wrong, the build in dist/ would be the one good one. The next build makes it anew.
   unfind
   echo "ship-mac: /Applications/Mayorly.app installed and launched"
+  # And that it is well: this version, still up, nothing wrong in its log, the browser's extension heard.
+  node scripts/installed.mjs "$MAYORLY_VERSION"
 else
   echo "ship-mac: installed, but the app is not running; check the log in the data folder" >&2
   exit 1
