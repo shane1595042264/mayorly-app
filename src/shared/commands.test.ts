@@ -258,14 +258,49 @@ describe('finding it', () => {
     expect(says('chatgpt')[1]).toBeUndefined()
     const s = state()
     const step = stepOf(s, 'set:team.work.chatgpt', MAC, 0, 'off')
-    expect(step).toMatchObject({ do: 'act', says: 'ChatGPT on the team: On vacation', action: { type: 'settings/update', patch: { team: { ...s.settings.team, work: { ...s.settings.team.work, chatgpt: 'off' } } } } })
+    expect(step).toMatchObject({ do: 'act', says: 'ChatGPT on the team: off', action: { type: 'settings/update', patch: { team: { ...s.settings.team, work: { ...s.settings.team.work, chatgpt: 'off' } } } } })
   })
 
-  it('sets what the team goes by, by the name of either way', () => {
+  it('sets what the team goes by, by the name of any mode, including the one already picked', () => {
     for (const w of ['leader lone wolf', 'lone wolf', 'Lone wolf mode']) expect(top(w), w).toMatchObject({ command: { id: 'set:team.auto' }, value: 'wolf' })
     expect(top('balanced mode')).toMatchObject({ command: { id: 'set:team.auto' }, value: 'balanced' })
+    for (const w of ['sweatshop', 'sweatshop mode', 'Sweatshop']) expect.soft(top(w), w).toMatchObject({ command: { id: 'set:team.auto', title: 'Team mode' }, value: 'sweatshop' })
     const s = state()
-    expect(stepOf(s, 'set:team.auto', MAC, 0, 'wolf')).toMatchObject({ do: 'act', action: { type: 'settings/update', patch: { team: { ...s.settings.team, auto: 'wolf' } } } })
+    for (const was of ['balanced', 'wolf', 'sweatshop'] as const) {
+      for (const auto of ['balanced', 'wolf', 'sweatshop'] as const) {
+        const team = { ...s.settings.team, auto: was, work: { claude: 'off' as const, chatgpt: 'on' as const, gemini: 'on' as const } }
+        const before = { ...s, settings: { ...s.settings, team } }
+        expect(stepOf(before, 'set:team.auto', MAC, 0, auto)).toMatchObject({ do: 'act', action: { type: 'settings/update', patch: { team: { ...team, auto, work: { claude: 'off', chatgpt: 'auto', gemini: 'auto' } } } } })
+      }
+    }
+  })
+
+  it('the team shortcut goes through the three modes, and with everybody set by hand to the first, which counts from then on', () => {
+    let s = state()
+    const press = (work: Partial<MayorlyState['settings']['team']['work']>) => {
+      s = { ...s, settings: { ...s.settings, team: { ...s.settings.team, work: { ...s.settings.team.work, ...work } } } }
+      const step = stepOf(s, 'set:team.auto', MAC, NOW)
+      if (step?.do === 'act') s = act(s, step.action)
+      return [s.settings.team.auto, s.settings.team.work.chatgpt, s.settings.team.work.gemini]
+    }
+    expect(press({})).toEqual(['wolf', 'auto', 'auto'])
+    // One is still on Auto, so the mode counts and the key goes on from it.
+    expect(press({ chatgpt: 'on' })).toEqual(['sweatshop', 'auto', 'auto'])
+    expect(press({})).toEqual(['balanced', 'auto', 'auto'])
+    for (const auto of ['balanced', 'wolf', 'sweatshop'] as const) {
+      s = { ...s, settings: { ...s.settings, team: { ...s.settings.team, auto } } }
+      expect(press({ chatgpt: 'on', gemini: 'on' })).toEqual(['balanced', 'auto', 'auto'])
+    }
+    expect(press({ chatgpt: 'on', gemini: 'off' })).toEqual(['balanced', 'auto', 'off'])
+  })
+
+  it('says of the mode that it is their own while everybody is set by hand', () => {
+    const s = state()
+    const by = (work: Partial<MayorlyState['settings']['team']['work']>) => ({ ...s.settings, team: { ...s.settings.team, work: { ...s.settings.team.work, ...work } } })
+    const said = (x: MayorlyState['settings']) => saidOf(commandOf(s, 'set:team.auto', MAC)!.is!, valueOf(x, 'team.auto', MAC))
+    expect(said(s.settings)).toBe('Balanced')
+    expect(said(by({ chatgpt: 'on' }))).toBe('Balanced')
+    expect(said(by({ chatgpt: 'on', gemini: 'on' }))).toBe('Your own')
   })
 
   it('puts what is done often first among equals', () => {

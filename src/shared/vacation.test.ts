@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyState, type WorkMode } from '../core/index'
 import type { PlanUsage, UsageView } from './usage'
-import { nearMark, vacationIn, vacationOf, vacationSaid, vacationWhy, vacationWords, wolfOf } from './vacation'
+import { nearMark, teamBy, vacationIn, vacationOf, vacationSaid, vacationWhy, vacationWords, wolfOf, workOf } from './vacation'
 
 const TZ = 'America/Chicago'
 const H = 3_600_000
@@ -57,7 +57,7 @@ describe('who works', () => {
     expect(vacationSaid(v, NOW, TZ)).toBe('On vacation until tomorrow 10:28 AM')
     expect(vacationWhy(v)).toBe('37% of its week is used, and its mark is at 26%')
     const hand = vacationOf('off', at(37, 26), NOW)!
-    expect(vacationWords(hand, NOW, TZ)).toBe('on vacation until it is put to work again')
+    expect(vacationWords(hand, NOW, TZ)).toBe('off until it is turned on again')
     expect(vacationWhy(hand)).toBe('')
   })
 
@@ -96,6 +96,7 @@ describe('leader lone wolf', () => {
     expect(wolfOf(team(), both, NOW)).toMatchObject({ lead: 'claude', alone: true })
     expect(wolfOf(team({ lead: 'chatgpt' }), both, NOW)).toMatchObject({ lead: 'chatgpt', alone: false })
     expect(wolfOf(team({ auto: 'balanced' }), both, NOW)).toBeNull()
+    expect(wolfOf(team({ auto: 'sweatshop' }), both, NOW)).toBeNull()
     expect(wolfOf(team({ on: false }), both, NOW)).toBeNull()
   })
 
@@ -133,5 +134,41 @@ describe('leader lone wolf', () => {
     expect(nearMark(wolfOf(team(), view({ ...plan(0, null), id: 'claude' }), NOW))).toBe(true)
     expect(nearMark(null)).toBe(false)
     expect(nearMark(wolfOf(team(), null, NOW))).toBe(false)
+  })
+})
+
+describe('the sweatshop', () => {
+  const base = emptyState().settings.team
+
+  it('auto works up to its limit in the sweatshop, and every other choice stays as set', () => {
+    for (const auto of ['balanced', 'wolf', 'sweatshop'] as const) {
+      for (const work of ['auto', 'on', 'off'] as const) {
+        const team = { ...base, auto, work: { claude: work, chatgpt: work, gemini: work } }
+        for (const id of ['claude', 'chatgpt', 'gemini'] as const) expect(workOf(team, id)).toBe(auto === 'sweatshop' && work === 'auto' ? 'on' : work)
+      }
+    }
+  })
+
+  it('nobody rests by its mark or waits for the lead, but a vacation by hand stays', () => {
+    const team = { ...base, on: true, auto: 'sweatshop' as const }
+    const voice = { askers: [{ id: 'chatgpt', on: true }, { id: 'claude', on: true }] }
+    const usage: UsageView = { plans: [at(99, 1), { ...at(1, 70), id: 'claude' }], spells: null, reading: [] }
+    expect(vacationIn({ team, voice }, 'chatgpt', usage, NOW)).toBeNull()
+    expect(vacationIn({ team: { ...team, work: { ...team.work, chatgpt: 'off' } }, voice }, 'chatgpt', usage, NOW)).toMatchObject({ by: 'hand', until: null })
+    for (const u of [usage, null]) expect(wolfOf(team, u, NOW)).toBeNull()
+  })
+
+  it('picking any mode again puts everybody back on auto except those on vacation, without changing the old team', () => {
+    for (const was of ['balanced', 'wolf', 'sweatshop'] as const) {
+      for (const auto of ['balanced', 'wolf', 'sweatshop'] as const) {
+        for (const on of [true, false]) {
+          const team = { ...base, on, auto: was, lead: 'chatgpt' as const, roles: { claude: 'Checks.', chatgpt: 'Leads.', gemini: 'Looks things up.' }, work: { claude: 'on' as const, chatgpt: 'on' as const, gemini: 'off' as const } }
+          const before = structuredClone(team)
+          expect(teamBy(team, auto)).toEqual({ ...before, auto, work: { claude: 'auto', chatgpt: 'auto', gemini: 'off' } })
+          expect(team).toEqual(before)
+          expect(teamBy({ ...team, work: base.work }, auto).work).toEqual(base.work)
+        }
+      }
+    }
   })
 })

@@ -1,10 +1,11 @@
 import {
   ALARM_TONES, brief, dayAt, dayTime, foldSearch, initialPlan, lengthSaid, nearWord, peekNext, RULE_HOTKEY, RULE_NAME, searchWords,
-  type Action, type AutoSwitchRules, type Block, type HotkeyAction, type MayorlyState, type Settings,
+  type Action, type AutoSwitchRules, type Block, type HotkeyAction, type MayorlyState, type Settings, type TeamAuto,
 } from '../core/index'
 import { IMPACT_MOMENTS, IMPACT_STYLES } from './impact'
 import { WEB_FOR, WEB_FOREVER, webAllOff, webSet, webUntil } from './weboff'
 import { linuxKey } from './linux'
+import { byHand, teamBy } from './vacation'
 import { dayKey, machineZone, workOn } from './windows'
 
 // Everything that can be done or set, by name: the box that Option+K opens (capture/Palette.tsx), and a key of its own
@@ -44,7 +45,7 @@ interface Knob {
   only?: 'mac' | 'app'
   /** Its shortcut has a place of its own already. */
   hotkey?: HotkeyAction
-  /** Somebody it is about, who is turned on and off by name: "turn off ChatGPT", "ChatGPT on vacation". */
+  /** Somebody it is about, who is turned on and off by name: "turn off ChatGPT", "ChatGPT off". */
   who?: string
   get?: (s: Settings, on: On) => Value
   put?: (s: Settings, v: Value, now: number) => Partial<Settings>
@@ -61,7 +62,7 @@ const leadOf = (k: 'eventMin' | 'dueMin'): Pick<Knob, 'get' | 'put'> => ({ get: 
 const rule = (r: keyof AutoSwitchRules, words: string): Knob => ({ title: RULE_NAME[r], area: 'switch', is: on, words: `auto switch, rule, trigger, ${words}`, only: 'app', hotkey: RULE_HOTKEY[r] })
 const MODE_NAME = { focus: 'In focus', always: 'Any time' } as const
 /** Whether one of the team is given work (shared/vacation.ts). */
-const mate = (who: string): Knob => ({ title: `${who} on the team`, area: 'account', is: one([['auto', 'Auto'], ['on', 'Works'], ['off', 'On vacation']]), words: 'vacation, rest, pause, pace, stop using, use, work, teammate, orchestrator mode', only: 'app', who })
+const mate = (who: string): Knob => ({ title: `${who} on the team`, area: 'account', is: one([['auto', 'Auto'], ['on', 'Works'], ['off', 'Off', 'on vacation']]), words: 'vacation, rest, pause, pace, stop using, use, work, teammate, orchestrator mode', only: 'app', who })
 
 /** Every setting with a value one can say, by its place in the settings. */
 export const KNOBS: Record<string, Knob> = {
@@ -203,7 +204,12 @@ export const KNOBS: Record<string, Knob> = {
   crashReports: { title: 'Send a report when Mayorly breaks', area: 'account', is: one([['ask', 'Ask me'], ['always', 'Always'], ['never', 'Never']]), words: 'crash, error, bug, privacy, diagnostics', only: 'app' },
   'team.on': { title: 'Orchestrator mode', area: 'account', is: on, words: 'one ai leads, team, agents, claude, chatgpt, gemini, delegate', only: 'app' },
   'team.lead': { title: 'Orchestrator mode: who leads', area: 'account', is: one([['claude', 'Claude'], ['chatgpt', 'ChatGPT']]), words: 'team, cto, agents, leader', only: 'app' },
-  'team.auto': { title: 'Orchestrator mode: what Auto goes by', area: 'account', is: one([['balanced', 'Balanced', 'balanced mode, balanced auto'], ['wolf', 'Leader lone wolf', 'lone wolf, lone wolf mode, leader lone wolf mode']]), words: 'team, agents, claude, chatgpt, gemini, alone, by itself, pace, mark', only: 'app' },
+  'team.auto': {
+    title: 'Team mode', area: 'account', words: 'orchestrator, agents, claude, chatgpt, gemini, alone, by itself, pace, mark, who works, rest, nonstop, until they run out', only: 'app',
+    is: one([['balanced', 'Balanced', 'balanced mode, balanced auto'], ['wolf', 'Leader lone wolf', 'lone wolf, lone wolf mode, leader lone wolf mode'], ['sweatshop', 'Sweatshop', 'sweatshop, sweatshop mode, sweat shop, sweat shop mode']]),
+    // None of them, where none counts: the key then goes to the first, as on the AI tab.
+    get: (s) => (byHand(s) ? '' : s.team.auto), put: (s, v) => ({ team: teamBy(s.team, v as TeamAuto) }),
+  },
   'team.work.claude': mate('Claude'), 'team.work.chatgpt': mate('ChatGPT'), 'team.work.gemini': mate('Gemini'),
 }
 
@@ -611,12 +617,18 @@ const starts = (text: string, w: string) => text.startsWith(w) || text.includes(
 const choicesOf = (c: Command): readonly Choice[] => (c.is?.kind === 'one' ? c.is.of : [])
 const bare = (text: string) => foldSearch(text).replace(/^the /, '')
 const last = (text: string) => text.split(' ').at(-1)
-/** The choice a whole line names, "the tomato tells me", "ChatGPT on vacation", which Enter then makes it. One word alone may mean anything. */
+/**
+ * The choice a whole line names, "the tomato tells me", "ChatGPT on vacation", which Enter then makes it. One word alone may
+ * mean anything, unless it is written down as that choice's own: "sweatshop".
+ */
 const named = (c: Command, line: string) => {
   const q = bare(line)
-  if (!q.includes(' ')) return undefined
+  const many = q.includes(' ')
   const of = c.who && q.startsWith(`${foldSearch(c.who)} `) ? last(q) : null
-  return choicesOf(c).find(([, label, also]) => bare(label) === q || (of !== null && last(bare(label)) === of) || also?.split(', ').includes(q))
+  return choicesOf(c).find(([, label, also]) => {
+    const names = also?.split(', ') ?? []
+    return names.includes(q) || (many && bare(label) === q) || (of !== null && [bare(label), ...names].some((x) => last(x) === of))
+  })
 }
 /** How well a line fits the words: 0 the best, null not at all. Its name counts for more than what else it is called. */
 function fit(c: Command, words: string[], q: string): number | null {

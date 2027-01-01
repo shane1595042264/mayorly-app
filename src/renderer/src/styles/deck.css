@@ -2000,6 +2000,7 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .ai-mates .hint { left: auto; right: -1px; }
 .ai-lead .seg button { display: inline-flex; align-items: center; gap: 7px; }
 .ai-lead > .dim:first-child { min-width: 2.4em; }
+.ai-stand.is-nonstop > svg { color: var(--accent); }
 @container (width < 900px) {
   .ai-order > .ai-mates { grid-template-columns: max-content max-content max-content minmax(0, 1fr) auto; }
   .ai-mates li { row-gap: 6px; }

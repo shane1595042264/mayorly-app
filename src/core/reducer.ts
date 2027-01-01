@@ -1,7 +1,7 @@
-import { LEDGER_THEMES, type DeepPartial, type DeviceOrder, type CalBlock, type CalendarSettings, type ClerkSettings, type CalEvent, type CalFeed, type ClerkCommand, type Wait, type Epoch, type ExternalEvent, type HoursWindow, type Interval, type LedgerTheme, type Overflow, type Calendar, type ClerkAllow, type Recipe, type RecipeWhen, type ImpactMoment, type ImpactSettings, type ImpactStyle, type Asker, type TeamSettings, type VoiceTrigger } from './model'
+import { LEDGER_THEMES, type DeepPartial, type DeviceOrder, type CalBlock, type CalendarSettings, type ClerkSettings, type CalEvent, type CalFeed, type ClerkCommand, type Wait, type Epoch, type ExternalEvent, type HoursWindow, type Interval, type LedgerTheme, type Overflow, type Calendar, type ClerkAllow, type Recipe, type RecipeWhen, type ImpactMoment, type ImpactSettings, type ImpactStyle, type Asker, type VoiceTrigger } from './model'
 import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTask } from './schedule'
 import { blockedNow } from './blocked'
-import { ASKERS, DEFAULT_SETTINGS, hotkeysOf } from './seed'
+import { ASKERS, DEFAULT_SETTINGS, hotkeysOf, teamOf } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Fill, type Filing } from './clerk'
 import type {
   Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, FileRef, FillKind, GlyphName, HeldSession, HudEvent, Id, ImportItem, Ledger, LeisureItem, Level, MayorlyState, Mode, Plan, Section, Settings, Superset, TokenTx, TrashedEntry, VoiceSettings, WebOff, WebTrigger,
@@ -2960,17 +2960,6 @@ function validFiling(s: MayorlyState, f: Filing): boolean {
 
 /** What came in from elsewhere, or was put away here long ago, may be another version's. */
 const cleanSettings = (s: MayorlyState): MayorlyState => ({ ...s, settings: sanitiseSettings(s.settings) })
-
-/** Orchestrator mode as it is kept; off unless somebody turned it on. */
-function teamOf(x: unknown): TeamSettings {
-  const t = (x && typeof x === 'object' ? x : {}) as Partial<TeamSettings>
-  const role = (id: keyof TeamSettings['roles']) => (typeof t.roles?.[id] === 'string' ? cut(t.roles[id], 200) : '')
-  const work = (id: keyof TeamSettings['work']) => (t.work?.[id] === 'on' || t.work?.[id] === 'off' ? t.work[id] : 'auto')
-  return {
-    on: t.on === true, lead: t.lead === 'chatgpt' ? 'chatgpt' : 'claude',
-    roles: { claude: role('claude'), chatgpt: role('chatgpt'), gemini: role('gemini') }, auto: t.auto === 'wolf' ? 'wolf' : 'balanced', work: { claude: work('claude'), chatgpt: work('chatgpt'), gemini: work('gemini') },
-  }
-}
 
 export function sanitiseSettings(x: Settings): Settings {
   // 0.1.66 kept the Claude rule as `claudeSwitch`; `migrate` carried it into the auto switch rules, and it goes.

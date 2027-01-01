@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowSquareOut, ArrowsClockwise, Check, FlagPennant, Hourglass, Island, PawPrint, TrendDown, TrendUp, type Icon } from '@phosphor-icons/react'
+import { ArrowSquareOut, ArrowsClockwise, Check, FlagPennant, Hourglass, Island, PawPrint, Power, TrendDown, TrendUp, type Icon } from '@phosphor-icons/react'
 import type { MayorlyState, WorkMode } from '@core/index'
 import type { PlanId } from '../../../shared/ai/plans'
 import { somebody, type AskWho } from '../../../shared/ask'
@@ -187,7 +187,7 @@ function PlanCard({ p, off, alone, now, busy, selected, again, open, who, sessio
           <Meter l={l} p={pace} now={now} what={`${USAGE_NAME[p.id]}, ${l.name}`} />
           {l.early && <p className="ai-early">{earlyWords(p.id, l, now)}</p>}
           {alone && <p className="ai-off"><PawPrint size={18} weight="fill" aria-hidden /> Works alone until it is past its mark</p>}
-          {off && <p className="ai-off">{off.by === 'wolf' ? <PawPrint size={18} weight="fill" aria-hidden /> : <Island size={18} weight="fill" aria-hidden />} {vacationSaid(off, now)} <button type="button" className="btn small" onClick={() => setWork(p.id as PlanId, off.by === 'hand' ? 'auto' : 'on')}>{off.by === 'hand' ? 'Back to auto' : 'Work anyway'}</button></p>}
+          {off && <p className="ai-off">{off.by === 'wolf' ? <PawPrint size={18} weight="fill" aria-hidden /> : off.by === 'hand' ? <Power size={18} weight="bold" aria-hidden /> : <Island size={18} weight="fill" aria-hidden />} {vacationSaid(off, now)} <button type="button" className="btn small" onClick={() => setWork(p.id as PlanId, off.by === 'hand' ? 'auto' : 'on')}>{off.by === 'hand' ? 'Back to auto' : 'Work anyway'}</button></p>}
           <p className="ai-say">{paceWords(pace, now).long}.</p>
           {p.limits.length > 1 && <ul className="ai-more">{p.limits.filter((x) => x !== l).map((x) => <Small key={x.id} l={x} now={now} of={p.id} />)}</ul>}
           {appApart(p) && <p className="ai-old dim">{APART}</p>}

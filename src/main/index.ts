@@ -120,7 +120,7 @@ import { withNames } from '../shared/ai/round'
 import { USAGE_PAGE, planBars, type UsageId } from '../shared/usage'
 import { linesUnder } from '../shared/pet'
 import { makeHouseCost } from './housecost'
-import { nearMark, vacationIn, wolfOf } from '../shared/vacation'
+import { nearMark, vacationIn, wolfOf, workOf } from '../shared/vacation'
 import { makeAis } from './ais'
 import { aiReporter } from './aireport'
 import { sentTitles } from '../shared/aireport'
@@ -689,10 +689,10 @@ function boot() {
     gemini: geminiInAside,
     // Looked at once more after the last of it, or the bars would say for half an hour what was so in the middle.
     busy: () => {
-      const { on, lead, work } = engine.state.settings.team
+      const { on, lead } = engine.state.settings.team
       return [
         ...team.view().jobs.filter((j) => j.state === 'runs' || Date.now() - (j.endedAt ?? 0) < 6 * 60_000).map((j) => j.by),
-        ...(on ? [...typedTo].filter(([id, at]) => (id === lead ? nearMark(wolfNow()) : work[id] === 'auto') && Date.now() - at < 10 * 60_000).map(([id]) => id) : []),
+        ...(on ? [...typedTo].filter(([id, at]) => (id === lead ? nearMark(wolfNow()) : workOf(engine.state.settings.team, id) === 'auto') && Date.now() - at < 10 * 60_000).map(([id]) => id) : []),
       ]
     },
     wolf: () => {

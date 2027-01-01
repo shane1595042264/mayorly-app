@@ -995,18 +995,19 @@ export interface TeamSettings {
   lead: 'claude' | 'chatgpt'
   /** What each is for, in the person's words; empty, as it comes (`ROLE`). */
   roles: { claude: string; chatgpt: string; gemini: string }
-  /** What those on `auto` go by. */
+  /** The mode: what those on `auto` go by. */
   auto: TeamAuto
-  /** Who is given work. The lead's own counts once another one leads. */
+  /** Who is given work, each by itself. The lead's own counts once another one leads. */
   work: { claude: WorkMode; chatgpt: WorkMode; gemini: WorkMode }
 }
 /**
  * `balanced`: the lead works up to its limit, and each of the others for as long as its own plan is not past its mark, the
  * share of the week that is over. `wolf`, leader lone wolf: the lead works alone for as long as its own plan is not past its
- * mark, and only once it is do the others, as they do in `balanced`.
+ * mark, and only once it is do the others, as they do in `balanced`. `sweatshop`: nobody rests, each works until its plan
+ * has run out, whatever its mark says.
  */
-export type TeamAuto = 'balanced' | 'wolf'
-/** Whether one of the team is given work: `auto`, as `TeamAuto` has it; `on`, up to its limit; `off`, not at all. */
+export type TeamAuto = 'balanced' | 'wolf' | 'sweatshop'
+/** Whether one of the team is given work: `auto`, as the mode has it (`TeamAuto`); `on`, up to its limit; `off`, not at all. */
 export type WorkMode = 'auto' | 'on' | 'off'
 
 export interface Asker {

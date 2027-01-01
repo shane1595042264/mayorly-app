@@ -1313,6 +1313,21 @@ describe('the quick drawer', () => {
   })
 })
 
+describe('team settings', () => {
+  it('keeps the sweatshop through an update and a load, and makes an unknown mode balanced', () => {
+    const w = world()
+    for (const auto of ['balanced', 'wolf', 'sweatshop', 'unknown', null, 1]) {
+      const team = { ...w.s.settings.team, auto: auto as typeof w.s.settings.team.auto }
+      const want = auto === 'wolf' || auto === 'sweatshop' ? auto : 'balanced'
+      w.do({ type: 'settings/update', patch: { team } })
+      expect.soft(w.s.settings.team.auto, `update ${auto}`).toBe(want)
+      const saved = JSON.parse(JSON.stringify(w.s))
+      saved.settings.team.auto = auto
+      expect.soft(migrate(saved)!.settings.team.auto, `load ${auto}`).toBe(want)
+    }
+  })
+})
+
 describe('text size', () => {
   it('is per area, clamped, and stays with the machine', () => {
     const w = world()

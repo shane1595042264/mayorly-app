@@ -3,8 +3,9 @@ import { emptyState } from '../core/index'
 import { agyModels, codexModels, geminiModels, planUnknown, type PlanStatus } from './ai/plans'
 import {
   acpWork, claudeSession, claudeWork, claudeWorkArgs, codexSessions, codexWork, codexWorkArgs, folderWhy, goesRound, jobView, jobWords, teamModels, workChoice, teamSkill, mates, mateWords, roleOf, sessionLink, sortSessions, standing, standToolOf, standTools,
-  teamBrief, teamNews, teamNow, TEAM_TOOLS, whoNext, workMay, workPrompt, type TeamJob,
+  modeSays, teamBrief, teamNews, teamNow, TEAM_TOOLS, whoNext, workMay, workPrompt, type Stand, type TeamJob,
 } from './team'
+import { wolfOf } from './vacation'
 import type { PlanUsage, UsageView } from './usage'
 
 const NOW = Date.UTC(2026, 11, 26, 20)
@@ -61,11 +62,11 @@ describe('who is on vacation', () => {
     expect(whoNext([gemini, chatgpt], 'chatgpt')).toEqual(['gemini'])
   })
 
-  it('put to work by hand it goes on past its mark, up to its limit; sent on vacation it stays there', () => {
+  it('put to work by hand it goes on past its mark, up to its limit; turned off it stays off', () => {
     expect(all({ chatgpt: 'on' }, used('chatgpt', 81))[1]).toMatchObject({ stand: 'works', can: true })
     expect(all({ chatgpt: 'on' }, used('chatgpt', 100))[1]).toMatchObject({ stand: 'limit', can: false })
     expect(all({}, used('chatgpt', 100))[1]).toMatchObject({ stand: 'limit' })
-    for (const n of [1, 100]) expect(all({ chatgpt: 'off' }, used('chatgpt', n))[1]).toMatchObject({ stand: 'vacation', can: false, until: null, is: 'on vacation until it is put to work again' })
+    for (const n of [1, 100]) expect(all({ chatgpt: 'off' }, used('chatgpt', n))[1]).toMatchObject({ stand: 'vacation', can: false, until: null, is: 'off until it is turned on again' })
   })
 
   it('a conversation hears once of who stopped or began, and at its start only of who does not work', () => {
@@ -159,6 +160,117 @@ describe('leader lone wolf', () => {
     expect(b.indexOf('\n\n') + teamNow(all(75)).length).toBeLessThan(1_000)
     expect(b.length).toBeLessThan(2_000)
     expect(teamSkill(wolf, askers, 'node', 'team.cjs')).toContain('you are its lone wolf')
+  })
+})
+
+describe('what the screen says beside the modes', () => {
+  const askers = [{ id: 'gemini', on: true }, { id: 'chatgpt', on: true }, { id: 'claude', on: true }]
+  const said = (over: Partial<typeof team>, p: ReturnType<typeof plans>, ...u: PlanUsage[]) => {
+    const t = { ...team, ...over }
+    const view = usage(...u)
+    return modeSays(t, mates({ team: t, askers, plans: p, usage: view }, NOW, 'America/Chicago'), wolfOf(t, view, NOW), NOW, 'America/Chicago')
+  }
+  const by = (gemini: 'auto' | 'on' | 'off', chatgpt: 'auto' | 'on' | 'off') => ({ work: { ...team.work, gemini, chatgpt } })
+
+  it('with everybody set by hand that no mode counts, why, and how it does again', () => {
+    for (const auto of ['balanced', 'wolf', 'sweatshop'] as const) {
+      expect(said({ auto, ...by('on', 'on') }, plans())).toEqual({ idle: true, says: 'You set Gemini and ChatGPT to Works yourself, so no mode counts just now. Pick one and they go by it.' })
+      expect(said({ auto, ...by('on', 'off') }, plans())).toEqual({ idle: true, says: 'You set Gemini and ChatGPT yourself, so no mode counts just now. Pick one and Gemini goes by it.' })
+      expect(said({ auto, ...by('off', 'off') }, plans())).toEqual({ idle: true, says: 'You turned Gemini and ChatGPT off yourself, so no mode counts just now.' })
+      // One that cannot be asked here is no reason for the mode to count.
+      expect(said({ auto, ...by('auto', 'on') }, plans({ gemini: 'missing' }))).toEqual({ idle: true, says: 'You set ChatGPT to Works yourself, so no mode counts just now. Pick one and it goes by it.' })
+      for (const x of [by('auto', 'on'), by('off', 'auto'), by('auto', 'auto')]) expect(said({ auto, ...x }, plans()).idle).toBe(false)
+      expect(said({ auto, ...by('on', 'on') }, plans({ gemini: 'out', chatgpt: 'missing' })).idle).toBe(false)
+    }
+  })
+
+  it('in the sweatshop who works until when, alone who does and why, and of Balanced nothing, since each row says it', () => {
+    expect(said({ auto: 'sweatshop' }, plans()).says).toBe('Gemini and ChatGPT work until their plans have run out.')
+    expect(said({ auto: 'sweatshop', ...by('auto', 'off') }, plans()).says).toBe('Gemini works until its plan has run out.')
+    expect(said({ auto: 'wolf' }, plans(), used('claude', 40)).says).toBe('Claude works alone just now: 40% of its week is used, and its mark is at 70%.')
+    expect(said({ auto: 'wolf', ...by('auto', 'on') }, plans(), used('claude', 40)).says).toBe('Claude works alone just now but for ChatGPT, which you set to Works: 40% of its week is used, and its mark is at 70%.')
+    expect(said({ auto: 'wolf' }, plans(), used('claude', 81)).says).toBe('Claude is past its mark, so the others work too until tomorrow 8:04 AM: 81% of its week is used, and its mark is at 70%.')
+    expect(said({ auto: 'balanced' }, plans(), used('claude', 81), used('chatgpt', 81)).says).toBe('')
+  })
+})
+
+describe('the sweatshop', () => {
+  const askers = [{ id: 'gemini', on: true }, { id: 'chatgpt', on: true }, { id: 'claude', on: true }]
+  const sweatshop = { ...team, auto: 'sweatshop' as const }
+  const all = (t: typeof team = sweatshop, ...u: PlanUsage[]) => mates({ team: t, askers, plans: plans(), usage: usage(...u) }, NOW, 'America/Chicago')
+
+  it('auto works nonstop past its mark even when the lead is under, and unavailable ones stay away', () => {
+    const u = usage(used('claude', 1), used('gemini', 99), used('chatgpt', 99))
+    const both = mates({ team: sweatshop, askers, plans: plans(), usage: u }, NOW)
+    expect(both.map((m) => [m.id, m.mode, m.stand, m.can, m.until])).toEqual([['gemini', 'auto', 'nonstop', true, null], ['chatgpt', 'auto', 'nonstop', true, null]])
+    for (const auto of ['balanced', 'wolf', 'sweatshop'] as const) {
+      const ready = mates({ team: { ...team, auto }, askers, plans: plans(), usage: usage(used('claude', 81), used('gemini', 20), used('chatgpt', 20)) }, NOW)
+      expect(ready.map((m) => [m.stand, m.can])).toEqual(Array(2).fill([auto === 'sweatshop' ? 'nonstop' : 'works', true]))
+    }
+    const away = mates({ team: sweatshop, askers, plans: plans({ gemini: 'out', chatgpt: 'missing' }), usage: u }, NOW)
+    expect(away.map((m) => [m.id, m.stand, m.can])).toEqual([['gemini', 'away', false], ['chatgpt', 'away', false]])
+  })
+
+  it('only a spent limit or being turned off stops one, and a limit stops it until its reset', () => {
+    const week = used('chatgpt', 100)
+    const five = used('chatgpt', 99)
+    five.limits.push({ id: '5h', name: '5 hours', used: 100, resetsAt: NOW + 2 * H, windowMs: 5 * H, main: false })
+    for (const p of [week, five]) {
+      const until = p.limits.find((l) => l.used === 100)!.resetsAt!
+      const s = { team: sweatshop, askers, plans: plans(), usage: usage(used('gemini', 99), p) }
+      for (const now of [NOW, until - 1]) expect(mates(s, now)[1]).toMatchObject({ stand: 'limit', can: false, until })
+      expect(mates(s, until)[1]).toMatchObject({ stand: 'nonstop', can: true, until: null })
+      const off = { ...s, team: { ...sweatshop, work: { ...team.work, chatgpt: 'off' as const } } }
+      for (const now of [NOW, until]) expect(mates(off, now)[1]).toMatchObject({ stand: 'vacation', can: false, until: null, is: 'off until it is turned on again' })
+    }
+    const before = all(sweatshop, used('gemini', 20), used('chatgpt', 99))
+    const after = all(sweatshop, used('gemini', 20), week)
+    expect(after[0]).toMatchObject({ stand: 'nonstop', can: true })
+    expect(teamNews(standing(before), after)).toBe('ChatGPT is at its limit until Monday 4 PM. Give it nothing until then. Gemini works.')
+  })
+
+  it('an open conversation hears that everybody works until their plans run out, once, with one or two on the team', () => {
+    const u = [used('claude', 40), used('gemini', 20), used('chatgpt', 81)]
+    const before = all(team, ...u)
+    const after = all(sweatshop, ...u)
+    const says = 'Gemini and ChatGPT work until their plans have run out, whatever the marks say. Keep them busy.'
+    expect(before.map((m) => m.stand)).toEqual(['works', 'vacation'])
+    expect(teamNews(standing(before), after)).toBe(says)
+    expect(teamNews(standing(before.slice(0, 1)), after.slice(0, 1))).toBe('Gemini works until its plan has run out, whatever its mark says. Keep it busy.')
+    expect(teamNews(standing(all({ ...team, auto: 'wolf' }, ...u)), after)).toBe(`You no longer work alone: hand every piece another can do to it. ${says}`)
+    expect(teamNews(standing(after), after)).toBe('')
+    expect(teamNews(standing(after), all(sweatshop, used('gemini', 24), used('chatgpt', 99)))).toBe('')
+  })
+
+  it('going back to balanced tells who rests again without saying that one still working is back', () => {
+    const u = [used('gemini', 20), used('chatgpt', 81)]
+    const says = teamNews(standing(all(sweatshop, ...u)), all(team, ...u))
+    expect(says).toBe('Gemini works, and rests again once its plan is past its mark. ChatGPT is on vacation until tomorrow 8:04 AM: 81% of its week is used, and its mark is at 70%. Give it nothing until then.')
+    expect(says).not.toContain('is back to work')
+  })
+
+  it('names every stand for every AI within 64 letters and finds whose tool it is', () => {
+    expect(standTools(all()).map((t) => t.name)).toEqual(['gemini_works_until_its_plan_runs_out', 'chatgpt_works_until_its_plan_runs_out'])
+    const stands: Stand[] = ['works', 'nonstop', 'waits', 'vacation', 'limit', 'away']
+    for (const id of ['claude', 'chatgpt', 'gemini'] as const) {
+      const tools = standTools(stands.map((stand) => ({ ...all()[0], id, stand })))
+      expect(new Set(tools.map((t) => t.name)).size).toBe(stands.length)
+      for (const { name } of tools) {
+        expect(`mcp__mayorly-team__${name}`.length, name).toBeLessThanOrEqual(64)
+        expect(standToolOf(name), name).toBe(id)
+      }
+    }
+  })
+
+  it('each mode fits its default team brief in 2000 characters and the sweatshop tells it to keep everybody busy', () => {
+    for (const auto of ['balanced', 'wolf', 'sweatshop'] as const) {
+      const b = teamBrief({ ...team, auto }, askers)
+      expect.soft(b.length, auto).toBeLessThanOrEqual(2_000)
+      if (auto === 'sweatshop') {
+        expect(b).toContain('nobody rests')
+        expect(b).toContain('keep everybody busy')
+      }
+    }
   })
 })
 

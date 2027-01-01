@@ -1,12 +1,12 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { ArrowsClockwise, CaretRight, Check, Hourglass, Island, PawPrint, Play, PushPin, Scales, Stop, Warning, X, type Icon } from '@phosphor-icons/react'
+import { ArrowsClockwise, CaretRight, Check, Factory, Hourglass, Island, PawPrint, Play, Power, PushPin, Scales, Stop, Warning, X, type Icon } from '@phosphor-icons/react'
 import type { MayorlyState, TeamAuto, TeamSettings, WorkMode } from '@core/index'
 import { PLAN_IDS, PLAN_NAME, type PlanId } from '../../../shared/ai/plans'
 import type { AskWho } from '../../../shared/ask'
-import { LEADS, mates, ROLE, wroteWords, type AiSession, type JobView, type LeadId, type Mate, type Stand, type TeamState, type TeamView } from '../../../shared/team'
+import { LEADS, mates, modeSays, ROLE, wroteWords, type AiSession, type JobView, type LeadId, type Mate, type Stand, type TeamState, type TeamView } from '../../../shared/team'
 import { isEnter } from '../../../shared/ime'
 import { howLong, spentUntil, whenOf, type UsageView } from '../../../shared/usage'
-import { markWords, wolfOf, type Wolf } from '../../../shared/vacation'
+import { teamBy, wolfOf } from '../../../shared/vacation'
 import { bridge } from '../bridge'
 import { Hint } from '../lib/Hint'
 import { field } from '../lib/letters'
@@ -61,7 +61,7 @@ export function Team({ s, who, usage, v, now }: { s: MayorlyState; who: AskWho; 
     <section className="ai-order ai-team" aria-label="Orchestrator mode">
       <header>
         <h3>Orchestrator mode <PremiumTag /></h3>
-        <p>{t.on ? `Tell ${PLAN_NAME[t.lead]} what you want, in its own app. ${t.auto === 'wolf' ? 'It does the work itself, and has the others help once it is past its mark.' : 'It plans, hands the work to the others on their plans, and checks what comes back.'}` : 'You talk to one AI. It plans, and the others do the work on the plans you pay for, so its own usage lasts.'}</p>
+        <p>{t.on ? `Tell ${PLAN_NAME[t.lead]} what you want, in its own app. ${LEADS_BY[t.auto]}` : 'You talk to one AI. It plans, and the others do the work on the plans you pay for, so its own usage lasts.'}</p>
         {!locked && <Box scope="team" label={t.on ? 'On' : 'Off'} value={t.on} onChange={(on) => set({ on })} />}
       </header>
       {locked && <PremiumNote part="team" />}
@@ -74,7 +74,7 @@ export function Team({ s, who, usage, v, now }: { s: MayorlyState; who: AskWho; 
             </div>
             <Ready v={v} lead={t.lead} />
           </div>
-          <AutoBy t={t} wolf={wolfOf(t, usage, now)} now={now} set={(auto) => set({ auto })} />
+          <Mode t={t} says={modeSays(t, all, wolfOf(t, usage, now), now)} set={(mode) => set(teamBy(t, mode))} />
           {spent !== null && (
             <p className="ai-picked"><Warning size={15} aria-hidden /> {PLAN_NAME[t.lead]} is at its limit until {whenOf(spent, now)}. <button type="button" className="btn small" onClick={() => set({ lead: other })}>Let {PLAN_NAME[other]} lead</button></p>
           )}
@@ -85,15 +85,15 @@ export function Team({ s, who, usage, v, now }: { s: MayorlyState; who: AskWho; 
                 <AskerMark id={m.id} size={18} />
                 <b>{PLAN_NAME[m.id]}</b>
                 <Role key={`${m.id}:${t.roles[m.id]}`} id={m.id} value={t.roles[m.id]} set={(role) => set({ roles: { ...t.roles, [m.id]: role } })} />
-                <Stands m={m} />
+                <Stands m={m} busy={v.jobs.some((j) => j.by === m.id && j.state === 'runs')} />
                 {m.stand === 'away' ? who.plans.filter((p) => p.id === m.id).map((p) => <SetUp key={p.id} p={p} />)
                   : <Works m={m} t={t} set={(work) => set({ work: { ...t.work, [m.id]: work } })} />}
               </li>
             ))}
             {!all.length && <li className="dim">Nobody else is on in the list above, so it does all the work itself.</li>}
           </ul>
-          <p className="ai-order-foot dim">The mark of a plan is the flag on its bar: how much of the week is over. Works and Vacation count whatever the marks say. Sessions that are open already hear of a change at once.</p>
-          <p className="ai-order-foot dim">Work goes to the one whose role fits, else down this list, which is the order of your AIs above. One that reaches its limit hands on to the next.</p>
+          <p className="ai-order-foot dim">The mode goes for everybody on Auto. Works and Off are your own word for one of them and count before it: picking a mode ends Works, while Off stays until you change it. Sessions that are open hear of a change at once.</p>
+          <p className="ai-order-foot dim">Work goes to the one whose role fits, else down this list, and on to the next when a plan runs out. The mark of a plan is the flag on its bar: how much of the week is over.</p>
         </>
       )}
       {(t.on || v.jobs.length > 0) && <Jobs jobs={v.jobs} now={now} />}
@@ -107,52 +107,59 @@ function Ready({ v, lead }: { v: TeamView; lead: LeadId }) {
   return <span className="ai-one-is" role="status"><ArrowsClockwise size={14} className="ai-turns" aria-hidden /> Setting it up</span>
 }
 
-/** The two ways, and what each comes to; `who` leads. */
+/** What the lead does in each mode, under the title. */
+const LEADS_BY: Record<TeamAuto, string> = {
+  balanced: 'It plans, hands the work to the others on their plans, and checks what comes back.',
+  wolf: 'It does the work itself, and has the others help once it is past its mark.',
+  sweatshop: 'It keeps everybody busy until every plan has run out, and checks what comes back.',
+}
+/** The three modes, and what each comes to; `who` leads. */
 const AUTO: { id: TeamAuto; label: string; icon: Icon; says: (who: string) => string }[] = [
   { id: 'balanced', label: 'Balanced', icon: Scales, says: (who) => `${who} always works, up to its limit. The others work too while they are under their own mark, and rest once they are past it. All your plans get used, side by side.` },
   { id: 'wolf', label: 'Leader lone wolf', icon: PawPrint, says: (who) => `${who} works alone while it is under its mark, so as much of its plan is used as can be. Once it is past the mark the others help out, until the mark has caught up with ${who}.` },
+  { id: 'sweatshop', label: 'Sweatshop', icon: Factory, says: (who) => `Nobody rests, whatever the marks say. Every AI gets work until its plan has run out, and then the next one goes on. Only one you turned off stays out. ${who} still plans and checks.` },
 ]
-/** What those on Auto go by, each way explained as one points at it, and how a lone wolf stands just now. */
-function AutoBy({ t, wolf, now, set }: { t: TeamSettings; wolf: Wolf | null; now: number; set: (auto: TeamAuto) => void }) {
-  const who = PLAN_NAME[t.lead]
+/** The mode, each explained as one points at it, and what it comes to just now. With everybody set by hand none is lit, and picking one, the same one too, has them go by it. */
+function Mode({ t, says: { idle, says }, set }: { t: TeamSettings; says: { idle: boolean; says: string }; set: (mode: TeamAuto) => void }) {
   return (
     <div className="ai-lead">
-      <span className="dim">Auto</span>
+      <span className="dim">Mode</span>
       <span className="ai-works">
-        <span className="seg" role="radiogroup" aria-label="What Auto goes by" {...field('')}>
-          {AUTO.map(({ id, label, icon: I, says }) => (
-            <Hint key={id} title={label} text={says(who)}>
-              <button type="button" role="radio" aria-checked={t.auto === id} className={t.auto === id ? 'on' : ''} onClick={() => t.auto !== id && set(id)}><I size={16} weight="fill" aria-hidden /> {label}</button>
+        <span className="seg" role="radiogroup" aria-label="Mode" {...field('')}>
+          {AUTO.map(({ id, label, icon: I, says: how }) => ({ id, label, I, how, is: t.auto === id && !idle })).map(({ id, label, I, how, is }) => (
+            <Hint key={id} title={label} text={how(PLAN_NAME[t.lead])}>
+              <button type="button" role="radio" aria-checked={is} className={is ? 'on' : ''} onClick={() => !is && set(id)}><I size={16} weight="fill" aria-hidden /> {label}</button>
             </Hint>
           ))}
         </span>
         <KeyMark knob="team.auto" />
       </span>
-      {wolf && (
-        <span className="ai-one-is" role="status">
-          {wolf.alone ? `${who} works alone just now: ${markWords(wolf, 'its')}.`
-            : wolf.used !== null && wolf.mark !== null && wolf.used > wolf.mark ? `${who} is past its mark, so the others work too until ${whenOf(wolf.until!, now)}: ${markWords(wolf, 'its')}.`
-              : `The others work while ${who} is at its limit.`}
-        </span>
-      )}
+      {says && <span className="ai-one-is" role="status">{says}</span>}
     </div>
   )
 }
 
-const STANDS: Record<Stand, Icon> = { works: Check, waits: PawPrint, vacation: Island, limit: Hourglass, away: Warning }
-/** Whether it is given work, and why not. */
-function Stands({ m }: { m: Mate }) {
-  const I = STANDS[m.stand]
-  const atIt = m.stand === 'works'
-  const [short, why] = atIt ? [m.mode === 'on' ? 'Works, whatever the marks say' : 'Works', m.brief] : [m.brief, m.why]
-  return <span className={`ai-stand is-${m.stand}`}><I size={16} weight={atIt ? 'bold' : 'fill'} aria-hidden /><span><b>{short[0].toUpperCase()}{short.slice(1)}</b>{why && <span>{why}</span>}</span></span>
+const STANDS: Record<Stand, Icon> = { works: Check, nonstop: Factory, waits: PawPrint, vacation: Island, limit: Hourglass, away: Warning }
+/** Whether it is given work, and why not; `busy`: it is on something, which it does to the end whatever was said since. */
+function Stands({ m, busy }: { m: Mate; busy: boolean }) {
+  const off = m.stand === 'vacation' && m.mode === 'off'
+  const I = off ? Power : STANDS[m.stand]
+  const thin = off || m.stand === 'works'
+  const [short, why] = m.can ? [m.mode === 'on' ? 'Works, set by you' : m.stand === 'nonstop' ? 'Works until it runs out' : 'Works', m.brief] : [off ? 'Off, set by you' : m.brief, busy ? 'Finishes what it is on first' : m.why]
+  return <span className={`ai-stand is-${m.stand}`}><I size={16} weight={thin ? 'bold' : 'fill'} aria-hidden /><span><b>{short[0].toUpperCase()}{short.slice(1)}</b>{why && <span>{why}</span>}</span></span>
+}
+/** What one on Auto does in each mode. */
+const BY_MODE: Record<TeamAuto, (who: string, lead: string) => string> = {
+  balanced: (who) => `${who} works while it is under its mark, and rests once it is past it.`,
+  wolf: (who, lead) => `${who} waits while ${lead} works alone. After that it works while it is under its own mark.`,
+  sweatshop: (who) => `${who} works until its plan has run out.`,
 }
 const MODES: [WorkMode, string, (who: string, t: TeamSettings) => string][] = [
-  ['auto', 'Auto', (who, t) => (t.auto === 'wolf' ? `${who} waits while ${PLAN_NAME[t.lead]} works alone. After that it works while it is under its own mark.` : `${who} works while it is under its mark, and rests once it is past it.`)],
-  ['on', 'Works', (who) => `${who} works up to its limit, whatever the marks say.`],
-  ['off', 'Vacation', (who) => `${who} gets no work until you say otherwise.`],
+  ['auto', 'Auto', (who, t) => `Goes by the mode above. ${BY_MODE[t.auto](who, PLAN_NAME[t.lead])}`],
+  ['on', 'Works', (who) => `${who} works until its plan has run out, whatever the mode says. Picking a mode ends that.`],
+  ['off', 'Off', (who) => `${who} gets no work, whatever the mode says, until you press Auto or Works.`],
 ]
-/** By the marks, or as somebody wants it now: one key goes from each to the next. */
+/** By the mode, or as somebody wants it now: one key goes from each to the next. */
 function Works({ m, t, set }: { m: Mate; t: TeamSettings; set: (work: WorkMode) => void }) {
   const name = PLAN_NAME[m.id]
   return (

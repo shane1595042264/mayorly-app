@@ -1,5 +1,5 @@
 import type { Calendar, HoursWindow } from './model'
-import type { Asker, AutoSwitchRules, HotkeyAction, MayorlyState, RuleHotkey, Settings } from './model'
+import type { Asker, AutoSwitchRules, HotkeyAction, MayorlyState, RuleHotkey, Settings, TeamSettings } from './model'
 import { DEFAULT_ALARMS, sanitiseAlarms } from './alarms'
 import { blockedFrom } from './blocked'
 import { focusFromLog, housed, reconcileTomatoes, settleCouch, settleLegacyCoins, untangle } from './accounting'
@@ -9,6 +9,7 @@ import { REMINDERS } from './reminders-settings'
 import { mergeEars } from './ears'
 import { factsOf, released } from './facts'
 import { filesOf } from './files'
+import { cut } from './format'
 import { talkOf } from './talk'
 import { cleanHere, isGroup } from './scope'
 import { cleanSections, rankOf } from './sections'
@@ -83,6 +84,17 @@ export const RULE_NAME: Record<keyof AutoSwitchRules, string> = {
   streamMute: 'Muting the streams you leave',
   leaguePlay: 'Auto switch to League when you play',
   bg3Loading: "Auto switch on Baldur's Gate 3 loading screens",
+}
+
+/** Orchestrator mode as it is kept; off unless somebody turned it on. A mode or a word this version does not know is the usual one. */
+export function teamOf(x: unknown): TeamSettings {
+  const t = (x && typeof x === 'object' ? x : {}) as Partial<TeamSettings>
+  const role = (id: keyof TeamSettings['roles']) => (typeof t.roles?.[id] === 'string' ? cut(t.roles[id], 200) : '')
+  const work = (id: keyof TeamSettings['work']) => (t.work?.[id] === 'on' || t.work?.[id] === 'off' ? t.work[id] : 'auto')
+  return {
+    on: t.on === true, lead: t.lead === 'chatgpt' ? 'chatgpt' : 'claude',
+    roles: { claude: role('claude'), chatgpt: role('chatgpt'), gemini: role('gemini') }, auto: t.auto === 'wolf' || t.auto === 'sweatshop' ? t.auto : 'balanced', work: { claude: work('claude'), chatgpt: work('chatgpt'), gemini: work('gemini') },
+  }
 }
 
 /**
@@ -273,7 +285,7 @@ export function migrate(raw: unknown): MayorlyState | null {
     leisure: (x.leisure ?? []).map((it) => ({ ...it, ...filesOf(it), cues: Array.isArray(it.cues) ? it.cues : [] })),
     entries: released((x.entries ?? []).map((e) => ({ ...e, ...factsOf(e), ...rankOf(e), ...filesOf(e), ...talkOf(e), tomatoes: Number.isFinite(e.tomatoes) ? e.tomatoes : 0 }))),
     trash: (Array.isArray(x.trash) ? x.trash : []).filter((t) => t && typeof t.id === 'string' && Number.isFinite(t.deletedAt)).map((t) => ({ ...t, ...rankOf(t), ...filesOf(t), ...talkOf(t), tomatoes: Number.isFinite(t.tomatoes) ? t.tomatoes : 0 })),
-    settings: { ...base.settings, ...x.settings, autoSwitch: autoSwitchOf(x.settings), alarms: sanitiseAlarms(x.settings?.alarms), hotkeys: hotkeysOf(x.settings?.hotkeys), immersive: { ...base.settings.immersive, ...x.settings?.immersive }, eyes: { ...base.settings.eyes, tell: x.settings?.eyes?.on !== true, ...x.settings?.eyes }, tips: { ...base.settings.tips, ...x.settings?.tips }, calendar: blockedFrom({ ...base.settings.calendar, ...x.settings?.calendar }), clerk: { ...base.settings.clerk, ...x.settings?.clerk, allow: { ...base.settings.clerk.allow, ...x.settings?.clerk?.allow } }, chores: { ...base.settings.chores, ...x.settings?.chores }, voice: small(inOrder(asksAll({ ...base.settings.voice, ...x.settings?.voice }, !x.settings?.voice?.askers), !x.settings?.voice?.askBy)) },
+    settings: { ...base.settings, ...x.settings, autoSwitch: autoSwitchOf(x.settings), alarms: sanitiseAlarms(x.settings?.alarms), hotkeys: hotkeysOf(x.settings?.hotkeys), immersive: { ...base.settings.immersive, ...x.settings?.immersive }, eyes: { ...base.settings.eyes, tell: x.settings?.eyes?.on !== true, ...x.settings?.eyes }, tips: { ...base.settings.tips, ...x.settings?.tips }, calendar: blockedFrom({ ...base.settings.calendar, ...x.settings?.calendar }), clerk: { ...base.settings.clerk, ...x.settings?.clerk, allow: { ...base.settings.clerk.allow, ...x.settings?.clerk?.allow } }, chores: { ...base.settings.chores, ...x.settings?.chores }, team: teamOf(x.settings?.team), voice: small(inOrder(asksAll({ ...base.settings.voice, ...x.settings?.voice }, !x.settings?.voice?.askers), !x.settings?.voice?.askBy)) },
     calendar: { ...emptyCalendar(), ...x.calendar },
     recipes: Array.isArray(x.recipes) ? x.recipes : [],
     chores: cleanChores(x.chores).map((c) => withRoutine(c, undefined, x.settings?.calendar?.tz ?? '')),

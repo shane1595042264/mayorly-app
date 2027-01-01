@@ -302,7 +302,7 @@ describe('who works', () => {
     let work: TeamSettings['work'] = { claude: 'auto', chatgpt: 'on', gemini: 'off' }
     const t = make({}, { team: () => settings({ work }), usage: () => view(plan('chatgpt', 80, 70), plan('gemini', 1, 70)) })
     const ask = await door(t)
-    expect((await ask('delegate', { title: 'Look', task: 'Look it up.', folder: project, to: 'gemini' })).text).toMatch(/^\[w1\] ChatGPT has started on it\. Not Gemini, which is on vacation until it is put to work again\./)
+    expect((await ask('delegate', { title: 'Look', task: 'Look it up.', folder: project, to: 'gemini' })).text).toMatch(/^\[w1\] ChatGPT has started on it\. Not Gemini, which is off until it is turned on again\./)
     await ask('check')
     work = { ...work, chatgpt: 'auto' }
     expect((await ask('delegate', { title: 'More', task: 'More.', folder: project })).bad).toBe(true)
@@ -384,10 +384,10 @@ describe('who works', () => {
   })
 })
 
+const WEEK = 168 * 3_600_000
+const plan = (id: PlanUsage['id'], used: number, over: number, at = Date.now()): PlanUsage => ({ id, is: 'ready', plan: 'Pro', key: 'pro', at, limits: [{ id: 'week', name: 'Week', used, resetsAt: at + WEEK * (1 - over / 100), windowMs: WEEK, main: true }] })
+const view = (...plans: PlanUsage[]): UsageView => ({ plans, spells: null, reading: [] })
 describe('leader lone wolf', () => {
-  const WEEK = 168 * 3_600_000
-  const plan = (id: PlanUsage['id'], used: number, over: number, at = Date.now()): PlanUsage => ({ id, is: 'ready', plan: 'Pro', key: 'pro', at, limits: [{ id: 'week', name: 'Week', used, resetsAt: at + WEEK * (1 - over / 100), windowMs: WEEK, main: true }] })
-  const view = (...plans: PlanUsage[]): UsageView => ({ plans, spells: null, reading: [] })
   const wolf = (over: Partial<TeamSettings> = {}) => settings({ auto: 'wolf', ...over })
   const door = async (t: ReturnType<typeof make>) => {
     await t.team.settle()
@@ -466,6 +466,31 @@ describe('leader lone wolf', () => {
     auto = 'wolf'
     await t.team.settle()
     expect(readFileSync(t.at.script, 'utf8')).toContain('you are its lone wolf')
+  })
+})
+
+describe('sweatshop', () => {
+  it('one that is past its mark is given work all the same, and a conversation that is open hears there and then that nobody rests', async () => {
+    let auto: TeamSettings['auto'] = 'balanced'
+    const t = make({}, { team: () => settings({ auto }), usage: () => view(plan('claude', 16, 39), plan('gemini', 10, 70), plan('chatgpt', 80, 70)) })
+    const l = await lead(t)
+    await l.call('initialize', { protocolVersion: '2025-06-18' })
+    const names = async () => ((await l.call('tools/list')).result.tools as { name: string }[]).map((x) => x.name).slice(5)
+    expect(await names()).toEqual(['gemini_works', 'chatgpt_is_on_vacation'])
+    const heard = l.note()
+    auto = 'sweatshop'
+    t.team.stand()
+    await heard
+    expect(await names()).toEqual(['gemini_works_until_its_plan_runs_out', 'chatgpt_works_until_its_plan_runs_out'])
+    const ask = async (name: string, args: object = {}, who = '') => (await t.team.door(readFileSync(t.at.key, 'utf8'), JSON.stringify({ name, args, who })))!
+    expect((await ask('delegate', { title: 'Build', task: 'Build it.', folder: project, to: 'chatgpt' })).text).toMatch(/^\[w1\] ChatGPT has started on it\./)
+    expect((await ask('news', {}, 'B')).text).toBe('Orchestrator mode in Mayorly: Gemini and ChatGPT work until their plans have run out, whatever the marks say. Keep them busy.')
+  })
+
+  it('what the lead is told says so from then on', async () => {
+    const t = make({}, { team: () => settings({ auto: 'sweatshop' }) })
+    await t.team.settle()
+    expect(readFileSync(t.at.script, 'utf8')).toContain('as a sweatshop: nobody rests')
   })
 })
 
