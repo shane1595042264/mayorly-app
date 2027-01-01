@@ -60,7 +60,10 @@ export interface PremiumStatusConfig {
   graceMs: number
 }
 
-/** All that the admin's page shows, by UTC days. */
+/**
+ * All that the admin's page shows, by UTC days. What was used before anybody counted by the day (`before`) stands on the first
+ * of its month: it is in that month and in all there is, and on no day, or on that first it would be taken for today's.
+ */
 export async function readAdminCosts(provider: AiProvider | null, key: AdminCosts['key'], premiumCfg: PremiumStatusConfig, now = Date.now()): Promise<AdminCosts> {
   const today = utcDay(now)
   const month = today.slice(0, 7)
@@ -79,8 +82,8 @@ export async function readAdminCosts(provider: AiProvider | null, key: AdminCost
       since: string | null
     }>(
       `SELECT
-         coalesce(sum(micro) FILTER (WHERE day = $1::date), 0)::bigint AS today_micro,
-         coalesce(sum(uses) FILTER (WHERE day = $1::date), 0)::integer AS today_uses,
+         coalesce(sum(micro) FILTER (WHERE day = $1::date AND kind <> 'before'), 0)::bigint AS today_micro,
+         coalesce(sum(uses) FILTER (WHERE day = $1::date AND kind <> 'before'), 0)::integer AS today_uses,
          coalesce(sum(micro) FILTER (WHERE day >= $2::date AND day < ($2::date + interval '1 month')), 0)::bigint AS month_micro,
          coalesce(sum(uses) FILTER (WHERE day >= $2::date AND day < ($2::date + interval '1 month')), 0)::integer AS month_uses,
          coalesce(sum(micro), 0)::bigint AS total_micro,

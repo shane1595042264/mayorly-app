@@ -8,7 +8,7 @@ vi.mock('./db.js', () => import('./test/db.js'))
 
 const { app } = await import('./app.js')
 const { issueToken } = await import('./auth.js')
-const { FREE_SEARCHES, SEARCH_COST, recordHouseCost, utcDay } = await import('./costs.js')
+const { FREE_SEARCHES, SEARCH_COST, readAdminCosts, recordHouseCost, utcDay } = await import('./costs.js')
 const { pool } = await import('./db.js')
 const { houseAnswers, houseReads } = await import('./house.js')
 const { BASE, makeUser } = await import('./test/flow.js')
@@ -235,5 +235,18 @@ describe('house AI cost tracking and /admin/costs', () => {
     vi.stubEnv('GEMINI_API_KEY', '')
     const none = (await (await app.request(`${BASE}/admin/costs`, { headers: { Authorization: `Bearer ${adminToken}` } })).json()) as AdminCosts
     expect(none.provider).toBeNull()
+  })
+
+  it('on the first of a month counts nothing as today that was used before it counted by the day, nor the month before as this one', async () => {
+    await pool.query(
+      `INSERT INTO house_days (day, model, kind, uses, input, output, searches, micro) VALUES
+         ('2031-03-01', '', 'before', 10, 0, 0, 0, 50000),
+         ('2031-02-28', 'gemini-2.5-flash-lite', 'lines', 4, 400, 80, 0, 12000),
+         ('2031-03-01', 'gemini-2.5-flash', 'questions', 2, 200, 100, 1, 30000)`,
+    )
+    const c = await readAdminCosts('gemini', { is: 'in', said: null }, { sale: 'off', said: null, cents: 0, goodStatuses: ['active'], graceMs: 0 }, Date.UTC(2031, 2, 1, 0, 5))
+    expect([c.today, c.month, c.total]).toEqual([{ micro: 30000, uses: 2 }, { micro: 80000, uses: 12 }, { micro: 92000, uses: 16 }])
+    expect(c.days).toEqual([{ day: '2031-02-28', micro: 12000, uses: 4 }, { day: '2031-03-01', micro: 30000, uses: 2 }])
+    expect(c.by.map((x) => x.kind)).toEqual(['before', 'questions'])
   })
 })
