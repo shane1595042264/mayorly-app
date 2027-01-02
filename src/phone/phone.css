@@ -128,7 +128,9 @@ h1, h2, h3, p { margin: 0; }
 
 /* ------------------------------------------------------------------ the desk */
 
-.dial { padding: 18px 0 20px; }
+/* The clock and what it runs for are one card: the block's bar is the line between the two. */
+.now { margin-top: 10px; border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+.dial { padding: 15px 20px 0; }
 .phase { font-size: calc(15 * var(--px)); color: var(--muted); display: flex; gap: 8px; align-items: center; min-height: 22px; }
 .clock {
   font-family: var(--display);
@@ -137,15 +139,17 @@ h1, h2, h3, p { margin: 0; }
   line-height: 0.92;
   letter-spacing: -0.015em;
   font-variant-numeric: tabular-nums;
-  margin: 6px 0 14px;
+  margin: 7px 0 9px;
   transition: color 200ms;
 }
+/* An hour and more has two digits more, which have to stay in the card as well. */
+.clock.is-long { font-size: clamp(74px, 25vw, 118px); }
 .clock.dim { color: var(--muted); }
-.track { height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
-.track > i { display: block; height: 100%; background: var(--fill); border-radius: 2px; transition: width 900ms linear; }
+.track { height: 4px; margin: 0 -20px; background: var(--raised); overflow: hidden; }
+.track > i { display: block; height: 100%; background: var(--fill); border-radius: 0 2px 2px 0; transition: width 900ms linear; }
 .track.rest > i { background: var(--muted); }
 .track.still > i { background: var(--meta); }
-.sub { font-size: calc(14 * var(--px)); color: var(--meta); margin-top: 10px; min-height: 20px; }
+.sub { font-size: calc(14 * var(--px)); color: var(--meta); min-height: 20px; margin-bottom: 13px; }
 
 .task {
   display: grid;
@@ -153,12 +157,12 @@ h1, h2, h3, p { margin: 0; }
   align-items: center;
   gap: 4px 12px;
   width: 100%;
-  padding: 18px 18px 18px 20px;
-  border-radius: var(--r-card);
-  background: var(--surface);
+  padding: 15px 18px 15px 20px;
   transition: background 120ms;
 }
 .task:active { background: var(--raised); }
+/* All of it is inside the card, and so is the ring of the one that has the focus. */
+.now > button:focus-visible { outline-offset: -3px; border-radius: calc(var(--r-card) - 3px); }
 .task-body { grid-column: 1; display: grid; gap: 4px; min-width: 0; }
 .task .caret { grid-row: 1 / span 3; grid-column: 2; color: var(--meta); }
 .ledger-line { display: flex; align-items: center; gap: 8px; font-size: calc(14 * var(--px)); color: var(--muted); min-width: 0; }
@@ -532,8 +536,8 @@ body:has(.toast) .screen, body.toasted .screen { padding-bottom: 96px; }
 /* Round 10 fixes */
 /* A ring of the ground colour around the toast, so nothing under it peeks out at its edges. */
 .toast { box-shadow: 0 0 0 10px var(--ground), 0 10px 30px rgb(0 0 0 / 0.5); }
-/* The card is as tall for a one-line title as for two, so the controls under it never move. */
-.task-body { min-height: 112px; }
+/* The card is as tall for a one-line title as for two, started or not, so the controls under it never move. */
+.task-body { min-height: calc(8px + 104 * var(--px)); align-content: center; }
 /* Capture's note keeps one height whether it holds the hint or what was just filed. */
 .capture-note { min-height: 4.8em; }
 /* A tomato count in a list carries the tomato, as on the desk. */
@@ -1072,8 +1076,13 @@ body:has(.toast) .cal-scroll, body.toasted .cal-scroll { padding-bottom: 110px; 
 .swipe-acts button + button:not(.is-danger) { border-left: 0; }
 .swipe-acts .is-danger { background: var(--press); }
 /* Words as wide as the row squash as a row does, not as a button. */
-.chore-open.juice-press, .task-more.juice-press { scale: 0.985; }
-.chore-open.juice-release, .task-more.juice-release { animation-name: juice-release-cal; animation-duration: 320ms; }
+.chore-open.juice-press { scale: 0.985; }
+.chore-open.juice-release { animation-name: juice-release-cal; animation-duration: 320ms; }
+/* What fills the Desk's card from edge to edge stays there, and what is written in it gives. */
+.now > .juice-press { scale: none; }
+.now > .juice-release { animation: none; }
+.now > button > * { transition: scale 140ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.now > .juice-press > * { scale: 0.98; }
 
 /* Tomatoes keep their own colour; the ledger's is the circle's. */
 .swipe .chore-line .row-end b { color: var(--accent); font-size: calc(14 * var(--px)); }
@@ -1085,9 +1094,10 @@ body:has(.toast) .cal-scroll, body.toasted .cal-scroll { padding-bottom: 110px; 
 .mark svg { flex: none; margin: 0 !important; }
 .mark.is-late { color: var(--muted); }
 
-/* The line under the Desk's card that opens the task on it: one card with it, in two parts. */
-.task.has-more { padding-bottom: 8px; border-radius: var(--r-card) var(--r-card) 6px 6px; }
-.task-more { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; margin-top: 2px; padding: 8px 18px 8px 20px; border-radius: 6px 6px var(--r-card) var(--r-card); background: var(--surface); color: var(--muted); font-size: calc(15 * var(--px)); transition: background 120ms; }
+/* The Desk's card has a line at its foot that opens the task on it. */
+.task.has-more { padding-bottom: 6px; }
+.task-more { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 8px 18px 8px 20px; color: var(--muted); font-size: calc(15 * var(--px)); transition: background 120ms; }
+.task-more::before { content: ''; position: absolute; inset: 0 18px auto 20px; height: 1px; background: rgb(var(--veil) / 0.07); }
 .task-more:active { background: var(--raised); }
 .task-more > svg { flex: none; }
 .task-more .row-sub { flex: none; max-width: 68%; justify-content: flex-end; }

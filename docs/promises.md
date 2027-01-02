@@ -18,6 +18,20 @@ to, never by a test that was in the way.
 
 ## The newest first
 
+### MAYOR-217
+
+On a Mac the tomato goes wherever a hand drags it, to the very edge of a screen and past it, and is put down where it is let go.
+
+- held: src/main/overlay.test.ts > goes to the very edge of a screen, whatever fraction of a pixel the hand is at
+
+### MAYOR-215
+
+On the phone the timer and the task it runs for are one card, with the bar of the block as the line between them, and the buttons stand under it. They stay where they are, whatever is on it.
+
+- held: src/phone/ui/timer.test.ts > has the timer and the task in one card, whatever it does, and its buttons under it
+- held: src/phone/ui/timer.test.ts > has an hour and more in smaller figures, so that the card holds them
+- held: scripts/web-look.mjs > the timer and its task are not in one card, or the buttons under it moved
+
 ### MAYOR-210
 
 Each minute worked counts once and on the task it was worked on, also with no line, also when an assistant began something on that computer meanwhile, and also for a phone that was locked all night. Found by the random days of the sync: 15 and 34 minutes were gone, and tomorrow's repeating task stood in the evening before.

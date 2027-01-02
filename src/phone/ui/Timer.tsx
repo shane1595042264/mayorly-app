@@ -29,9 +29,9 @@ import { titleShown } from '../../shared/links'
 /** The hop moves the drawing in whole pixels only, so its pixels stay square on the way up and down. */
 const wholePixels = ({ y }: { y?: string | number }) => `translateY(${Math.round(parseFloat(String(y ?? 0)) || 0)}px)`
 
-// The desk. One question: what am I on, and how much of this block is left? The clock answers
-// it and is the biggest thing on the phone. Below it the task (tap to pick another), one white
-// control for the next thing to do, and three quiet ones: skip, clear, stand down.
+// The desk. One question: what am I on, and how much of this block is left? One card answers it: the
+// clock, the biggest thing on the phone, and under its bar the task (tap to pick another). Below it
+// one white control for the next thing to do, and three quiet ones: skip, clear, stand down.
 
 const at = (t: number) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() }).format(t)
 
@@ -124,9 +124,10 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
         <span className="coins num"><Coin scale={1} /><Pop value={balance(s)} /><span className="sr-only">{balance(s) === 1 ? ' coin' : ' coins'}</span></span>
       </header>
 
+      <section className="now" aria-label="On the desk">
       <Dial s={s} elsewhere={elsewhere} />
 
-      <motion.button type="button" className={`task ${about ? 'has-more' : ''}`} onClick={openPicker} whileTap={{ scale: 0.98 }} transition={spring}>
+      <button type="button" className={`task ${about ? 'has-more' : ''}`} onClick={openPicker}>
         <span className="sr-only">{idle && !nextUp ? 'Pick a task. ' : 'Pick another task. '}</span>
         {/* The new task replaces the old at once and slides in from a little way off: never empty, never two at once. */}
         <motion.span key={taskKey} className={`task-body ${idle && !nextUp ? 'blank' : ''}`} initial={{ opacity: 0.3, x: 18 }} animate={{ opacity: 1, x: 0 }} transition={{ type: 'spring', stiffness: 520, damping: 36 }}>
@@ -158,7 +159,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
         </>)}
         </motion.span>
         <CaretRight className="caret" size={18} weight="bold" aria-hidden />
-      </motion.button>
+      </button>
       {about && (
         <button type="button" className="task-more" onClick={() => { tap(); openTask(about.id) }}>
           <NotePencil size={18} aria-hidden />
@@ -166,6 +167,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
           <TaskMarks t={about} now={now} tz={s.settings.calendar.tz} />
         </button>
       )}
+      </section>
 
       <div className="controls">
         <motion.button type="button" className="primary" onClick={primary} whileTap={{ scale: 0.95 }} transition={spring}>
@@ -298,14 +300,14 @@ function Dial({ s, elsewhere }: { s: MayorlyState; elsewhere: string | null }) {
   else if (!idle && dur) sub = `${clock(elapsed, false)} of ${Math.round(dur / 60_000)} min`
 
   return (
-    <section className="dial" aria-live="off">
+    <div className="dial" aria-live="off">
       {/* The phase line changes in place: the new words drop in, never a blank line. */}
       <motion.p key={shownPhase} className="phase" initial={{ opacity: 0.2, y: -5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
         {shownPhase}
       </motion.p>
       <motion.h1
         key={launch}
-        className={`clock ${!running || idle ? 'dim' : ''}`}
+        className={`clock ${!running || idle ? 'dim' : ''} ${shown.length > 5 ? 'is-long' : ''}`}
         aria-label={idle ? `${shown}, the focus length` : `${shown} ${remaining === null ? 'elapsed' : 'left'}`}
         initial={launch ? { scale: 0.9, opacity: 0.4 } : false}
         animate={{ scale: 1, opacity: 1 }}
@@ -313,10 +315,10 @@ function Dial({ s, elsewhere }: { s: MayorlyState; elsewhere: string | null }) {
       >
         <RollingText text={shown} />
       </motion.h1>
+      <p className="sub num">{sub}</p>
       <div className={`track ${v?.block.kind === 'rest' ? 'rest' : ''} ${!running ? 'still' : ''}`} role="progressbar" aria-label="This block" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} aria-valuetext={idle ? 'Not started' : remaining === null ? `${span(elapsed)} so far` : `${span(remaining)} left`}>
         <motion.i key={`${launch}-${blockKey}`} initial={launch ? { scaleX: 0 } : false} animate={{ scaleX: 1 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }} style={{ width: `${idle ? 0 : progress * 100}%`, transformOrigin: 'left', transition: drop ? 'none' : undefined }} />
       </div>
-      <p className="sub num">{sub}</p>
-    </section>
+    </div>
   )
 }

@@ -92,6 +92,18 @@ const inTheWay = ({ left = 0, right = 0 } = {}) => `(() => {
   }).map((e) => (e.getAttribute('aria-label') ?? e.innerText ?? e.tagName).slice(0, 50))
 })()`
 
+/** The clock and its task in one card, all of the figures inside it, and the buttons where they are as the block is paused and goes on (MAYOR-215). */
+const oneCard = `(async () => {
+  const at = (q) => document.querySelector(q)?.getBoundingClientRect()
+  const holds = () => {
+    const [card, clock, task, under] = ['.now', '.now .clock', '.now .task', '.controls'].map(at)
+    return !!card && !!clock && !!task && !!under && clock.right <= card.right && clock.bottom <= task.top && task.bottom <= card.bottom && under.top >= card.bottom ? under.top : 0
+  }
+  const before = holds()
+  for (let i = 0; i < 2; i++) { document.querySelector('.controls .primary').click(); await new Promise((r) => setTimeout(r, 600)) }
+  return before > 0 && holds() === before
+})()`
+
 for (const [name, [width, height, insets], path, words] of LOOKS) {
   wrong = []
   bytes = 0
@@ -115,6 +127,7 @@ for (const [name, [width, height, insets], path, words] of LOOKS) {
     const there = await value(inTheWay(insets))
     if (there.length) throw new Error(`${name}: under the clock and the camera, or on the fold: ${there.join(' | ')}`)
   }
+  if (path === '/app/?demo' && !(await value(oneCard))) throw new Error(`${name}: the timer and its task are not in one card, or the buttons under it moved`)
   if (path === '/app/?demo&tab=calendar') {
     // The first of them with nothing kept from before.
     if (kb > MOST_KB) throw new Error(`the first visit takes ${kb} KB, and ${MOST_KB} is the most: something heavy came into the first script (src/phone/weight.test.ts, vite.icons.ts)`)
