@@ -9,7 +9,7 @@ import { locked, premiumOf } from '../../src/shared/premium'
 vi.mock('./db.js', () => import('./test/db.js'))
 const { app } = await import('./app.js')
 const { issueToken } = await import('./auth.js')
-const { look, onSale, refusal, saleNow } = await import('./sale.js')
+const { look, onSale, refusal, saleNow, startSale } = await import('./sale.js')
 const { COSTS, mountSite, UNSOLD } = await import('./site.js')
 const { StripeError } = await import('./stripe.js')
 const { BASE, makeUser } = await import('./test/flow.js')
@@ -180,4 +180,19 @@ it('has the home page say what is so', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+it('sells nothing by a test key on the server everybody uses, where a test card would open an AI that costs real money', async () => {
+  vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_madeup')
+  await look()
+  expect(onSale()).toBe(true)
+  asked = []
+  vi.stubEnv('RAILWAY_PROJECT_ID', 'p')
+  const said = vi.spyOn(console, 'log').mockImplementation(() => {})
+  expect([onSale(), saleNow().is]).toEqual([false, 'off'])
+  startSale()
+  expect(said).toHaveBeenCalledWith("[premium] nobody can buy it: the key is one of Stripe's test keys, and this server is open to everybody")
+  expect(asked).toEqual([])
+  vi.stubEnv('STRIPE_SECRET_KEY', 'sk_live_madeup')
+  expect(onSale()).toBe(true)
 })

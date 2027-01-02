@@ -114,7 +114,7 @@ import { FILES_ELSEWHERE, KEEP_MAX, safeName, type FileStands } from '../shared/
 import { makeAnswers } from './answer'
 import { askWhoever, makePlans } from './plans'
 import { PLAN_IDS, PLAN_NAME, type PlanId, type PlanStatus } from '../shared/ai/plans'
-import { ProviderError } from '../shared/ai/providers'
+import { shareUp } from '../shared/ai/providers'
 import { sessionLink } from '../shared/team'
 import { addedIn, shareRequest, shareSaid, tellAdded, type ShareAsk, type ShareSaid } from '../shared/share'
 import { apiRequest, apiSaid, type ApiAsk, type ApiSaid } from '../shared/api'
@@ -2360,7 +2360,7 @@ function boot() {
       answer = await clerk.instruct(INSTRUCT_SYSTEM, `${instructContext(st, now)}\n\nInstruction: ${line}`)
     } catch (err) {
       log.warn('[clerk] instruction:', err instanceof Error ? err.message : String(err))
-      return none(err instanceof ProviderError && err.status === 402 ? err.message : 'The clerk could not be reached. Try again in a moment.')
+      return none(shareUp(err) ?? 'The clerk could not be reached. Try again in a moment.')
     }
     if (!answer) return none(clerk.waitsFor('orders') ?? 'The clerk needs an AI for that: sign in to one on the AI tab.')
     const raw = parseInstruction(answer.text)
@@ -2556,9 +2556,8 @@ function boot() {
   setTimeout(() => voice.start(), 5000)
   // Which plans answer here: the clerk files on them, and the first question of the day does not wait for that. Looked at
   // again now and then, since somebody may have signed in or out elsewhere.
-  let swept = false
   setTimeout(() => {
-    void plans.look().then(() => void (swept || sweepTray({ quiet: true })))
+    void plans.look()
     if (asking().on) void pictures.check()
   }, 8000)
   setInterval(() => void plans.look(), 60 * 60_000)
@@ -2574,12 +2573,8 @@ function boot() {
   // notice would otherwise go before anything listens; the later timer is in case the load came first.
   overlay.win.webContents.once('did-finish-load', () => setTimeout(() => league.start(), 2500))
   setTimeout(() => league.start(), 20_000)
-  // The tray is sorted once at every launch, after the window is up, saying only what it moved: with a key at once, else
-  // as soon as it is known which plans answer (above).
-  setTimeout(() => {
-    swept = clerk.enabled()
-    void sweepTray({ quiet: true })
-  }, 4000)
+  // The tray is sorted once at every launch, after the window is up, saying only what it moved.
+  setTimeout(() => void sweepTray({ quiet: true }), 4000)
 
   // What a mayorly:// link may do, and what it comes to now, is in shared/deeplink.ts: it adds, opens and starts, and clears nothing.
   const handleUrl = (raw: string) => {

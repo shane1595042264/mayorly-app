@@ -123,6 +123,8 @@ export const PREMIUM_KEEPS_MS = 30 * 86_400_000
 export const spent = (p: Premium): boolean => p.ai.limit > 0 && p.ai.used >= p.ai.limit
 /** How it stands now: a trial whose days or share are up is over, whether or not the server could be asked since. */
 export const asOf = (p: Premium, now: number): Premium => (p.on && p.via === 'trial' && (spent(p) || (!!p.until && now >= Date.parse(p.until))) ? { ...p, on: false } : p)
+/** What a purchase changes, or the end of one: whoever waits for that goes by this, and not by a trial that runs out meanwhile. */
+export const paidAs = (p: Premium | null): string => (p?.via === 'paid' ? JSON.stringify([p.on, p.ends, p.late]) : p?.via === 'given' ? 'given' : 'not')
 const has = (p: Premium, at: number, now: number) => asOf(p, now).on && now - at <= PREMIUM_KEEPS_MS
 /** Mayorly's own AI answers for whoever this was said of. `at`: when the server said so. */
 export const hasHouse = (p: Premium | null, at: number, now: number): boolean => !!p && has(p, at, now) && p.ai.ready && !spent(p)

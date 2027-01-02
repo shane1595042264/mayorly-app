@@ -305,6 +305,24 @@ describe('Premium', () => {
     expect([again.premium()?.on, again.locked]).toEqual([false, true])
   })
 
+  it('waits for the payment also where a trial runs out while the page to pay on is open', async () => {
+    const trial = { ...HAS, via: 'trial', until: new Date(Date.now() + 86_400_000).toISOString() }
+    const { clerk, at } = await world(trial)
+    const seen = clerk.watchPremium(5_000, 10)
+    setTimeout(() => { at.premium = { ...trial, on: false } }, 40)
+    setTimeout(() => { at.premium = HAS }, 120)
+    expect(await seen).toMatchObject({ on: true, via: 'paid' })
+  })
+
+  it('tunes by the one it is for alone: at its limit in the middle, nobody else is asked at their own cost', async () => {
+    const { clerk, at } = await world({ ...HAS, via: 'trial', until: new Date(Date.now() + 86_400_000).toISOString() })
+    let left = 2
+    clerk.setPlans(() => (left > 0 ? plan(at.asked)().map((p) => ({ ...p, ask: async () => { left--; return p.ask() } })) : []), () => true)
+    clerk.pace = { gapMs: 0, retryMs: 0 }
+    await clerk.calibrate()
+    expect(at.asked).toEqual(['plan', 'plan'])
+  })
+
   it('notices that it was bought, and stops asking then', async () => {
     const { clerk, at } = await world({ ...HAS, on: false, via: null })
     const seen = clerk.watchPremium(5_000, 10)

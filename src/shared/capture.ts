@@ -1,7 +1,7 @@
 import { asMeant, asWritten, brief, filledSaid, fillsNow, isPhone, tagsOf, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, placeInShelf, prefixClerk, type Action, type Chore, type ClerkSettings, type Entry, type FileRef, type Filing, type MayorlyState, dueText, keptOf, readLine, titleSaid, usualLength, hourCycle, workedOn } from '@core/index'
 import type { ClerkNotice } from './bridge'
 import { TRAY_BATCH, type AiClerk, type EventAsk, type FileOptions, type TrayFiling } from './ai/service'
-import { ProviderError } from './ai/providers'
+import { ProviderError, shareUp } from './ai/providers'
 import { DEFAULT_THRESHOLD } from './ai/tuning'
 import { precedents } from './ai/precedent'
 import { GLYPH_NAMES } from './glyph-names'
@@ -24,7 +24,7 @@ export interface CaptureEngine {
 }
 
 /** When a line the clerk could not reach a model for is tried again: soon, then less often. */
-export const RETRY_AFTER_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000]
+export const RETRY_AFTER_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000, 2 * 60 * 60_000]
 
 /** How long another computer has to fill in a task of its own before this one does. */
 const ITS_OWN_MS = 40_000
@@ -220,16 +220,16 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
   const sweepTray = async (after?: { quiet: true; said?: string; skip?: string }) => {
     if (sweeping) return
     const quiet = after?.quiet === true
-    if (!clerk.enabled()) {
-      if (!quiet) say({ phase: 'done', text: clerk.waitsFor('clerk') ?? 'Nobody to sort the tray yet: sign in to Claude or ChatGPT on a computer, on the AI tab' })
-      return
-    }
+    const there = clerk.enabled()
+    if (!there && !quiet) return say({ phase: 'done', text: clerk.waitsFor('clerk') ?? 'Nobody to sort the tray yet: sign in to Claude or ChatGPT on a computer, on the AI tab' })
     const all = engine.state.entries.filter((e) => e.ledgerId === null && e.doneAt === null && e.id !== after?.skip)
     if (all.length === 0) {
       if (!quiet) say({ phase: 'done', text: 'The tray is empty' })
       return
     }
     const tray = quiet && all.length > TRAY_BATCH ? [...all].sort((a, b) => (looked.get(a.id) ?? 0) - (looked.get(b.id) ?? 0)).slice(0, TRAY_BATCH) : all
+    // As Mayorly starts nobody has looked yet which plans answer: these are read once one does (`readerBack`).
+    if (!there) return tray.forEach((e) => missed.add(e.id))
     sweeps++
     for (const e of tray) looked.set(e.id, sweeps)
     sweeping = true
@@ -247,7 +247,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
         say({ phase: 'done', text: after.said ? `${after.said}. From the tray: ${what}${waits}` : `Clerk filed ${moved.length} from the tray: ${what}${waits}` })
         return
       }
-      if (unread.length === tray.length) return say({ phase: 'done', text: 'The clerk could not reach its model. The tray stays as it is.' })
+      if (unread.length === tray.length) return say({ phase: 'done', text: `${shareUp(error) ?? 'The clerk could not reach its model.'} The tray stays as it is.` })
       const rest = unread.length ? `. It could not reach its model for ${unread.length}, which ${unread.length === 1 ? 'stays' : 'stay'} in the tray` : ''
       say({ phase: 'done', text: `${answered === 0 ? 'The clerk could not read the tray this time' : moved.length === 0 ? `The clerk left the tray as it is${waits}` : `Clerk filed ${moved.length} of ${tray.length} from the tray${unsure ? `, ${unsure} with a question mark` : ''}: ${listed(moved)}${waits}`}${rest}` })
     } finally {
@@ -303,11 +303,11 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let retryStep = 0
   const scheduleRetry = () => {
-    if (retryTimer || retryStep >= RETRY_AFTER_MS.length) return
+    if (retryTimer) return
     retryTimer = setTimeout(() => {
       retryTimer = null
       void retryMissed()
-    }, RETRY_AFTER_MS[retryStep++])
+    }, RETRY_AFTER_MS[Math.min(retryStep++, RETRY_AFTER_MS.length - 1)])
   }
   const retryMissed = async () => {
     const waiting = engine.state.entries.filter((e) => missed.has(e.id) && e.ledgerId === null && e.doneAt === null)
@@ -353,7 +353,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       console.warn('[clerk] could not file:', err instanceof Error ? err.message : String(err))
       // A line started from the tray waits there for the clerk's next try, like a captured one.
       const tray = now()?.ledgerId === null
-      say({ phase: 'done', text: `The clerk could not reach its model. '${short(e.title)}' stays where it is${tray ? '; it will try again' : ''}.` })
+      say({ phase: 'done', text: `${shareUp(err) ?? 'The clerk could not reach its model.'} '${short(e.title)}' stays where it is${tray ? '; it will try again' : ''}.` })
       if (tray) missedCall(e.id)
       return
     }
@@ -577,7 +577,11 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     const filed = fills() ? filedSince(before, after).filter((id) => after.entries.some((e) => e.id === id && e.createdAt > since)) : []
     if (filed.length) setTimeout(() => void fillNew(filed), wait + (isPhone(after.desk.device?.id) ? 0 : ITS_OWN_MS))
   }
-  /** Somebody is there to read again, or for the first time since the launch: what waited for that is read now. */
-  const readerBack = () => void retryMissed()
+  /** Somebody is there to read again, or for the first time since the launch: what waited for that is read now, or later and later where it was in vain before. */
+  const readerBack = () => {
+    if (!missed.size || !clerk.enabled()) return
+    if (retryStep) scheduleRetry()
+    else void retryMissed()
+  }
   return { captureLine, fillNew, sweepTray, consolidate, arrived, readerBack }
 }

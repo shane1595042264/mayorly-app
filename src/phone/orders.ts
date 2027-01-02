@@ -2,7 +2,7 @@ import { android } from './android'
 import { useSyncExternalStore } from 'react'
 import type { Action, MayorlyState, ParseResult } from '@core/index'
 import { INSTRUCT_SYSTEM, instructContext, looksLikeInstruction, parseInstruction, permit, resolveInstruction, stripInstruction, type InstructionPlan, type InstructionStep } from '../shared/instruct'
-import { ProviderError } from '../shared/ai/providers'
+import { shareUp } from '../shared/ai/providers'
 import { captureUp, clerkEnabled, instruct, waitsFor } from './ai'
 import { web } from './platform'
 import { act, current } from './store'
@@ -50,7 +50,7 @@ export async function readOrder(line: string, state: () => MayorlyState, now: nu
     answer = await ask(INSTRUCT_SYSTEM, `${instructContext(state(), now)}\n\nInstruction: ${line}`)
   } catch (err) {
     console.warn('[clerk] instruction:', err instanceof Error ? err.message : String(err))
-    return none(err instanceof ProviderError && err.status === 402 ? err.message : 'The clerk could not be reached. Try again in a moment.')
+    return none(shareUp(err) ?? 'The clerk could not be reached. Try again in a moment.')
   }
   if (!answer) return none(waitsFor('orders') ?? (web ? 'Nobody can read that here. Say it in Mayorly on a computer that is signed in to Claude or ChatGPT.' : 'The clerk needs an AI for that: a computer of yours with one, or a key in Settings, under AI clerk.'))
   const raw = parseInstruction(answer.text)

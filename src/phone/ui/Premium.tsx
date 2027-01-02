@@ -63,8 +63,8 @@ export function Premium() {
         <div className="row">
           <Crown size={20} weight={p.on ? 'fill' : 'regular'} aria-hidden className={`premium-crown ${p.on ? 'is-on' : ''}`} />
           <span className="row-main">
-            <span className="row-title">{web || p.on ? w.title : 'Premium is not on'}</span>
-            <span className="row-sub wrap">{web || p.on ? w.sub : 'It is an AI of Mayorly\'s own. Everything else works as ever, and stays free.'}</span>
+            <span className="row-title">{web || p.via ? w.title : 'Premium is not on'}</span>
+            <span className="row-sub wrap">{web || p.via ? w.sub : 'It is an AI of Mayorly\'s own. Everything else works as ever, and stays free.'}</span>
           </span>
         </div>
         {trial && (

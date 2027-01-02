@@ -13,7 +13,7 @@ import type { LocalKey, LocalRemoval } from './vault'
 import { dayKey, wallClock, zonedEpoch } from '../windows'
 import { oftenText } from '../chores'
 import type { By } from '../ask'
-import { asOf, hasHouse, HOUSE, locked, lockedWords, premiumOf, PREMIUM, spent, type Premium, type PremiumId } from '../premium'
+import { asOf, hasHouse, HOUSE, locked, lockedWords, paidAs, premiumOf, PREMIUM, spent, type Premium, type PremiumId } from '../premium'
 
 // The AI clerk, the same on every platform. Keys are the user's own, any number per provider,
 // kept where the platform's ClerkStore puts them: on a computer sealed in ai.bin beside the state
@@ -536,12 +536,11 @@ export class AiClerk {
   }
   /** Somebody went to pay, or to end it: asked every few seconds until something changed, a quarter of an hour at most. */
   async watchPremium(forMs = 15 * 60_000, everyMs = 4_000): Promise<Premium | null> {
-    const stands = (p: Premium | null) => JSON.stringify([p?.on, p?.via, p?.ends, p?.late])
-    const was = stands(this.premium())
+    const was = paidAs(this.premium())
     const mine = (this.watching = Symbol('premium'))
     for (const until = Date.now() + forMs; Date.now() < until && this.watching === mine; ) {
       await sleep(everyMs)
-      if (stands(await this.refreshPremium()) !== was) break
+      if (paidAs(await this.refreshPremium()) !== was) break
     }
     return this.premium()
   }
@@ -1174,18 +1173,20 @@ export class AiClerk {
           return undefined
         }
       }
+      // What another one answers says nothing of this model, and would be at that one's cost.
+      const there = () => this.pick()?.id === k.id
       for (const t of TRIALS) {
         const started = Date.now()
-        let r = this.pick() ? await once(t) : undefined
+        let r = there() ? await once(t) : undefined
         if (r === undefined) {
           await sleep(this.pace.retryMs)
           await this.heal(true)
-          if (this.pick()) r = await once(t)
+          if (there()) r = await once(t)
         }
         if (r) trials.push(r)
         this.tuningDone++
         this.onChange(this.public())
-        if (!this.pick()) break
+        if (!there()) break
         await sleep(Math.max(0, this.pace.gapMs - (Date.now() - started)))
       }
       if (trials.length < TRIALS.length / 2) {

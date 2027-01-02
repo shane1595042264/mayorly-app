@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Crown } from '@phosphor-icons/react'
-import { ALL_FREE, PREMIUM, premiumWords, trialWords, withoutIt } from '../../../shared/premium'
+import { ALL_FREE, paidAs, PREMIUM, premiumWords, trialWords, withoutIt } from '../../../shared/premium'
 import { bridge } from '../bridge'
 import { requestDeckTab } from '../lib/deckTab'
 import { usePremium } from '../lib/premium'
@@ -15,7 +15,7 @@ export function PremiumRow() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [away, setAway] = useState(false)
-  const stands = JSON.stringify([p?.on, p?.via, p?.ends, p?.late])
+  const stands = paidAs(p)
   // Paid, or ended: what the page was opened for is done.
   useEffect(() => setAway(false), [stands])
   useEffect(() => void bridge.ai.premium('look'), [])

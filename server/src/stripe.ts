@@ -13,7 +13,9 @@ const VERSION = '2025-03-31.basil'
 const TIMEOUT_MS = 20_000
 
 /** There is a key to sell with. Whether it can be bought as well is sale.ts. */
-export const selling = () => !!process.env.STRIPE_SECRET_KEY
+export const selling = () => !!process.env.STRIPE_SECRET_KEY && !testKey()
+/** A test key takes Stripe's test cards from anybody, and Mayorly's own AI costs real money: on the server everybody uses it counts as none. */
+export const testKey = () => /^[a-z]+_test_/.test(process.env.STRIPE_SECRET_KEY ?? '') && !!process.env.RAILWAY_PROJECT_ID
 
 export class StripeError extends Error {
   /** `said`: Stripe's own sentence, which may name a customer: never into a log or an answer but where nobody was asked about. */

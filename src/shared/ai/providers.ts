@@ -16,6 +16,8 @@ export class ProviderError extends Error {
     this.name = 'ProviderError'
   }
 }
+/** Why nobody answered, where that is a matter of what is paid for (402), Mayorly's own AI and its share above all: in the words it was refused with. */
+export const shareUp = (err: unknown): string | null => (err instanceof ProviderError && err.status === 402 ? err.message : null)
 
 export interface GenerateInput {
   system: string

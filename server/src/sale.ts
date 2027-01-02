@@ -1,6 +1,6 @@
 import type { SaleIs } from '../../src/shared/admin'
 import { PUBLIC_URL } from './connector/oauth.js'
-import { arrived, checkout, hookAt, price, selling, stripe, StripeError } from './stripe.js'
+import { arrived, checkout, hookAt, price, selling, stripe, StripeError, testKey } from './stripe.js'
 
 // Whether somebody could buy Premium now (MAYOR-159). The key alone does not say so: Stripe refuses the page to pay on
 // while something in the account is not finished, or where the key may not make one, and the screens would then offer what
@@ -96,6 +96,7 @@ export const known = async (): Promise<void> => { if (looks && sale.is === 'aski
 export const lookAgain = async (): Promise<void> => { if (selling() && sale.is !== 'on' && Date.now() - at > 20_000) await inTime(look()) }
 
 export function startSale() {
+  if (testKey()) tell('sale', 'nobody can buy it: the key is one of Stripe\'s test keys, and this server is open to everybody')
   void look()
   setInterval(() => { if (Date.now() - at >= (sale.is === 'on' ? DAY_MS : AGAIN_MS)) void look() }, AGAIN_MS).unref()
 }

@@ -528,6 +528,36 @@ describe('a line from another device', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(fileMany).toHaveBeenCalledTimes(1)
   })
+
+  it('is read with the whole tray as Mayorly starts, which is before anybody knows who can', async () => {
+    vi.useFakeTimers()
+    const { state, engine } = world()
+    const fileMany = vi.fn(async (rows: { id: string }[]) => new Map(rows.flatMap((r) => [...filed(r.id)])))
+    const clerk = { on: false, enabled() { return this.on }, canFile: () => true, fileMany }
+    const { sweepTray, readerBack } = makeCapture(engine, clerk as unknown as AiClerk, () => {})
+    state.entries.push(line('e1') as never, line('e2') as never)
+    await sweepTray({ quiet: true })
+    expect(fileMany).not.toHaveBeenCalled()
+    clerk.on = true
+    readerBack()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(state.entries.map((e) => e.ledgerId)).toEqual(['l1', 'l1'])
+  })
+
+  it('is asked about later and later while it is in vain: a plan that is used up for days is not asked every ten minutes', async () => {
+    vi.useFakeTimers()
+    const { state, engine } = world()
+    const fileMany = vi.fn(async () => { throw new Error('at its limit') })
+    const { arrived, readerBack } = makeCapture(engine, { enabled: () => true, canFile: () => true, fileMany } as unknown as AiClerk, () => {})
+    state.entries.push(line('e1') as never)
+    arrived({ ...state, entries: [] } as MayorlyState, state, 1000)
+    for (let i = 0; i < 24 * 6; i++) {
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      readerBack()
+    }
+    expect(fileMany.mock.calls.length).toBeGreaterThan(8)
+    expect(fileMany.mock.calls.length).toBeLessThan(20)
+  })
 })
 
 describe('a task another device put into a ledger', () => {

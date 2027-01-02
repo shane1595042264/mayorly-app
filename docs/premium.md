@@ -136,7 +136,7 @@ Railway, project `mayorly`, `mayorly-api`, View logs. Nothing there has a key, a
 
 | Line | It says |
 |---|---|
-| `[premium] it can be bought, and Stripe sells it in its own name, with the sales tax, with a live key` | that it is on sale, who the seller is, and that real cards are charged; `with a test key` is a sandbox |
+| `[premium] it can be bought, and Stripe sells it in its own name, with the sales tax, with a live key` | that it is on sale, who the seller is, and that real cards are charged; `with a test key` is a sandbox, on your own computer. On Railway a test key counts as none, since anybody has Stripe's test cards and Mayorly's own AI costs real money |
 | `[premium] nobody can buy it: ...` | why not |
 | `[premium] Stripe has our webhook, and it is turned on` | that Stripe knows where to say that something changed; `the key may not look at the webhook` is as good, where you added the address by hand in step 5 |
 | `[premium] all that was sent to the webhook in the last 30 days arrived` | that it answers; else how many did not arrive, or that nothing was sent yet |

@@ -352,6 +352,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       if (known.claude.is === 'ready') set({ ...known.claude, models })
     }, () => {})
   }
+  let anewCodex: NodeJS.Timeout | undefined
   async function lookCodex() {
     file.chatgpt = await find.chatgpt()
     if (!file.chatgpt) return set({ ...planUnknown('chatgpt'), is: 'missing' })
@@ -363,7 +364,11 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
     } catch (err) {
       log.warn('[ask]', 'Codex would not say who is signed in:', err instanceof Error ? err.message : String(err))
       // That is no word of being signed out: one that was there stays, until it is asked.
-      if (known.chatgpt.is !== 'ready') set({ ...planUnknown('chatgpt'), is: 'out' })
+      if (known.chatgpt.is !== 'ready') {
+        set({ ...planUnknown('chatgpt'), is: 'out' })
+        // A computer that has just started may be too slow for it: once more in a minute.
+        if (!anewCodex) anewCodex = setTimeout(() => void lookCodex(), 60_000).unref()
+      }
     }
     // Nobody has asked anything yet: it need not stay.
     if (known.chatgpt.is !== 'ready') codex.stop()

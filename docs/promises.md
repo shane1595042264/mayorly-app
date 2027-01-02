@@ -1223,6 +1223,7 @@ Everything in Mayorly is free, what has an AI in it too, on an AI of my own: my 
 - held: src/shared/ai/service.test.ts > needs none where the person has an AI of their own: a plan or a key does all of it for free
 - held: src/shared/capture.test.ts > waits for somebody to read it, where nobody can just now: a plan at its limit, or one nobody has looked for yet
 - held: server/src/trial.test.ts > defaults to off and spends nothing for a free account with or without a sale
+- held: server/src/sale.test.ts > sells nothing by a test key on the server everybody uses, where a test card would open an AI that costs real money
 - held: src/shared/price.test.ts > is one price everywhere
 - held: src/shared/price.test.ts > is not yesterday's: it is on sale, nothing is free on Mayorly's own key, and nothing else is sold
 - held: server/src/premium.test.ts > is bought on Stripe's page, and on from the moment the browser comes back

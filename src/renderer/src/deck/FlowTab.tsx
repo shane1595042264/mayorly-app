@@ -224,7 +224,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
               type="button"
               className="btn"
               disabled={!clerkOn || trayCount === 0 || sorting}
-              title={!clerkOn ? 'Sign in to an AI on the AI tab for the clerk to sort the tray' : trayCount === 0 ? 'The tray is empty' : 'Send the tray to the clerk now'}
+              title={!clerkOn ? 'The clerk has no AI to ask just now: the AI tab says how yours stand' : trayCount === 0 ? 'The tray is empty' : 'Send the tray to the clerk now'}
               onClick={() => void autoClassify()}
               {...tip('list.sort', 'send the tray to the clerk')}
             >
