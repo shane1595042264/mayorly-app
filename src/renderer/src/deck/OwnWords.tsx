@@ -15,6 +15,7 @@ import { IS_MAC, IS_LINUX } from '../lib/keys'
 import { useLeave } from '../lib/useLeave'
 import { useWho } from '../lib/useWho'
 import { bridge } from '../bridge'
+import { SetUp } from './AiOrder'
 import { Askers } from './Askers'
 import { Check, Row, Seg } from './SettingsParts'
 import { keysOf, Shortcut, useKeyboard } from './ShortcutBox'
@@ -173,7 +174,7 @@ function AskingWith({ v, set, b, mine }: { v: VoiceSettings; set: SetVoice; b: N
   return (
     <Row
       title="Ask AI"
-      desc={`Claude and ChatGPT answer in a window over what you are doing, which takes the keyboard from nothing. Skydive, Gemini and others are opened, and your question is typed there. Ask on, or say ${say('read it out loud')}, ${say('copy it')} or ${say('quit')}.`}
+      desc={`Claude, ChatGPT and Gemini answer in a window over what you are doing, which takes the keyboard from nothing. Skydive and others are opened, and your question is typed there. Ask on, or say ${say('read it out loud')}, ${say('copy it')} or ${say('quit')}.`}
       setting="ask ai, question, answer, skydive, router, routing, auto route, take turns, session manager, which ai, model, subscription, plan, claude code, codex, side panel, sidebar, side browser, screenshot, picture of the screen, web search, look up, internet, claude, chatgpt, gemini, privacy, sent, no key"
     >
       {who && (
@@ -184,7 +185,7 @@ function AskingWith({ v, set, b, mine }: { v: VoiceSettings; set: SetVoice; b: N
       )}
       {who && !v.askModel && <Askers v={v} set={set} who={who} mine={mine} />}
       {!v.askModel && <Seg knob="voice.askWith" label="Claude and ChatGPT take" value={v.askWith} options={[{ id: 'better', label: 'The better model' }, { id: 'quick', label: 'The quickest' }]} onChange={(askWith) => set({ askWith })} />}
-      {who?.plans.map((p) => <Plan key={p.id} p={p} b={b} />)}
+      {who?.plans.map((p) => <Plan key={p.id} p={p} app={who.round.some((r) => r.id === p.id && !r.here && r.is === 'ready')} b={b} />)}
       <Seg knob="voice.askScreen" label="Send a picture of my screen" value={v.askScreen} options={SCREENS} onChange={(askScreen) => (set({ askScreen }), askScreen !== 'off' && b.letSee())} />
       {who && v.askScreen !== 'off' && who.sees === false && (
         <div className="voice-stands" role="status">
@@ -207,28 +208,19 @@ function AskingWith({ v, set, b, mine }: { v: VoiceSettings; set: SetVoice; b: N
   )
 }
 
-const LOGIN = 'claude auth login'
-/** One of the plans: whether it can be asked, and what to do where it cannot. */
-function Plan({ p, b }: { p: PlanStatus; b: NonNullable<Bridge['answers']> }) {
-  const [copied, setCopied] = useState(false)
+/** One of the plans: whether it can be asked, and the button that gets it there where it cannot. `app`: its maker's own app answers meanwhile. */
+export function Plan({ p, app, b }: { p: PlanStatus; app: boolean; b: NonNullable<Bridge['answers']> }) {
   const name = PLAN_NAME[p.id]
   // Its maker's word for the plan: "plus", "max".
   const kind = p.plan ? ` ${planTitle(p.id, p.plan) ?? `${p.plan[0].toUpperCase()}${p.plan.slice(1)}`}` : ''
-  const again = <button type="button" className="btn" onClick={() => b.check(true)}>Look again</button>
   if (p.is === 'ready') return <p className="field-help"><b>{name}{kind}:</b> signed in, through {PLAN_BY[p.id]}.</p>
   if (p.is === 'unknown') return <p className="field-help"><b>{name}:</b> looking.</p>
   return (
     <div className="ask-plan">
-      <p className="field-help">
-        <b>{name}:</b>{' '}
-        {p.id === 'chatgpt'
-          ? p.is === 'missing' ? 'the ChatGPT app is not on this computer.' : 'open the ChatGPT app and sign in.'
-          : p.is === 'missing' ? 'needs Claude Code, which goes by your Claude plan. It is not on this computer.' : <>Claude Code is not signed in. In {IS_MAC ? 'Terminal' : 'a terminal'}, run <code>{LOGIN}</code>.</>}
-      </p>
+      <p className="field-help"><b>{name}:</b> {p.is === 'missing' ? `${PLAN_BY[p.id]} is not on this computer` : p.verify ? 'signed in, and Google wants the account verified' : 'not signed in'}{app ? ', so it answers in its own app.' : '.'}</p>
       <div className="form-actions">
-        {p.is === 'missing' ? <button type="button" className="btn" onClick={() => b.open(p.id === 'claude' ? 'https://claude.com/product/claude-code' : 'https://chatgpt.com/download')}>Get it</button>
-          : p.id === 'claude' && <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(LOGIN).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy that'}</button>}
-        {again}
+        <SetUp p={p} app={app} />
+        <button type="button" className="btn small ghost" onClick={() => b.check(true)}>Look again</button>
       </div>
     </div>
   )

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AnswerBit, Question } from '../shared/ai/answer'
 import type { By } from '../shared/ask'
 
-// Asking on a plan, with stand-ins for the two programs that speak as the real ones do (Claude Code 2.1.312, Codex 0.179).
+// Asking on a plan, with stand-ins for the programs that speak as the real ones do (Claude Code 2.1.312, Codex 0.179, Antigravity CLI).
 
 vi.mock('./log', () => ({ log: { info: () => {}, warn: vi.fn() } }))
 const { askWhoever, historyOf, makePlans, planEnv } = await import('./plans')

@@ -13,8 +13,8 @@ export function ConnectorRow() {
   }, () => {})
   return (
     <Row
-      title="Claude and ChatGPT, from outside"
-      desc="Connected once, an assistant sees your list and changes it when you ask, on the web, on a computer and on a phone. It works on the account you are signed in to here."
+      title="Connect an assistant"
+      desc="Claude, ChatGPT and others. Connected once, an assistant sees your list and changes it when you ask, on the web, on a computer and on a phone. It works on the account you are signed in to here."
       setting="connector, mcp, assistant, agent, plugin, claude, chatgpt, connect, address"
     >
       <div className="form-row">

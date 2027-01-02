@@ -667,8 +667,8 @@ function boot() {
     open: (what) => void (/^https:/.test(what) ? shell.openExternal(what) : shell.openPath(what)),
   })
   const aPlan = (which: (p: PlanStatus) => boolean) => plans.status().some((p) => which(p) && (p.is === 'ready' || p.is === 'unknown'))
-  // They read for the clerk as well, before any key, in the order the person's AIs stand in (MAYOR-131). Not Gemini's: Google's
-  // terms let its program answer the person, and be called by an agent, but not work as the model behind another app.
+  // They read for the clerk as well, before any key, in the order the person's AIs stand in (MAYOR-131). Not Gemini's, on
+  // purpose: that one answers the person and works for the one that leads the others, and files nothing.
   clerk.setPlans(() => engine.state.settings.voice.askers.flatMap((a) => {
     const p = a.on ? plans.status().find((x) => x.id === a.id) : undefined
     if (!p || p.id === 'gemini' || p.is !== 'ready' || !p.quick || plans.rests(p.id)) return []

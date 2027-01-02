@@ -80,8 +80,8 @@ export const bearer = (key: string) => ({ Authorization: `Bearer ${key}`, 'Conte
 export const geminiHeaders = (key: string) => ({ 'x-goog-api-key': key, 'Content-Type': 'application/json' })
 /** Anthropic's library, fetched with the first question to it: a third of a page that mostly never asks one. */
 let sdk: typeof Anthropic | null = null
-// On the phone the clerk runs in the app's web view, which the SDK treats as a browser. The key
-// is the user's own and never leaves their device except to call Anthropic, so it is allowed there.
+// On the phone the clerk runs in the app's web view, which the SDK takes for a browser and refuses unless told that this
+// is meant: nobody but the person the key belongs to is at that page.
 export const anthropic = async (key: string, once = false): Promise<Anthropic> => new (sdk ??= (await import('@anthropic-ai/sdk')).default)({ apiKey: key, timeout: TIMEOUT_MS, maxRetries: once ? 0 : 1, dangerouslyAllowBrowser: 'window' in globalThis })
 
 /**

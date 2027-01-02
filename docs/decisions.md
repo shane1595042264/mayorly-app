@@ -5,7 +5,7 @@ Newest first. Each entry records what was decided, why, and what would reverse i
 ## 2027-01-02
 
 ### What an AI of one's own does is free
-Everything with an AI in it works for nothing on a Claude or ChatGPT plan signed in on a computer, or with a key, and so does one AI that leads the others. Premium is an AI of Mayorly's own, by the month, and nothing else. A free account gets no answer on that key at all, and the most a call can cost is set aside before it is made, for whoever pays as for whoever tries it (`docs/premium.md`). **Why:** only that key costs something by use, and OpenAI lets nobody take money for what runs on a ChatGPT plan. **Rejected:** a price for the AI that leads, and free filings for everybody on Mayorly's key. **Would change it:** makers who allow more, or an AI that costs nothing to run.
+Everything with an AI in it works for nothing on a Claude or ChatGPT plan signed in on a computer, or with a key, and so does one AI that leads the others. Premium is an AI of Mayorly's own, by the month, and nothing else. A free account gets no answer on that key at all, and the most a call can cost is set aside before it is made, for whoever pays as for whoever tries it (`docs/premium.md`). **Why:** only that key costs something by use. What runs on an AI somebody has already costs Mayorly nothing. **Rejected:** a price for the AI that leads, and free filings for everybody on Mayorly's key. **Would change it:** an AI of Mayorly's own that costs nothing to run.
 
 ## 2026-12-31
 

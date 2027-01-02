@@ -396,7 +396,7 @@ export class AiClerk {
   private plans: () => ClerkPlan[] = () => []
   /** One of theirs is signed in somewhere, though it may be at its limit just now, or nobody has looked yet. On a phone: on a computer of theirs. */
   private signedIn: () => boolean = () => false
-  /** The same for a question of the person's own, which Gemini's plan answers as well: Google lets it read nothing for the clerk. */
+  /** The same for a question of the person's own, which Gemini's plan answers as well. It reads nothing for the clerk. */
   private answers: () => boolean = () => false
   setPlans(plans: () => ClerkPlan[], signedIn: () => boolean = () => plans().length > 0, answers = signedIn) {
     this.plans = plans
@@ -840,7 +840,7 @@ export class AiClerk {
   }
 
   /**
-   * Files one captured line. Null when there is no working key or the model answers nonsense;
+   * Files one captured line. Null when there is nobody to ask or the answer makes no sense;
    * throws when no model could be reached. The caller then files by prefix as before.
    */
   async fileEntry(text: string, ledgers: Ledger[], rules: string[] = [], opts: FileOptions = {}): Promise<ClerkFiling | null> {
@@ -1032,7 +1032,7 @@ export class AiClerk {
 
   /**
    * One short, natural question about an entry the user just corrected or confirmed,
-   * so the answer can sharpen the house rule. Null when no key works or the model is slow.
+   * so the answer can sharpen the house rule. Null when there is nobody to ask, or no answer in time.
    */
   async askAbout(title: string, to: string, from: string | null, reason: 'moved' | 'confirmed'): Promise<string | null> {
     const k = this.pick()
@@ -1051,7 +1051,7 @@ export class AiClerk {
     }
   }
 
-  /** An instruction typed into Alt+N, read into the clerk's own JSON (`shared/instruct.ts`), through every working key. Null without one. */
+  /** An instruction typed into Alt+N, read into the clerk's own JSON (`shared/instruct.ts`), by whoever can be asked. Null with nobody there. */
   async instruct(system: string, prompt: string): Promise<{ text: string; model: string } | null> {
     if (!this.enabled()) return null
     const { r, model } = await this.ask({ system, prompt, maxTokens: 700 }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2)
@@ -1076,7 +1076,7 @@ export class AiClerk {
   /**
    * A glyph for a ledger: the clerk picks one name from the catalogue, the way a person would
    * choose an icon, never drawing one. Names other ledgers wear are off the table. Null when
-   * there is no key, the call is slow, or the answer is not in the list.
+   * there is nobody to ask, the call is slow, or the answer is not in the list.
    */
   /**
    * Ledgers the clerk started that cover the same ground as another and would be better folded

@@ -58,7 +58,7 @@ export interface VoiceDeps {
   awake(on: boolean): void
   capture(line: string, landed: (undo: Action[]) => void, start: boolean): void
   pickTask(words: string, options: Choice[]): Promise<number | null>
-  /** Whose AI, by keys of the person's own, may read what is no command by the book; `limited`: there are keys, all at their limit for now. */
+  /** Who may read what is no command by the book: a key of the person's, else a plan, else Mayorly's own AI; `limited`: there are keys, all at their limit, and nobody else. */
   readers(): { names: string[]; limited: boolean }
   /** What it makes of something said, which model it was and how long it took; null when none answered in time. */
   understand(room: Room): Promise<{ steps: Step[]; model: string; ms: number } | null>

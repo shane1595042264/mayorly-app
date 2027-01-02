@@ -3,9 +3,9 @@ import { ProviderError } from './providers'
 
 // An AI on a plan the person already pays for, with no key (MAYOR-101, 130): Claude through Claude Code, ChatGPT through
 // Codex and Gemini through Antigravity's command line, `agy`, each the maker's own program as it is installed on this
-// computer, signed in by the person with its own sign-in. Google's terms allow its program to be run so and given a window
-// of somebody else's, unmodified and by its own ways in (antigravity.google/docs/faq): that is `agy acp`, below.
-// Mayorly never sees that sign-in; it starts the program, gives it the question and reads what comes back. Here is what
+// computer and by its own ways in (Google's through the Agent Client Protocol, `agy acp`, below), signed in by the person
+// with its own sign-in. Mayorly may start that sign-in, at a press of theirs, and never sees it; it starts the program,
+// gives it the question and reads what comes back. Here is what
 // they are told and how their answers read, pure; finding and running them is main/plans.ts.
 
 export type PlanId = 'claude' | 'chatgpt' | 'gemini'
@@ -117,7 +117,7 @@ const ONLY_ANSWER = (web: boolean) => `
 
 ${web ? 'Your only tool is the web search. When you used it, end with one last line that begins with "Sources:" and has the pages you went by as Markdown links, three at the most; put no links anywhere else. Without it, name no sources.' : 'You have no tools here.'} Read, write and run nothing on this computer.`
 
-/** One message with all of it: neither program can be handed a conversation that it did not have. */
+/** One message with all of it: the program did not have the conversation so far, and cannot be handed one. */
 export function planPrompt(q: Pick<Asking, 'before' | 'question'>): string {
   if (!q.before.length) return q.question
   return `What was asked and answered before, in this window:\n\n${q.before.map((x) => `They asked: ${x.question}\nYou answered: ${x.answer}`).join('\n\n')}\n\nNow they ask: ${q.question}`

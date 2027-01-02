@@ -201,6 +201,13 @@ The switch log says what was switched to and why.
 
 - held: scripts/e2e-desk/switching.cjs > The switch log names the last switch and why it happened
 
+### Everyday: get one of my AIs to answer
+
+In Settings, Voice, each of my AIs that cannot answer yet says what is missing of its own, with the button that gets it or signs me in.
+
+- held: src/renderer/src/deck/OwnWords.test.ts > says of each AI what is missing of its own, with the button that gets it
+- held: src/renderer/src/deck/OwnWords.test.ts > has a sign-in to press for each that is signed out, and never a line for a terminal
+
 ## By ticket
 
 ### MAYOR-1
@@ -1071,7 +1078,7 @@ Under the tomato I can see the active AI plans' usage and pace, hover for the re
 
 ### MAYOR-125
 
-Ask AI favors available plans with the most to use up, tries the next when one fails, and lets me name a provider directly.
+Ask AI goes to the first of my AIs that can, or by turns most to the one with the most to use up, tries the next when one fails, and lets me name one directly.
 
 - held: src/shared/ai/round.test.ts > gives the one with the most to use up the most turns, and the others theirs
 - held: src/main/ais.test.ts > goes to the next where one does not take it, and is said to one that is up with no box

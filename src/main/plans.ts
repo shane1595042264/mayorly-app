@@ -773,7 +773,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       const dir = join(dirname(o.dir), 'setup')
       mkdirSync(dir, { recursive: true })
       const at = join(dir, `Install ${id === 'gemini' ? 'Antigravity CLI' : 'Claude Code'}.command`)
-      writeFileSync(at, `#!/bin/bash\nclear\necho "This installs ${PLAN_BY[id]}, as its maker's own page has it:"\necho ${JSON.stringify(line)}\necho\n${line}\necho\necho "Done. Close this window and go back to Mayorly, where you sign in."\n`)
+      writeFileSync(at, `#!/bin/bash\nclear\necho "This installs ${PLAN_BY[id]}, as its maker's own page has it:"\necho ${JSON.stringify(line)}\necho\n${line}\necho\necho "Done. Close this window, go back to Mayorly and press Sign in."\n`)
       chmodSync(at, 0o755)
       o.open?.(at)
     }

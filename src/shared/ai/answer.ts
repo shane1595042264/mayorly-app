@@ -34,7 +34,7 @@ export type AnswerBit =
   /** What it has written so far is no part of the answer: "Let me check." */
   | { kind: 'anew' }
   | { kind: 'source'; url: string; title: string }
-  /** What Google asks to have shown beside an answer it looked up, as it is. */
+  /** The search suggestions that come with what Google looked up: always shown beside the answer, as they are. */
   | { kind: 'shown'; html: string }
 
 export interface Answered {

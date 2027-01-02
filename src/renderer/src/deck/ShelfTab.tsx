@@ -387,7 +387,7 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
   const worn = s.ledgers.filter((l) => l.id !== ledger?.id).map((l) => glyphKey(l.glyph)).filter((g): g is string => !!g)
   const shown = GLYPH_NAMES.filter((g) => !glyphQuery.trim() || g.includes(glyphQuery.trim().toLowerCase().replace(/\s+/g, '-')))
   const wornThemes = s.ledgers.filter((l) => l.id !== ledger?.id).map((l) => l.theme ?? 'amber')
-  // Auto: the clerk picks a name from the catalogue; without a key, the words of the ledger do.
+  // Auto: the clerk picks a name from the catalogue; without an answer, the words of the ledger do.
   // The colour is the one that stands apart from the other ledgers', chosen here, not by the clerk.
   const auto = async () => {
     setTheme(distinctTheme(wornThemes))

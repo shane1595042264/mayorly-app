@@ -43,7 +43,7 @@ export function SetUp() {
           <OpenRow title="Your plan in another calendar" sub="Google's, Apple's or any other" words="feed, subscribe, google calendar, apple calendar, ical, share the plan, address" onOpen={() => show('calendar')} />
           <OpenRow title="Add from anywhere" sub="An address that adds a task, for mail and shortcuts" words="email to task, mail, gmail, api, webhook, zapier, ifttt, shortcuts, form, script, curl, integration, automation, address" onOpen={() => show('add')} />
           <OpenRow title="API" sub="Tokens for a script or Zapier to read and change it" words="api, token, developer, rest, json, script, zapier, n8n, make, webhook, curl, automation, integration, key" onOpen={() => show('api')} />
-          <OpenRow title="Claude and ChatGPT" sub="Let them see and change your list" words="connector, mcp, assistant, ai, chatbot, plugin, claude, chatgpt" onOpen={() => show('assistants')} />
+          <OpenRow title="Connect an assistant" sub="Claude or ChatGPT sees and changes your list" words="connector, mcp, assistant, ai, chatbot, plugin, claude, chatgpt" onOpen={() => show('assistants')} />
         </div>
       </section>
       <Over>{open && Page && <Page key={`${open.it}-${open.n}`} onClose={close} />}</Over>

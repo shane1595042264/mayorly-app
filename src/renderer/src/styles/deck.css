@@ -806,7 +806,6 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .setting-panel .ai-key { margin-bottom: 0; }
 .setting-panel .form-actions { margin-top: 0; }
 .ask-plan { display: grid; gap: 8px; padding-left: 12px; border-left: 2px solid var(--line-2); }
-.ask-plan code { padding: 1px 5px; background: rgb(237 240 241 / 0.09); font-family: var(--font-data); user-select: text; }
 .setting-path { overflow-wrap: anywhere; font-size: 12px; }
 .checks { display: grid; gap: 11px; margin-top: 18px; }
 .rules.rules-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }

@@ -52,7 +52,7 @@ describe('whose turn it is', () => {
     const s = stands({ usage: view(plan('claude', week(50, WEEK / 2)), plan('chatgpt', week(50, WEEK / 2)), plan('gemini', week(8, 9 * HOUR))) })
     expect(count(asked(60, ASKERS, s))).toEqual({ gemini: 40, claude: 10, chatgpt: 5, skydive: 5 })
   })
-  it('passes over one that is off, signed out, not here, or at its limit, and asks the next where one does not answer', () => {
+  it('passes over one that is off, signed out or not here, leaves one at its limit for last, and asks the next where one does not answer', () => {
     const off = ASKERS.map((a) => (a.id === 'skydive' ? { ...a, on: false } : a))
     expect(new Set(asked(20, off, stands()))).toEqual(new Set(['claude', 'chatgpt', 'gemini']))
     expect(new Set(asked(20, ASKERS, stands({ plans: [signed('claude', 'out'), signed('chatgpt')], apps: { skydive: true, gemini: false } })))).toEqual(new Set(['chatgpt', 'skydive']))

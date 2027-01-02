@@ -29,6 +29,7 @@ Add `<!-- iphone, android: Other words. -->` to give those devices their own wor
 - <!-- iphone, android, web: The AI plans say when one of your AIs is on vacation, and until when. -->
 - <!-- iphone, android, web: They also say when the others wait because the one that leads works alone. -->
 - <!-- web: On a computer, Download beside the gear gets you Mayorly as an app: for Mac, Windows or Linux. -->
+- Settings, Voice: each AI that cannot answer yet has its own button, to get it or to sign in.
 
 ## 0.6 Room for your job, and for a pause
 
@@ -397,7 +398,7 @@ Add `<!-- iphone, android: Other words. -->` to give those devices their own wor
 
 - No API key needed any more: where you are signed in to ChatGPT or Claude, that plan reads what you capture, sorts the tray and does what you ask in Capture. They go in the order of your AIs, and a key or a free filing steps in when neither answers. <!-- iphone, android, web: No API key needed any more: a line captured here is read by a computer of yours that is signed in to ChatGPT or Claude, a second or two after it hears of it, while Mayorly is open there. -->
 - Capture says which AI reads your line, in the top right corner.
-- Gemini's plan is left out for the clerk: Google lets its program answer you, but not work behind another app. A Gemini key still can.
+- Gemini's plan is left out for the clerk: it answers what you ask, and files nothing. A Gemini key still can.
 
 ## A mark for each day, and YouTube TV
 

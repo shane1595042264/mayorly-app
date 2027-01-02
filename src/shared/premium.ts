@@ -1,7 +1,7 @@
 // Premium (MAYOR-150; docs/premium.md): $5 a month for an AI of Mayorly's own, on every device of the
 // account, with nothing to set up. That is all that is sold, since it is what costs whoever runs the server by use. On an
 // AI the person has already, a plan or a key of theirs, the same things are free, and so is one of theirs leading the
-// others: OpenAI lets nobody take money for what runs on a ChatGPT plan (docs/premium.md). All the rest is free as well.
+// others: that costs nothing here. All the rest is free as well.
 // This is the one list of what has an AI in it, what the server says of an account, and the words for both. Pure.
 //
 // Where it counts is `hasHouse`, for the clerk here (ai/service.ts) and for the server itself. `locked` is only what the
@@ -59,7 +59,7 @@ export const PREMIUM: readonly PremiumPart[] = [
   },
 ]
 
-const THEIRS = 'it runs on the plans of the person alone, and nobody may be charged for that'
+const THEIRS = 'it runs on the plans of the person alone, which costs nothing here'
 /** Settings with an AI in their words that Premium has nothing to do with, and why. A test holds every such setting to be here or above. */
 export const FREE_WITH_AI: Record<string, string> = {
   'team.on': THEIRS, 'team.lead': THEIRS, 'team.auto': THEIRS, 'team.work.claude': THEIRS, 'team.work.chatgpt': THEIRS, 'team.work.gemini': THEIRS,

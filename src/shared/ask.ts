@@ -29,7 +29,7 @@ export interface AskTurn {
   /** A picture of the screen went along; or why none did, though one was to; null where none was. */
   saw: true | string | null
   sources: { url: string; title: string }[]
-  /** Search suggestions Google wants shown beside an answer of its own, as they came. */
+  /** The search suggestions that come with what Google looked up: always shown beside the answer, as they came. */
   html: string | null
   /** Why there is no answer, or none past here. */
   why: string | null

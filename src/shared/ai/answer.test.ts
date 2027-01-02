@@ -127,7 +127,7 @@ describe('Claude', () => {
 })
 
 describe('Gemini', () => {
-  it('leaves out what it thought, and brings what Google wants shown', async () => {
+  it('leaves out what it thought, and brings the search suggestions along', async () => {
     serve([
       sse({ candidates: [{ content: { parts: [{ text: 'hm', thought: true }, { text: 'Etwa 150' }] } }] }),
       sse({ candidates: [{ content: { parts: [{ text: ' Millionen Kilometer für dich 🌞.' }] }, finishReason: 'STOP', groundingMetadata: { webSearchQueries: ['sun distance'], groundingChunks: [{ web: { uri: 'https://vertexaisearch.cloud.google.com/a', title: 'nasa.gov' } }], searchEntryPoint: { renderedContent: '<div>chips</div>' } } }], usageMetadata: { promptTokenCount: 30, candidatesTokenCount: 12, thoughtsTokenCount: 5 } }),

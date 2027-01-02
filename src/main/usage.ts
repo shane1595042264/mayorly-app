@@ -13,7 +13,7 @@ import { pace } from './pace'
 // ChatGPT's week that took: which apps have the microphone is what the eye break's reader tells anyway (busywatch.ts).
 // Read when the AI tab opens, else every half hour while somebody is there, and more often as a week ends or while one of
 // them works for another (team.ts). A lone wolf, whom the others wait for, is read with nobody there too, for as long as it
-// goes on being used. What was read is kept beside the save (usage.json), on this computer alone.
+// goes on being used. What was read is kept beside the save (usage.json), and goes to the phone by way of the server while that is on (aireport.ts).
 
 const MIN = 60_000
 /** The tab is open, or Read again was pressed: a reading this old is made again. */

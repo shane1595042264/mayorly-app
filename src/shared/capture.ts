@@ -9,8 +9,8 @@ import { filedText, oftenText } from './chores'
 import { distinctTheme } from './themes'
 import { zonedEpoch } from './windows'
 
-// Capturing a line, on any platform: the clerk files it first when there is a working key, then
-// the reducer takes it with that filing; without a key it is filed by its prefix. Captured and
+// Capturing a line, on any platform: the clerk files it first when there is an AI to ask, then
+// the reducer takes it with that filing; without one it is filed by its prefix. Captured and
 // started, it lands at once and the clerk moves it afterwards. What the clerk is doing is said
 // through `say`, which the desktop shows on the pet and the phone in its capture sheet.
 

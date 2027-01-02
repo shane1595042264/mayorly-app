@@ -2000,7 +2000,7 @@ export interface VoiceShell {
   tellMakers?: (text: string) => Promise<string | null>
   /** An id for what a longer request makes. */
   newId?: () => Id
-  /** The clerk's pick among tasks for words that matched none, its index or null; absent without a key. */
+  /** The clerk's pick among tasks for words that matched none, its index or null; absent with nobody to ask. */
   pickTask?: (words: string, options: Choice[]) => Promise<number | null>
   /** The clerk is asked, which takes a second or two. */
   looking?: (words: string) => void

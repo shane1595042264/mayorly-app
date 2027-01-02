@@ -231,7 +231,7 @@ export interface VoiceStatus {
   knows: number
   /** Whether the models are on this disk, all or some of them. */
   models: 'all' | 'some' | 'none'
-  /** What may read what is no command by the book, the first to be asked in front: each model and whose it is; none without a key of the person's own that works, or while all are at their limit (`limited`). */
+  /** What may read what is no command by the book, the first to be asked in front: each model and whose it is; a key of the person's, else a plan, else Mayorly's own AI; none where there is nobody, or while all keys are at their limit (`limited`). */
   readers: string[]
   limited: boolean
   /** Whether Mayorly may press keys on this computer, for a shortcut of their own words: false until macOS is told so, null where it cannot. */
@@ -542,9 +542,9 @@ export interface Bridge {
     premium(act: 'buy' | 'manage' | 'try' | 'look'): Promise<string | null>
     /** An instruction from Alt+N, read into steps; the ones allowed are already done. */
     instruct(text: string): Promise<InstructionPlan>
-    /** The clerk picks a glyph name for a ledger from the catalogue, skipping names other ledgers wear. Null without a key or an answer. */
+    /** The clerk picks a glyph name for a ledger from the catalogue, skipping names other ledgers wear. Null without an answer. */
     pickGlyph(name: string, criterion: string, options: string[], taken: string[]): Promise<string | null>
-    /** A request in words about the calendar. The proposal is held by the shell; null when the clerk could not read it or has no key. */
+    /** A request in words about the calendar. The proposal is held by the shell; null when the clerk could not read it. */
     arrange(request: string): Promise<Arrangement | null>
     /** Apply a held proposal, with a pick per unresolved name. False when it expired or a pick is missing. */
     applyArrangement(id: string, picks: Record<string, string>): Promise<boolean>

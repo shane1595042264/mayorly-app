@@ -145,8 +145,8 @@ export function AddFromAnywhere({ onClose }: { onClose: () => void }) {
 export function Assistants({ onClose }: { onClose: () => void }) {
   const { account } = useAccount()
   return (
-    <Sheet title="Claude and ChatGPT" onClose={onClose}>
-      <p className="help setup-lead">Connected once, an assistant sees your list and changes it when you ask: tasks, the timer, the calendar, chores, settings. What it did shows here within a moment.</p>
+    <Sheet title="Connect an assistant" onClose={onClose}>
+      <p className="help setup-lead">Claude, ChatGPT and others. Connected once, an assistant sees your list and changes it when you ask: tasks, the timer, the calendar, chores, settings. What it did shows here within a moment.</p>
       <Address label="The address they ask for" url={connectorAt(API_URL)} />
       {ASSISTANTS.map((a) => (
         <section key={a.name}>

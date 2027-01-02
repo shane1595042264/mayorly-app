@@ -1,6 +1,6 @@
 # Premium
 
-Premium is one thing: an AI of Mayorly's own, for whoever has none or wants nothing to set up. It costs $5 a month, belongs to the account and works on every device of it. All the rest of Mayorly is free, what has an AI in it too: on an AI the person has already, a plan or a key, the same things work the same way and cost nothing here.
+Premium is one thing: an AI of Mayorly's own, for whoever has none or wants nothing to set up. It costs $5 a month, belongs to the account and works on every device of it. All the rest of Mayorly is free, and so is what has an AI in it, on an AI the person has already: a plan or a key.
 
 It is sold because it is the one thing that costs whoever runs the server by use. This page is for that person: what is free and why, who answers, how the key is kept from being spent past a limit, what is left of the five dollars, how it is turned on, and what the log says of it.
 
@@ -22,17 +22,13 @@ What needs an AI to do it is the list `PREMIUM` in `src/shared/premium.ts`, and 
 
 These say Premium in Settings, and are grey, only for somebody with no AI of their own and no Premium. Beside the word stand both ways on: Use my own, and See Premium.
 
-**Why an AI of one's own is free here.** It costs the server nothing. And for what runs on somebody's plan it has to be: the makers were asked on 2 January 2027, by their own pages.
+**Why an AI of one's own is free here.** It costs the server nothing, so there is nothing to ask for. That goes for one AI that leads the others as well, and nothing that runs on somebody's own plan or key is to be put behind a price here.
 
-- OpenAI: people have to be able to use their ChatGPT plan through an app without paying that app or moving to a paid version of it ([its terms for Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/), 3.1), and Codex signed in with a plan is not for commercial services ([app server](https://developers.openai.com/codex/app-server), Auth endpoints).
-- Anthropic: its unmodified program may be run under a person's own sign-in; nobody may resell what it uses or take money for passing it on ([Claude Code, legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)).
-- Google: its unmodified program may be run headless and through the Agent Client Protocol, and may be called by another agent; it may not be the model behind somebody else's app, which is why a Gemini plan answers Ask AI and works for the one that leads, and files no tasks ([Antigravity's terms](https://antigravity.google/terms)).
-
-So nothing that runs on a plan may ever be put behind a price here, one AI that leads the others least of all. Look at these pages again before anything about it changes.
+This page says what Mayorly does. What a maker has to say about its program and its plans stands on its own pages, and changes there: [OpenAI](https://developers.openai.com/codex/app-server), [Anthropic](https://code.claude.com/docs/en/legal-and-compliance), [Google](https://antigravity.google/terms). Read them there before anything about this changes.
 
 ## Who answers
 
-In this order, on every device: the person's own plans (Claude, ChatGPT; only on a computer, through their makers' programs), then an AI key of theirs (Settings, Clerk, Use a key of my own; nobody needs one), then **Mayorly's own AI**, where the account has Premium. So somebody with a Claude plan costs nothing, and somebody with no AI at all has nothing to set up. A phone, a browser and Siri behind a locked screen have Mayorly's own as well. A line a phone cannot read is read by a computer of the same account.
+In this order, on every device: the person's own plans (Claude, ChatGPT; only on a computer, through their makers' programs), then an AI key of theirs (Settings, Clerk, Use a key of my own; nobody needs one), then **Mayorly's own AI**, where the account has Premium. What is said in the room goes to a key first where there is one, being many short questions a day. Gemini's plan answers Ask AI and works for the one that leads, and files nothing; a Gemini key does. So somebody with a Claude plan costs nothing, and somebody with no AI at all has nothing to set up. A phone, a browser and Siri behind a locked screen have Mayorly's own as well. A line a phone cannot read is read by a computer of the same account.
 
 On a device `hasHouse` in `src/shared/premium.ts` decides whether Mayorly's own may be asked, and `AiClerk` (`src/shared/ai/service.ts`) asks it last. On the server every answer on the house key goes through `house.ts`, and only for an account with Premium (`premiumFor` in `server/src/premium.ts`): `POST /ai/generate`, `POST /ai/ask`, and Siri in `reader.ts`. Without it they answer 402, whether or not Premium is on sale just then. There is nothing for free on that key, no first ten and no exception but those an admin gives it to.
 

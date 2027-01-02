@@ -178,7 +178,7 @@ export async function addLine(text: string, ms: number): Promise<Action[]> {
 /** An instruction read for orders.ts, by whichever of the person's AIs answers; null without one. */
 export const instruct = async (system: string, prompt: string) => (await clerk?.instruct(system, prompt)) ?? null
 
-/** The clerk's pick for a name nothing matches, or null without a key, or without an answer in `ms`. */
+/** The clerk's pick for a name nothing matches, or null without an answer in `ms`. */
 export const pickTask = async (words: string, options: { title: string; where: string }[], ms: number): Promise<number | null> =>
   clerk?.enabled() ? Promise.race([clerk.pickTask(words, options), new Promise<null>((r) => setTimeout(() => r(null), ms))]) : null
 

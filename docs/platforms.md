@@ -23,7 +23,7 @@ One list, one timer and one account, on whatever somebody has at hand. This page
 | Reminders that ring with it closed | while it runs | while it runs | while it runs | yes | yes | yes, where the browser has notifications | the iPhone's | no |
 | Moving in from another app | also what is found on the disk | also what is found on the disk | also what is found on the disk | files, sign-ins, Reminders | files, sign-ins | files, sign-ins | no | no |
 | Premium's AI | yes | yes | yes | yes | yes | yes | no | no |
-| One's own Claude and ChatGPT plans | yes | yes | yes | no | no | no | no | no |
+| One's own AI plans (Claude, ChatGPT, Gemini) | yes | yes | yes | no | no | no | no | no |
 | Shortcuts in every app, the tomato on the screen | yes | yes | X11, or the desktop's own shortcuts | no | no | no | no | no |
 | The switch at an AI prompt | yes | yes | the extension and the hooks | no | no | no | no | no |
 | The switch at a stream or a game | yes | yes | streams | no | no | no | no | no |

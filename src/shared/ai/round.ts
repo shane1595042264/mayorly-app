@@ -4,9 +4,9 @@ import type { PlanId, PlanStatus } from './plans'
 
 // Which of the person's AIs is asked (MAYOR-125, 130): the first in their own order that can be, or, since each plan is
 // paid by the month and resets unused, all of them by turns, and the one with the most to use up for the time there is gets
-// the most. Nobody works out which would answer best. One at its limit, signed out or not here is passed over, and where
-// one does not answer the next is asked. The clerk goes by the same order, of those that answer without a window of their
-// own. Pure: main/ais.ts carries it out.
+// the most. Nobody works out which would answer best. One that is signed out or not here is passed over, one at its limit
+// comes last, and where one does not answer the next is asked. The clerk goes by the same order, of Claude's and ChatGPT's
+// plans alone. Pure: main/ais.ts carries it out.
 
 /** The ones Mayorly knows how to ask. `here`: where its maker's program is signed in, it answers in Mayorly's own window; else in its own app, `app` by its bundle id, which the question is typed into. */
 export const KNOWN: Record<string, { name: string; plan: UsageId; here: boolean; app?: string }> = {

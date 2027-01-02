@@ -44,3 +44,21 @@ describe('what Mayorly says that it costs', () => {
     expect(premiumWords(samplePremium('off', 0), true).title).toBe(`Premium, ${PRICE}`)
   })
 })
+
+// What OpenAI, Anthropic and Google have to say about their programs and plans stands on their own pages and changes there.
+// On 2 January 2027 this repository had it in fifteen places of its own, one of them stronger than the page it named.
+const THEIR_RULES = [
+  /\b(?:OpenAI|Anthropic|Google|(?:the|its|their) makers?)(?:'s?)? (?:own )?(?:terms|licen[cs]es?)\b/i,
+  /\b(?:OpenAI|Anthropic) (?:allows|forbids|permits|lets (?:nobody|no one|its)|does not (?:let|allow|permit))\b/,
+  /\bGoogle (?:(?:allows|permits|forbids|lets|does not let) its program|lets it read)\b/,
+  /\b(?:nobody|no one) may (?:be charged|resell|take money)\b/i,
+]
+
+describe('what a maker allows with its plans', () => {
+  it('is nowhere told here: only what Mayorly does', () => {
+    const files = { ...NOW, ...Object.fromEntries([...all('docs', /\.md$/), ...all('src', /\.tsx?$/), ...all('server/src', /\.ts$/)].filter((f) => f !== 'src/shared/price.test.ts').map((f) => [f, read(f)])), 'NOTES.md': read('NOTES.md') }
+    expect(Object.keys(files).length).toBeGreaterThan(500)
+    const told = Object.entries(files).flatMap(([file, text]) => text.replace(/\s*\n\s*(?:\/\/|\*)?\s*/g, ' ').split(/(?<=[.:;]) /).filter((x) => THEIR_RULES.some((r) => r.test(x))).map((x) => `${file}: ${x.slice(0, 160)}`))
+    expect(told).toEqual([])
+  })
+})
