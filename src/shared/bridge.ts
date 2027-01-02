@@ -463,8 +463,16 @@ export interface Bridge {
     add(email: string): Promise<void>
     remove(email: string): Promise<void>
   }
-  /** Feedback to the founder's board (shared/feedback.ts); answers the ticket's key. */
-  sendFeedback(d: import('./feedback').FeedbackDraft): Promise<import('./feedback').FeedbackSent>
+  /**
+   * Feedback to the makers' board (shared/feedback.ts). Written down here first, which `saved` hears with its id, and then the ticket's key
+   * when it comes within a moment; it goes on by itself (shared/outbox.ts). `replace`: one that was refused, sent again in other words.
+   */
+  sendFeedback(d: import('./feedback').FeedbackDraft, replace?: string, saved?: (id: string) => void): Promise<import('./feedback').FeedbackReply>
+  /** The card has gone: the pet says what came of it. */
+  feedbackLeft(id: string): void
+  /** What is still on its way, or was refused and waits for somebody to change it. */
+  pendingFeedback(): Promise<import('./outbox').PendingFeedback[]>
+  discardFeedback(id: string): Promise<void>
   /** What this account sent, where it stands, and the rest of the board. Never throws. */
   feedbackHistory(): Promise<import('./feedback').FeedbackAnswer>
   /** A screenshot taken while the deck was open, as a data URL: the deck offers it as feedback. */
@@ -789,6 +797,10 @@ export const IPC = {
   adminAdd: 'mayorly:admin-add',
   adminRemove: 'mayorly:admin-remove',
   sendFeedback: 'mayorly:send-feedback',
+  feedbackSaved: 'mayorly:feedback-saved',
+  feedbackLeft: 'mayorly:feedback-left',
+  pendingFeedback: 'mayorly:pending-feedback',
+  discardFeedback: 'mayorly:discard-feedback',
   feedbackHistory: 'mayorly:feedback-history',
   feedbackShot: 'mayorly:feedback-shot',
   log: 'mayorly:log',

@@ -32,6 +32,8 @@ const set = (patch: Partial<View>) => {
 let client: SyncClient | null = null
 let session: Session | null = null
 
+/** A retry should never post under a different account. */
+export const sessionSender = (): string | undefined => session ? hash(session.user.email) : undefined
 /** The session's bearer token, for calls outside sync (feedback names the account). */
 export const sessionToken = (): string | null => session?.token ?? null
 

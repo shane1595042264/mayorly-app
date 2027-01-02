@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowClockwise, CaretDown, CheckCircle, Circle, CircleHalf, PaperPlaneTilt } from '@phosphor-icons/react'
 import { agoLabel } from '../../../shared/ago'
 import { feedbackGroups, feedbackLine, feedbackRest, type FeedbackHistory as History, type FeedbackState } from '../../../shared/feedback'
+import { pendingLine, type PendingFeedback } from '../../../shared/outbox'
 import { bridge } from '../bridge'
 import { useAccount, useNow } from '../store'
 
@@ -17,9 +18,10 @@ const DONE_SHOWN = 8
 let kept: { account: string; history: History } | null = null
 
 /** `sent`: the ticket sent from this card, which one sent while the history shows makes it read again for. */
-export function FeedbackHistory({ sent }: { sent?: string }) {
+export function FeedbackHistory({ sent, openDraft }: { sent?: string; openDraft: (row: PendingFeedback) => void }) {
   const now = useNow(30_000)
   const account = useAccount()
+  const [pending, setPending] = useState<PendingFeedback[]>([])
   const [history, setHistory] = useState<History | null>(kept && kept.account === account?.email ? kept.history : null)
   const [state, setState] = useState<{ reading: boolean; error?: string; ended?: boolean }>({ reading: true })
   const [only, setOnly] = useState<'all' | 'mine'>('all')
@@ -47,6 +49,8 @@ export function FeedbackHistory({ sent }: { sent?: string }) {
     void read()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account?.email, sent])
+  // What is still on its way goes by itself meanwhile, so it is looked at again as the clock goes on.
+  useEffect(() => void bridge.pendingFeedback().then(setPending, () => {}), [now, sent, state.reading])
   // The list takes the keys: the arrows, Page Down and Space scroll it.
   useEffect(() => list.current?.focus(), [])
 
@@ -73,6 +77,25 @@ export function FeedbackHistory({ sent }: { sent?: string }) {
         </button>
       </div>
       <div className="feedback-list" ref={list} tabIndex={-1}>
+        {pending.length > 0 && (
+          <section className="feedback-group is-sent" aria-label="On its way">
+            <h3 className="side-title caps">On its way <span className="mono num dim">{pending.length}</span></h3>
+            <ol>
+              {pending.map((x) => {
+                const body = (
+                  <>
+                    <PaperPlaneTilt size={18} className="feedback-state" aria-hidden />
+                    <span className="feedback-what">
+                      <span className="feedback-title">{x.text.split('\n')[0]}</span>
+                      <span className="feedback-line">{x.refused ? `Could not be filed: ${x.refused}` : pendingLine(x, now)}</span>
+                    </span>
+                  </>
+                )
+                return <li key={x.id}>{x.refused ? <button type="button" onClick={() => openDraft(x)}>{body}<span className="feedback-line">Open</span></button> : <div>{body}</div>}</li>
+              })}
+            </ol>
+          </section>
+        )}
         {!history && !state.reading && (
           <div className="feedback-none">
             <p>{state.error}</p>

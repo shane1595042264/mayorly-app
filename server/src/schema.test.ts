@@ -19,6 +19,7 @@ describe('the schema, in steps', () => {
     expect(STEPS.map((s) => s.id)).toEqual(STEPS.map((_, i) => i + 1))
     // Whoever has to change this has edited a step that has run: a change goes into a new one at the end.
     expect(createHash('sha256').update(SCHEMA).digest('hex')).toBe('cefb078b3d6b1aa8b3f937d850baa0aa1087e8c89770730d0e97b43893933c57')
+    expect(createHash('sha256').update(STEPS[8].sql).digest('hex')).toBe('7981d26015b18dd7f27f503c6176443d99f68be5ecc61f7c80a0c0935b966cb2')
   })
 
   it('takes a database from before there were steps, with nothing in it changed', async () => {

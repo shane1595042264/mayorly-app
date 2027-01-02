@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agoLabel } from './ago'
-import { feedbackGroups, feedbackHistory, feedbackLine, feedbackRest, sampleHistory, type FeedbackHistory, type FeedbackItem } from './feedback'
+import { feedbackGroups, feedbackHistory, feedbackLine, feedbackRest, sampleHistory, sendFeedback, type FeedbackHistory, type FeedbackItem } from './feedback'
 
 // The history as both apps list it (MAYOR-74), and what reading it can answer.
 
@@ -85,5 +85,28 @@ describe('reading it', () => {
     expect(await feedbackHistory('https://api.test', 'token')).toEqual({ ok: false, error: 'The server answered 404.' })
     answers(() => new Response('<html>', { status: 200 }))
     expect(await feedbackHistory('https://api.test', 'token')).toMatchObject({ ok: false })
+  })
+})
+
+describe('sending', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const post = () => sendFeedback('https://api.test', null, 'iphone', '1', { id: 'original', text: 'Hello' })
+
+  it.each([400, 404, 408, 413, 429, 500, 502, 503, 504])('knows whether to try again after %i', async (status) => {
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'Why' }, { status }))
+    await expect(post()).rejects.toMatchObject({ message: 'Why', again: status === 408 || status === 429 || status >= 500 })
+  })
+
+  it('sends the same id, tells a server without Jira from one that is away and needs a ticket', async () => {
+    const f = vi.fn().mockResolvedValueOnce(Response.json({ error: 'Feedback is not set up on this server' }, { status: 503 }))
+      .mockRejectedValueOnce(new TypeError()).mockRejectedValueOnce({ name: 'TimeoutError' })
+      .mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json({ key: 'MAYOR-123' }))
+    vi.stubGlobal('fetch', f)
+    await expect(post()).rejects.toMatchObject({ again: false })
+    await expect(post()).rejects.toMatchObject({ again: true, message: 'The server could not be reached' })
+    await expect(post()).rejects.toMatchObject({ again: true, message: 'No answer in time' })
+    await expect(post()).rejects.toMatchObject({ again: true })
+    await expect(post()).resolves.toEqual({ key: 'MAYOR-123' })
+    expect(f.mock.calls.every(([, init]) => JSON.parse(init.body).id === 'original')).toBe(true)
   })
 })

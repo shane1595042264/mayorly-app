@@ -13,6 +13,8 @@ export interface FeedbackDraft {
   screenshot?: string | null
 }
 
+export type FeedbackReply = FeedbackSent | { waits: 'connection' | 'sending' }
+
 export interface FeedbackSent {
   /** The ticket, MAYOR-123. */
   key: string
@@ -25,18 +27,32 @@ export const FEEDBACK_SHOT_PX = 1600
 const SEND_MS = 15_000
 const SHOT_MS = 90_000
 
-export async function sendFeedback(apiUrl: string, token: string | null, platform: string, version: string, d: FeedbackDraft): Promise<FeedbackSent> {
-  if (!apiUrl) throw new Error('Feedback needs the internet build of Mayorly')
+export class FeedbackError extends Error {
+  constructor(message: string, readonly again: boolean) {
+    super(message)
+  }
+}
+
+export const onItsWay = 'Thanks. It is on its way, and you can close this.'
+export const whenConnected = 'Thanks. There is no connection just now: it goes by itself as soon as there is one.'
+export const filedAs = (key: string) => `Thanks. It is filed as ${key}.`
+
+export async function sendFeedback(apiUrl: string, token: string | null, platform: string, version: string, d: FeedbackDraft & { id: string }): Promise<FeedbackSent> {
+  if (!apiUrl) throw new FeedbackError('Feedback needs the internet build of Mayorly', false)
   const res = await fetch(`${apiUrl}/feedback`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ text: d.text, platform, version, screenshot: d.screenshot ?? undefined }),
+    body: JSON.stringify({ id: d.id, text: d.text, platform, version, screenshot: d.screenshot ?? undefined }),
     signal: AbortSignal.timeout(d.screenshot ? SHOT_MS : SEND_MS),
   }).catch((err: unknown) => {
-    throw new Error((err as { name?: string } | null)?.name === 'TimeoutError' ? 'No answer in time' : 'The server could not be reached')
+    throw new FeedbackError((err as { name?: string } | null)?.name === 'TimeoutError' ? 'No answer in time' : 'The server could not be reached', true)
   })
   const body = (await res.json().catch(() => ({}))) as { key?: string; error?: string }
-  if (!res.ok || !body.key) throw new Error(body.error ?? `The server answered ${res.status}`)
+  if (!res.ok || typeof body?.key !== 'string' || !body.key.trim()) {
+    const why = typeof body?.error === 'string' && body.error || `The server answered ${res.status}`
+    const off = res.status === 503 && why === 'Feedback is not set up on this server'
+    throw new FeedbackError(why, !off && (res.ok || res.status === 408 || res.status === 429 || res.status >= 500))
+  }
   return { key: body.key }
 }
 

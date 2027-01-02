@@ -299,7 +299,7 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
       <AnimatePresence>{copy && <SaveNote key="copy" copy={copy} onClose={() => setCopy(null)} />}</AnimatePresence>
       <AnimatePresence>{capturing && <Capture key={`capture-${capturing.n}`} onClose={closeCapture} />}</AnimatePresence>
       <AnimatePresence>{ais && <Ais key={`ais-${ais.n}`} onClose={closeAis} />}</AnimatePresence>
-      <AnimatePresence>{feedback && <Feedback key={`feedback-${feedback.n}`} shot={feedback.shot} />}</AnimatePresence>
+      <AnimatePresence>{feedback && <Feedback key={`feedback-${feedback.n}`} {...feedback} />}</AnimatePresence>
       <AnimatePresence>
         {settingsOpen && (
           <Sheet key="settings" title="Settings" className="settings-sheet" onClose={closeSettings}>

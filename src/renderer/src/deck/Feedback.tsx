@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChatCircleText, ImageSquare, X } from '@phosphor-icons/react'
+import { filedAs, onItsWay, whenConnected } from '../../../shared/feedback'
+import type { PendingFeedback } from '../../../shared/outbox'
 import { bridge } from '../bridge'
 import { useDialog } from '../lib/a11y'
 import { lettered } from '../lib/letters'
@@ -19,6 +21,17 @@ export function Feedback({ shot: given, close }: { shot: string | null; close: (
   const [text, setText] = useState('')
   const [shot, setShot] = useState<string | null>(given)
   const [state, setState] = useState<{ sending?: boolean; sent?: string; error?: string }>({})
+  const [edit, setEdit] = useState<string>()
+  const waiting = useRef<string | undefined>(undefined)
+  const here = useRef(true)
+  const leave = () => {
+    if (waiting.current) bridge.feedbackLeft(waiting.current)
+    waiting.current = undefined
+  }
+  useEffect(() => {
+    here.current = true
+    return () => { here.current = false; leave() }
+  }, [])
   const box = useRef<HTMLTextAreaElement>(null)
   const card = useRef<HTMLDivElement>(null)
   useDialog(card)
@@ -28,6 +41,8 @@ export function Feedback({ shot: given, close }: { shot: string | null; close: (
     if (!given) return
     // With the last one sent it is for the next.
     if (side === 'history' && state.sent) {
+      leave()
+      setEdit(undefined)
       setText('')
       setState({})
     }
@@ -52,6 +67,8 @@ export function Feedback({ shot: given, close }: { shot: string | null; close: (
       if (side === 'write') thanked.current = !!state.sent
     } else if (state.sent && (side === 'write' || thanked.current)) {
       // The last one sent, and its Thanks seen: an empty box for the next.
+      leave()
+      setEdit(undefined)
       setText('')
       setShot(null)
       setState({})
@@ -59,16 +76,46 @@ export function Feedback({ shot: given, close }: { shot: string | null; close: (
     setSide(to)
   }
 
+  const open = (row: PendingFeedback) => {
+    leave()
+    setEdit(row.id)
+    setText(row.text)
+    setShot(row.screenshot ?? null)
+    setState({ error: row.refused })
+    setSide('write')
+  }
+
   const send = async () => {
     if (!text.trim() || state.sending) return
     setState({ sending: true })
+    let saved: string | undefined
     try {
-      const r = await bridge.sendFeedback({ text: text.trim(), screenshot: shot })
-      setState({ sent: r.key })
+      const r = await bridge.sendFeedback({ text: text.trim(), screenshot: shot }, edit, (id) => {
+        saved = id
+        if (!here.current) return bridge.feedbackLeft(id)
+        waiting.current = id
+        setEdit(undefined)
+        setState({ sent: onItsWay })
+      })
+      if (waiting.current === saved) setState({ sent: 'key' in r ? filedAs(r.key) : r.waits === 'connection' ? whenConnected : onItsWay })
     } catch (err) {
+      if (waiting.current !== saved) return
+      if (saved) setEdit(saved)
       setState({ error: err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : 'It did not send. Try again.' })
-      // Turned to the history meanwhile: the words and why they did not go are on this side.
       setSide('write')
+    } finally {
+      if (waiting.current === saved) waiting.current = undefined
+    }
+  }
+
+  const discard = async () => {
+    if (!edit) return
+    setState({ sending: true })
+    try {
+      await bridge.discardFeedback(edit)
+      close()
+    } catch {
+      setState({ error: 'Could not discard feedback. Try again.' })
     }
   }
 
@@ -107,9 +154,9 @@ export function Feedback({ shot: given, close }: { shot: string | null; close: (
             <X size={16} />
           </button>
         </header>
-        {side === 'history' ? <FeedbackHistory sent={state.sent} /> : state.sent ? (
+        {side === 'history' ? <FeedbackHistory sent={state.sent} openDraft={open} /> : state.sent ? (
           <>
-            <p className="feedback-done">Thanks. It is filed as {state.sent}.</p>
+            <p className="feedback-done" role="status">{state.sent}</p>
             <footer className="whatsnew-foot">
               {account ? <button type="button" className="btn ghost" onClick={() => turn('history')}>See where it stands</button> : <span />}
               <button type="button" className="btn primary" onClick={close}>Done</button>
@@ -143,6 +190,7 @@ export function Feedback({ shot: given, close }: { shot: string | null; close: (
             )}
             {state.error && <p className="field-error">{state.error}</p>}
             <footer className="whatsnew-foot">
+              {edit && <button type="button" className="btn ghost" disabled={state.sending} onClick={() => void discard()}>Discard feedback</button>}
               <span className="field-help">{navigator.platform.startsWith('Mac') ? 'Cmd' : 'Ctrl'}+Enter sends</span>
               <button type="button" className="btn primary" disabled={!text.trim() || state.sending} onClick={() => void send()}>
                 {state.sending ? 'Sending' : 'Send'}

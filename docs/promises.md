@@ -18,6 +18,19 @@ to, never by a test that was in the way.
 
 ## The newest first
 
+### MAYOR-216
+
+Feedback I send arrives, whatever happens after Send: the sheet closed, Mayorly closed in the middle of it, no connection for hours, the computer started again. It is one ticket, however often it went. What is refused keeps my words and the picture, and says why.
+
+- held: src/phone/feedback.test.ts > Send, Done, the page is ended, the app starts again and the network comes back
+- held: src/phone/feedback.test.ts > wakes in front and offers a refused picture to change and send in its place
+- held: src/shared/outbox.test.ts > writes before sending and finishes even with the sheet gone
+- held: src/shared/outbox.test.ts > keeps the id across a restart in the middle, sending the oldest alone
+- held: src/shared/outbox.test.ts > tries a new one at once, and lets nobody wait behind one that is never taken
+- held: src/shared/outbox.test.ts > sends there and then what it cannot write down, and says so when that fails too
+- held: src/main/index.feedback.test.ts > reports an outage and lets a refusal after launch be edited or discarded
+- held: server/src/feedback.test.ts > files one id once, together, later and after a restart, charging it once
+
 ### MAYOR-217
 
 On a Mac the tomato goes wherever a hand drags it, to the very edge of a screen and past it, and is put down where it is let go.

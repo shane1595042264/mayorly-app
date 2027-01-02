@@ -77,6 +77,74 @@ async function person(email?: string) {
 const rows = async (user: string) => (await pool.query('SELECT key, text FROM feedback WHERE user_id = $1', [user])).rows
 
 describe('sending', () => {
+  it('files one id once, together, later and after a restart, charging it once', async () => {
+    const p = await person()
+    const send = async (id = 'abc12_-D') => (await p.send('same words', { id })).json()
+    const [first, second] = await Promise.all([send(), send()])
+    expect(first).toEqual({ ok: true, key: `MAYOR-${n}` })
+    expect(second).toEqual(first)
+    for (let i = 0; i < 21; i++) expect(await send()).toEqual(first)
+    expect(await send('x'.repeat(64))).toEqual({ ok: true, key: `MAYOR-${n}` })
+    expect(filed).toHaveLength(2)
+    forgetBoard()
+    expect(await send()).toEqual(first)
+    expect(await rows(p.user)).toHaveLength(2)
+    vi.setSystemTime(NOW + 31 * DAY)
+    expect(await send()).not.toEqual(first)
+    expect(filed).toHaveLength(3)
+    expect((await pool.query('SELECT id FROM feedback_ids')).rows).toEqual([{ id: 'abc12_-D' }])
+  })
+
+  it('attaches a picture once for a sender without an account', async () => {
+    const jira = fetch
+    const attach = vi.fn(() => new Response('[]'))
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => url.endsWith('/attachments') ? attach() : jira(url, init)))
+    const send = async () => (await app.request(`${BASE}/feedback`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'photo-123', text: 'A picture', screenshot: 'data:image/png;base64,WA==' }),
+    })).json()
+    const [a, b] = await Promise.all([send(), send()])
+    expect(a).toEqual(b)
+    forgetBoard()
+    expect(await send()).toEqual(a)
+    expect(attach).toHaveBeenCalledOnce()
+    expect(filed).toHaveLength(1)
+  })
+
+  it('retries only the receipt if the disk went away as Jira answered', async () => {
+    const p = await person()
+    const send = async () => (await p.send('A word', { id: 'lost-write' })).json()
+    const jira = vi.mocked(fetch).getMockImplementation()!
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(fetch).mockImplementationOnce(async (...args) => {
+      const answer = await jira(...args)
+      vi.spyOn(pool, 'query').mockRejectedValueOnce(new Error('No disk'))
+      return answer
+    })
+    const first = await send()
+    expect(first).toEqual({ ok: true, key: `MAYOR-${n}` })
+    expect(await send()).toEqual(first)
+    forgetBoard()
+    expect(await send()).toEqual(first)
+    expect(filed).toHaveLength(1)
+  })
+
+  it('ignores bad ids and tries the same good id again when Jira is away', async () => {
+    const p = await person()
+    for (const id of ['1234567', 'a'.repeat(65), 'eight or more', 123456789]) {
+      await p.send('one', { id })
+      await p.send('two', { id })
+    }
+    expect(filed).toHaveLength(8)
+    const send = () => p.send('again', { id: 'after-Jira' })
+    refuse = true
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (let i = 0; i < 21; i++) expect((await send()).status).toBe(502)
+    refuse = false
+    expect((await send()).status).toBe(200)
+    expect(filed).toHaveLength(9)
+  })
+
   it('keeps what a signed-in person sent with their account, and nothing of anyone else', async () => {
     const p = await person()
     const r = await p.send('The timer jumps\nwhen I switch')

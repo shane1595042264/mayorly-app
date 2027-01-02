@@ -77,13 +77,14 @@ import { accountsConfigured, config } from './config'
 import { Engine, type Gone } from './engine'
 import { CRASH_ANSWERS, crashQuestion, makeCrashes, type CrashAnswer } from './crashes'
 import { installLog, log, onFault } from './log'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { describeForClerk, draftCommands, fillDraft, parseAnswer, previewApply, PROPOSAL_TTL_MS, toArrangement, type Draft } from '../shared/ai/arrange'
 import { Seal } from './seal'
 import { SessionStore } from './session'
 import { screenshotWatch } from './screenshots'
 import { feedbackHistory, sendFeedback, type FeedbackDraft } from '../shared/feedback'
 import { adminAdd, adminCosts, adminPeople, adminRemove } from '../shared/admin'
+import { desktopFeedback } from './feedback'
 import { Sync } from './sync'
 import { KeySync } from '../shared/ai/keysync'
 import { dropHotkeys, hearAlso, holdTwins, refusedAsOptionOnly, registerHotkeys, shortcutFor } from './hotkeys'
@@ -1116,11 +1117,24 @@ function boot() {
   }
   // Asked before the sync takes the save (sentTitles, below).
   const asWritten = store.opened?.raw
+  let session = accountsConfigured() ? sessions.load() : null
+  const sender = () => session ? createHash('sha256').update(session.user.email).digest('hex') : undefined
+  const feedbackPlatform = process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : process.platform
+  const feedback = desktopFeedback(dataDir, (row) => sendFeedback(config.apiUrl,
+    row.sender && row.sender === sender() ? session?.token ?? null : null, feedbackPlatform, `${BUILD.version} (${BUILD.commit})`, row),
+    (text, oops) => say({ phase: 'done', text, oops, stay: 9000 }))
+  setTimeout(feedback.wake, 10_000)
+  powerMonitor.on('resume', feedback.wake)
+  let syncFailed = false
   const sync = new Sync(engine, config.apiUrl, dataDir, (st) => {
     send(IPC.sync, st)
     tellSync(st)
+    if (st.phase === 'error') syncFailed = true
+    if (st.phase === 'idle' && syncFailed) {
+      syncFailed = false
+      feedback.wake()
+    }
   }, hostname().replace(/\.local$/, ''), () => net.isOnline())
-  let session = accountsConfigured() ? sessions.load() : null
   if (sentTitles(asWritten, !!session)) engine.dispatch({ type: 'settings/update', patch: { titlesOnPhone: true } })
   const setSession = (s: typeof session) => {
     session = s
@@ -1270,13 +1284,15 @@ function boot() {
     await adminRemove(config.apiUrl, session?.token ?? null, String(email ?? ''))
     log.info('[admin] removed a member')
   })
-  async function toMakers({ text, screenshot }: FeedbackDraft) {
-    const platform = process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : process.platform
-    const sent = await sendFeedback(config.apiUrl, session?.token ?? null, platform, `${BUILD.version} (${BUILD.commit})`, { text, screenshot })
-    log.info('[feedback] sent', sent.key)
-    return sent
+  function toMakers(draft: FeedbackDraft, replace?: string, saved?: (id: string) => void) {
+    return feedback.submit({ ...draft, sender: sender() }, replace, saved)
   }
-  ipcMain.handle(IPC.sendFeedback, (_e, d: FeedbackDraft) => toMakers({ text: String(d?.text ?? '').slice(0, 8000), screenshot: typeof d?.screenshot === 'string' ? d.screenshot : null }))
+  ipcMain.handle(IPC.sendFeedback, (e, d: FeedbackDraft, replace?: string, request?: string) =>
+    toMakers({ text: String(d?.text ?? '').slice(0, 8000), screenshot: typeof d?.screenshot === 'string' ? d.screenshot : null }, replace,
+      (id) => { if (!e.sender.isDestroyed()) e.sender.send(IPC.feedbackSaved, { request, id }) }))
+  ipcMain.on(IPC.feedbackLeft, (_e, id: string) => feedback.left(id))
+  ipcMain.handle(IPC.pendingFeedback, () => feedback.pending())
+  ipcMain.handle(IPC.discardFeedback, (_e, id: string) => feedback.discard(id))
   ipcMain.handle(IPC.feedbackHistory, async () => {
     const token = session?.token ?? null
     const r = await feedbackHistory(config.apiUrl, token)
@@ -2294,7 +2310,7 @@ function boot() {
       // The server keeps 8000 characters; the line saying where it came from fits inside them.
       const foot = `\n\n(From the Chrome extension ${d.version}${d.site ? ` on ${d.site}` : ''})`
       const text = d.text.slice(0, 8000 - foot.length) + foot
-      const sent = await sendFeedback(config.apiUrl, session?.token ?? null, platform, `${BUILD.version} (${BUILD.commit}), extension ${d.version}`, { text, screenshot: d.screenshot })
+      const sent = await sendFeedback(config.apiUrl, session?.token ?? null, platform, `${BUILD.version} (${BUILD.commit}), extension ${d.version}`, { id: randomUUID(), text, screenshot: d.screenshot })
       log.info('[feedback] sent from the Chrome extension', sent.key)
       return sent
     },

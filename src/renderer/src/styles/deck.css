@@ -1710,7 +1710,7 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .feedback .feedback-read { flex: 1; min-width: 0; margin: 0; text-align: right; }
 .feedback-bar .icon-btn.is-turning svg { animation: feedback-turn 0.9s linear infinite; }
 @keyframes feedback-turn { to { transform: rotate(360deg); } }
-.feedback-list { flex: 1; min-height: 0; overflow-y: auto; margin: 14px -28px 0; padding: 0 28px 24px; border-top: 1px solid var(--line); }
+.feedback-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; margin: 14px -28px 0; padding: 0 28px 24px; border-top: 1px solid var(--line); }
 .feedback-list:focus { outline: none; }
 .feedback-group { padding-top: 20px; }
 .feedback-group .side-title { margin: 0 0 4px; }

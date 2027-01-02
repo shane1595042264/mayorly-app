@@ -369,6 +369,16 @@ export const STEPS: readonly Step[] = [
       GROUP BY month
     ON CONFLICT (day, model, kind) DO NOTHING;`,
   },
+  {
+    id: 9,
+    what: 'the ticket answering each feedback id',
+    sql: `CREATE TABLE IF NOT EXISTS feedback_ids (
+      id text PRIMARY KEY,
+      key text NOT NULL,
+      at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS feedback_ids_at ON feedback_ids (at);`,
+  },
 ]
 
 /** One number for all servers of this database: whoever has the lock runs the steps, and any other waits for it. */

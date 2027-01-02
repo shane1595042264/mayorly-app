@@ -77,6 +77,7 @@ function adf(text: string) {
 }
 
 export interface FeedbackBody {
+  id?: unknown
   text?: unknown
   platform?: unknown
   version?: unknown
@@ -257,6 +258,8 @@ export async function startFeedback(): Promise<void> {
 /** For the tests: the next look reads the board afresh, and nobody has sent a thing. */
 export function forgetBoard() {
   for (const t of [hours, days, addresses, unsigned, unsignedDays]) t.clear()
+  filing.clear()
+  charged.clear()
   board = null
   restUntil = 0
   owed = false
@@ -286,7 +289,7 @@ const titleOf = (text: string) => {
 const JIRA_MS = 10_000
 
 /** Words to the makers as a ticket on the board, kept with the account they came from: its key, or null when Jira would not take it. */
-async function fileIt(text: string, platform: string, version: string, user: { id: string; name: string | null; email: string } | null): Promise<string | null> {
+async function fileIt(text: string, platform: string, version: string, user: { id: string; name: string | null; email: string } | null, id?: string): Promise<string | null> {
   const summary = `[feedback] ${titleOf(text)}`
   const lines = [text, '', `From: ${user ? `${user.name ?? ''} <${user.email}>`.trim() : 'not signed in'}`, `Platform: ${platform}`, `Version: ${version}`]
   const made = await fetch(`${BASE}/issue`, {
@@ -303,6 +306,9 @@ async function fileIt(text: string, platform: string, version: string, user: { i
     return null
   }
   const { key } = (await made.json()) as { key: string }
+  if (!key) return null
+  // Remember the answer before the history or the attachment can hold it up.
+  if (id) await remember(id, key, Date.now())
   // Kept with the account, so its history can show it; the ticket is filed whether this works or not.
   if (user) {
     await pool.query('INSERT INTO feedback (key, user_id, text, platform, created_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (key) DO NOTHING', [key, user.id, text, platform, new Date()])
@@ -361,28 +367,72 @@ export function mountFeedback(app: Hono<{ Variables: AuthVars }>) {
     from.set(c, user)
     return (user ? known : open)(c, next)
   }, async (c) => {
-    if (!SITE || !EMAIL || !TOKEN) return c.json({ error: 'Feedback is not set up on this server' }, 503)
-    const user = from.get(c) ?? null
-    // Before the picture is even read.
-    const why = tooMuchHere(addressOf(c), user?.id ?? null)
-    if (why) return c.json({ error: why }, 429)
     const body = jsonOf(await c.req.text()) as FeedbackBody | null
-    const text = str(body?.text, TEXT_MAX).trim()
-    if (!text) return c.json({ error: 'Say something first' }, 400)
-    const platform = line(body?.platform, 40)
-    const version = line(body?.version, 80)
-    const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(str(body?.screenshot, LIMIT))
-    const picture = m && Buffer.from(m[2], 'base64')
-    if (!user && picture && picture.length > OPEN_PICTURE) return c.json({ error: OPEN_TOO_BIG }, 413)
-    const key = await fileIt(text, platform, version, user)
-    if (!key) return c.json({ error: 'Could not file it just now. Try again shortly.' }, 502)
-    if (picture) {
-      const form = new FormData()
-      form.append('file', new Blob([picture], { type: `image/${m[1]}` }), `screenshot.${m[1] === 'jpeg' ? 'jpg' : 'png'}`)
-      const att = await fetch(`${BASE}/issue/${key}/attachments`, { method: 'POST', headers: { Authorization: auth(), 'X-Atlassian-Token': 'no-check' }, body: form }).catch(() => null)
-      if (!att?.ok) console.error('[feedback] the screenshot did not attach to', key, att?.status)
-    }
-    console.log('[feedback]', key, platform, user ? 'signed in' : 'anonymous')
-    return c.json({ ok: true, key })
+    const id = typeof body?.id === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(body.id) ? body.id : undefined
+    const file = () => takeFeedback(body, from.get(c) ?? null, addressOf(c), id)
+    const result = await (id ? once(id, file) : file())
+    return 'key' in result ? c.json({ ok: true, key: result.key }) : c.json({ error: result.error }, result.status)
   })
+}
+
+type Result = { key: string } | { error: string; status: 400 | 413 | 429 | 502 | 503 }
+const filing = new Map<string, Promise<Result>>()
+/** A retry while Jira is down has already paid for its turn. Keep the key here too if the database goes away. */
+const charged = new Map<string, { at: number; key?: string }>()
+
+async function remember(id: string, key: string, at: number) {
+  try {
+    await pool.query('INSERT INTO feedback_ids (id, key, at) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING', [id, key, new Date(at)])
+    charged.delete(id)
+  } catch {
+    // It was filed. A retry must only try to save the receipt again.
+    charged.set(id, { at, key })
+    console.error('[feedback] could not keep the receipt for', key)
+  }
+}
+
+function once(id: string, file: () => Promise<Result>): Promise<Result> {
+  const first = filing.get(id)
+  if (first) return first
+  const answer = file().finally(() => filing.delete(id))
+  filing.set(id, answer)
+  return answer
+}
+
+async function takeFeedback(body: FeedbackBody | null, user: User | null, address: string, id?: string): Promise<Result> {
+  if (id) {
+    const now = Date.now()
+    for (const [k, v] of charged) if (now - v.at > (v.key ? 30 * DAY_MS : HOUR_MS)) charged.delete(k)
+    const receipt = charged.get(id)
+    if (receipt?.key) {
+      await remember(id, receipt.key, receipt.at)
+      return { key: receipt.key }
+    }
+    await pool.query('DELETE FROM feedback_ids WHERE at < $1', [new Date(now - 30 * DAY_MS)])
+    const { rows } = await pool.query<{ key: string }>('SELECT key FROM feedback_ids WHERE id = $1', [id])
+    if (rows.length) return { key: rows[0].key }
+  }
+  if (!SITE || !EMAIL || !TOKEN) return { error: 'Feedback is not set up on this server', status: 503 }
+  if (!id || !charged.has(id)) {
+    const why = tooMuchHere(address, user?.id ?? null)
+    if (why) return { error: why, status: 429 }
+    if (id) charged.set(id, { at: Date.now() })
+  }
+  const text = str(body?.text, TEXT_MAX).trim()
+  if (!text) return { error: 'Say something first', status: 400 }
+  const platform = line(body?.platform, 40)
+  const version = line(body?.version, 80)
+  const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(str(body?.screenshot, LIMIT))
+  const picture = m && Buffer.from(m[2], 'base64')
+  if (!user && picture && picture.length > OPEN_PICTURE) return { error: OPEN_TOO_BIG, status: 413 }
+  const key = await fileIt(text, platform, version, user, id)
+  if (!key) return { error: 'Could not file it just now. Try again shortly.', status: 502 }
+  if (picture) {
+    const form = new FormData()
+    form.append('file', new Blob([picture], { type: `image/${m[1]}` }), `screenshot.${m[1] === 'jpeg' ? 'jpg' : 'png'}`)
+    const att = await fetch(`${BASE}/issue/${key}/attachments`, { method: 'POST', headers: { Authorization: auth(), 'X-Atlassian-Token': 'no-check' }, body: form, signal: AbortSignal.timeout(30_000) }).catch(() => null)
+    if (!att?.ok) console.error('[feedback] the screenshot did not attach to', key, att?.status)
+  }
+  console.log('[feedback]', key, platform, user ? 'signed in' : 'anonymous')
+  return { key }
 }

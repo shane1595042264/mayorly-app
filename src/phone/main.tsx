@@ -22,7 +22,7 @@ import { startWays } from './ways'
 import { isParked, readAddress, startWeb, takeTab, unpark } from './web'
 import { showDesk } from './live'
 import { onAgain, startPocket } from './pocket'
-import { listenForScreenshots } from './feedback'
+import { listenForScreenshots, startFeedback } from './feedback'
 import { afterEvents } from './feel'
 import { startJuice } from './juice'
 import { startLinks } from './links'
@@ -129,6 +129,7 @@ async function start(goOn = false) {
   try {
     startNews(engine)
     await startAccount(engine)
+    startFeedback(engine)
     if (!engine.scratch) startWatch()
     // After the account: what was put on a task and has not gone up goes now.
     startFiles(engine)

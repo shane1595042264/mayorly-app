@@ -5,7 +5,8 @@ import { agoLabel } from '../../shared/ago'
 import { feedbackGroups, feedbackLine, feedbackRest, type FeedbackHistory as History, type FeedbackState } from '../../shared/feedback'
 import { useAccount } from '../account'
 import { tap } from '../feel'
-import { readFeedback } from '../feedback'
+import { pendingLine } from '../../shared/outbox'
+import { editFeedback, readFeedback, usePendingFeedback } from '../feedback'
 import { useNow } from '../store'
 
 // The feedback sheet's other side (MAYOR-74), as on the computers (deck/FeedbackHistory.tsx): what
@@ -23,6 +24,7 @@ const OLD_MS = 5 * 60_000
 /** `sent`: the ticket sent from this sheet, which one sent while the history shows makes it read again for. */
 export function FeedbackHistory({ sent }: { sent: string | null }) {
   const now = useNow(30_000)
+  const { rows: pending, sending, retry } = usePendingFeedback()
   const { account } = useAccount()
   const email = account?.email ?? null
   const [history, setHistory] = useState<History | null>(kept && kept.account === email ? kept.history : null)
@@ -55,6 +57,24 @@ export function FeedbackHistory({ sent }: { sent: string | null }) {
   const readAt = history?.at ? Date.parse(history.at) : null
   return (
     <>
+      {pending.length > 0 && (
+        <section aria-label="On its way">
+          <h3 className="section-title">On its way</h3>
+          <div className="list">
+            {pending.map((x) => (
+              <div key={x.id} className="row fb-row">
+                <span className="row-main">
+                  <span className="row-title fb-title">{x.text.split('\n')[0]}</span>
+                  <span className="row-sub wrap">{x.refused ? `Could not be filed: ${x.refused}` : sending === x.id ? 'sending' : pendingLine(x, now)}</span>
+                </span>
+                {x.refused
+                  ? <button type="button" className="btn" onClick={() => editFeedback(x.id)}>Open</button>
+                  : <button type="button" className="btn" disabled={!!sending} onClick={retry}>Try now</button>}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="fb-bar">
         <div className="fb-only" role="radiogroup" aria-label="Everything or only yours">
           {(['all', 'mine'] as const).map((v) => (

@@ -3,7 +3,8 @@ import { motion } from 'motion/react'
 import { ImageSquare, X } from '@phosphor-icons/react'
 import { useAccount } from '../account'
 import { tap } from '../feel'
-import { closeFeedback, pictureOf, submitFeedback } from '../feedback'
+import { filedAs, onItsWay, whenConnected } from '../../shared/feedback'
+import { closeFeedback, discardFeedback, openFeedback, pictureOf, submitFeedback, type FeedbackSheet } from '../feedback'
 import { FeedbackHistory } from './FeedbackHistory'
 import { Sheet } from './parts'
 
@@ -12,14 +13,13 @@ import { Sheet } from './parts'
 // ticket for the person who makes Mayorly (shared/feedback.ts, the API's /feedback). Its other side
 // is the history (MAYOR-74, FeedbackHistory.tsx): what was sent, where it stands, what is to do.
 
-export function Feedback({ shot: given }: { shot: string | null }) {
+export function Feedback({ shot: given, n, edit, receipt }: FeedbackSheet) {
   const { account } = useAccount()
   const [side, setSide] = useState<'write' | 'history'>('write')
-  const [text, setText] = useState('')
+  const [text, setText] = useState(edit?.text ?? '')
   const [shot, setShot] = useState(given)
   const [busy, setBusy] = useState(false)
-  const [sent, setSent] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(edit?.refused ?? null)
   const field = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const [reading, setReading] = useState(false)
@@ -40,13 +40,7 @@ export function Feedback({ shot: given }: { shot: string | null }) {
   useEffect(() => {
     setShot(given)
     if (!given) return
-    // With the last one sent it is for the next.
-    if (side === 'history' && sent) {
-      setText('')
-      setSent(null)
-    }
     setSide('write')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [given])
   // The box is made again on every way back, with the cursor before what was written.
   useEffect(() => {
@@ -65,16 +59,12 @@ export function Feedback({ shot: given }: { shot: string | null }) {
   /** The Thanks was on the screen when the history opened; one that comes meanwhile is still to be said. */
   const thanked = useRef(false)
   const turn = (to: 'write' | 'history') => {
-    if (to === side && !(to === 'write' && sent)) return
+    if (to === side && !(to === 'write' && receipt)) return
     tap()
     if (to !== side) turned.current = performance.now()
-    if (to === 'history') thanked.current = !!sent
+    if (to === 'history') thanked.current = !!receipt
     // The last one sent, and its Thanks seen: an empty box for the next.
-    else if (sent && (side === 'write' || thanked.current)) {
-      setText('')
-      setShot(null)
-      setSent(null)
-    }
+    else if (receipt && (side === 'write' || thanked.current)) return openFeedback()
     setSide(to)
   }
 
@@ -83,7 +73,7 @@ export function Feedback({ shot: given }: { shot: string | null }) {
     setBusy(true)
     setError(null)
     try {
-      setSent((await submitFeedback(text.trim(), shot)).key)
+      await submitFeedback(text.trim(), shot, n, edit?.id)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       // Turned to the history meanwhile: the words and why they did not go are on this side.
@@ -103,11 +93,11 @@ export function Feedback({ shot: given }: { shot: string | null }) {
           </button>
         ))}
       </div>
-      {side === 'history' ? <FeedbackHistory sent={sent} /> : sent ? (
+      {side === 'history' ? <FeedbackHistory sent={receipt?.key ?? null} /> : receipt ? (
         <>
-          <p className="help" style={{ fontSize: 16, color: 'var(--text)' }}>Thanks. It is filed as {sent}.</p>
+          <p className="help" style={{ fontSize: 16, color: 'var(--text)' }} role="status">{receipt.key ? filedAs(receipt.key) : receipt.waiting ? whenConnected : onItsWay}</p>
           <div className="capture-actions">
-            {account && <motion.button type="button" className="btn" onClick={() => turn('history')} whileTap={{ scale: 0.94 }}>See where it stands</motion.button>}
+            {(account || !receipt.key) && <motion.button type="button" className="btn" onClick={() => turn('history')} whileTap={{ scale: 0.94 }}>See where it stands</motion.button>}
             <motion.button type="button" className="btn white" onClick={closeFeedback} whileTap={{ scale: 0.94 }}>Done</motion.button>
           </div>
         </>
@@ -126,6 +116,14 @@ export function Feedback({ shot: given }: { shot: string | null }) {
             <motion.button type="button" className="btn" disabled={busy || reading} onClick={() => picker.current?.click()} whileTap={{ scale: 0.94 }}><ImageSquare size={16} aria-hidden />{reading ? 'Reading' : shot ? 'Another picture' : 'Add a picture'}</motion.button>
             <motion.button type="button" className="btn white" disabled={!text.trim() || busy || reading} onClick={() => void send()} whileTap={{ scale: 0.94 }}>{busy ? 'Sending' : 'Send'}</motion.button>
           </div>
+          {edit && (
+            <div className="capture-actions">
+              <motion.button type="button" className="btn" disabled={busy} whileTap={{ scale: 0.94 }} onClick={() => {
+                setBusy(true)
+                void discardFeedback(edit.id).catch((err: Error) => { setError(err.message); setBusy(false) })
+              }}>Discard it</motion.button>
+            </div>
+          )}
           {error && <p className="error">{error}</p>}
         </>
       )}

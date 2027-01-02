@@ -577,6 +577,9 @@ export function createWebBridge(): Bridge {
       },
     },
     sendFeedback: async () => ({ key: 'MAYOR-0' }),
+    feedbackLeft: () => {},
+    pendingFeedback: async () => [],
+    discardFeedback: async () => {},
     // ?demo shows a sample board, ?demo&admin as an admin sees it; anywhere else there is no account.
     feedbackHistory: async () => (demo ? { ok: true, history: sampleHistory(Date.now(), params.has('admin')) } : { ok: false, ended: true, error: 'Sign in to see what you sent and where it stands.' }),
     onFeedbackShot: () => () => {},

@@ -82,7 +82,20 @@ const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
     add: (email) => ipcRenderer.invoke(IPC.adminAdd, email),
     remove: (email) => ipcRenderer.invoke(IPC.adminRemove, email),
   },
-  sendFeedback: (d) => ipcRenderer.invoke(IPC.sendFeedback, d),
+  sendFeedback: async (d, replace, saved) => {
+    const request = crypto.randomUUID()
+    const stop = sub<{ request: string; id: string }>(IPC.feedbackSaved, (r) => {
+      if (r.request === request) saved?.(r.id)
+    })
+    try {
+      return await ipcRenderer.invoke(IPC.sendFeedback, d, replace, request)
+    } finally {
+      stop()
+    }
+  },
+  feedbackLeft: (id) => ipcRenderer.send(IPC.feedbackLeft, id),
+  pendingFeedback: () => ipcRenderer.invoke(IPC.pendingFeedback),
+  discardFeedback: (id) => ipcRenderer.invoke(IPC.discardFeedback, id),
   feedbackHistory: () => ipcRenderer.invoke(IPC.feedbackHistory),
   onFeedbackShot: (fn) => sub(IPC.feedbackShot, fn),
   log: (level, message) => ipcRenderer.send(IPC.log, level, message),
