@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { placeInShelf, type Action, type FileRef, type MayorlyState } from '@core/index'
+import { isPhone, placeInShelf, type Action, type FileRef, type MayorlyState } from '@core/index'
 import type { AiPublic, ClerkNotice } from '../shared/bridge'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { KeySync } from '../shared/ai/keysync'
@@ -7,6 +7,7 @@ import type { Room } from '../shared/meaning'
 import { HOUSE, samplePremium, type PremiumId } from '../shared/premium'
 import { filedSince, makeCapture, whenLabel, type TimeAsk } from '../shared/capture'
 import { onSessionToken, sessionToken } from './account'
+import { computerHasOne, computersSaid, onAis } from './ais'
 import type { PhoneEngine } from './engine'
 import { afterAct, beginAct } from './feel'
 import { API_URL, web } from './platform'
@@ -67,8 +68,8 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
   const sample = params ? samplePremium(params.get('premium'), Date.now()) : null
   const demoAdmin = !!params?.has('admin')
   const shown = (ai: AiPublic): AiPublic => {
-    const withPremium: AiPublic = sample ? { ...ai, premium: sample, locked: !sample.on, reads: sample.on ? { model: '', by: HOUSE, kind: 'house' } : null } : ai
-    return demoAdmin ? { ...withPremium, free: { used: 214, limit: 10, available: true, signedIn: true, unlimited: true, admin: true } } : withPremium
+    const withPremium: AiPublic = sample ? { ...ai, premium: sample, locked: !sample.on, askLocked: !sample.on, reads: sample.on ? { model: '', by: HOUSE, kind: 'house' } : null } : ai
+    return demoAdmin ? { ...withPremium, admin: true } : withPremium
   }
   clerk = new AiClerk({
     load: () => (saved?.text ? { text: saved.text } : null),
@@ -77,8 +78,13 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
   }, (ai) => set({ ai: shown(ai) }))
   // Never to a browser, which may be anybody's: a line left in the tray there is read by a computer with a key or a plan.
   if (!web) keySync = new KeySync(API_URL, clerk)
-  // Mayorly's own AI for an account with Premium, and until that is sold ten free filings for one with no key of its own.
-  if (API_URL) clerk.setFreeLink({ apiUrl: API_URL, token: sessionToken })
+  // Mayorly's own AI, for an account with Premium.
+  if (API_URL) clerk.setAccount({ apiUrl: API_URL, token: sessionToken })
+  // No maker's program runs here. One on a computer of theirs reads what this one leaves in the tray, so nothing waits for Premium.
+  clerk.away = true
+  // A computer of theirs that says nothing of its plans, which is a switch on it, may well have one.
+  clerk.setPlans(() => [], () => computerHasOne() || (!computersSaid() && !!engine.state.words?.some((w) => !isPhone(w.by))))
+  onAis(() => clerk?.plansChanged())
   // What capture does in the person's name goes through the same answer as a tap (feel.ts):
   // Add and start takes them to the timer with its sound.
   capture = makeCapture({
@@ -109,11 +115,13 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
   // A key a provider turned away for a rate limit comes back on its own.
   setTimeout(() => void clerk?.heal(true), 20_000)
   setInterval(() => void clerk?.heal(), 2 * 60_000)
+  // Paid, ended or begun on another device meanwhile. One that is due while iOS has Mayorly asleep comes as it is opened.
+  setInterval(() => void clerk?.refreshPremium(), 3_600_000)
   onSessionToken((token, renewed) => {
     if (renewed) keySync?.setToken(token!)
     else {
       keySync?.setSession(token)
-      void clerk?.refreshFree()
+      void clerk?.refreshAccount()
     }
   })
 }
@@ -174,7 +182,7 @@ export const instruct = async (system: string, prompt: string) => (await clerk?.
 export const pickTask = async (words: string, options: { title: string; where: string }[], ms: number): Promise<number | null> =>
   clerk?.enabled() ? Promise.race([clerk.pickTask(words, options), new Promise<null>((r) => setTimeout(() => r(null), ms))]) : null
 
-/** Reads what no command says (shared/meaning.ts), with a key of the person's own; undefined without one that works. */
+/** Reads what no command says (shared/meaning.ts), with a key of the person's own or Mayorly's AI; undefined with neither. */
 export const understand = () => (clerk?.readers().names.length ? async (room: Room) => (await clerk!.understand(room))?.steps ?? null : undefined)
 
 /** The same for a longer request (shared/more.ts), in so many ms. */
@@ -222,14 +230,15 @@ export function keepAsTask() {
   const e = engineRef.state.entries.find((x) => !before.has(x.id))
   if (e) tell({ phase: 'done', text: `“${e.title.slice(0, 34)}” is a task in ${placeInShelf(engineRef.state, e, 'the tray')}` })
 }
-export const clerkEnabled = () => clerk?.canFile() ?? false
+export const clerkEnabled = () => clerk?.enabled() ?? false
 /** Why nobody can be asked for it, where that is Premium (shared/premium.ts). */
 export const waitsFor = (part: PremiumId) => clerk?.waitsFor(part) ?? null
 /** Asks how this account's Premium stands. */
 export const lookAtPremium = () => clerk?.refreshPremium()
-/** Stripe's page, in a browser alone. What went wrong, in words, or null. */
-export async function openPremium(which: 'buy' | 'manage'): Promise<string | null> {
+/** Stripe's page, or the trial begun, in a browser alone. What went wrong, in words, or null. */
+export async function openPremium(which: 'buy' | 'manage' | 'try'): Promise<string | null> {
   if (!clerk || !web) return 'Premium is bought on a computer or in a browser'
+  if (which === 'try') return clerk.tryPremium().then(() => null, plain)
   // Opened on the tap itself, or the browser takes it for a page nobody asked for.
   const page = window.open('', '_blank')
   try {

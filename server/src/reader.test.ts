@@ -56,6 +56,19 @@ describe('an AI of the account\'s own reads what was said to Siri', () => {
     expect(p.keys).toEqual([])
   })
 
+  it('uses a personal key while Premium is on sale to a free account', async () => {
+    vi.stubEnv('STRIPE_SECRET_KEY', 'rk_test_reader')
+    try {
+      const key = geminiKey()
+      await addKey(user, key)
+      const p = providers({ gemini: () => gemini('go 2') })
+      expect(await understand(user, room)).toEqual([{ do: 'go', n: [2] }])
+      expect(p.keys).toEqual([key, key])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('opens the vault, asks the newest small model, and lists the models of a key once', async () => {
     const key = claudeKey()
     await addKey(user, key)

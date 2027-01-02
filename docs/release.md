@@ -4,7 +4,7 @@ There is no staging. The founder runs the installed app, so a change is done whe
 
 ## Versions
 
-A version is three numbers, `0.2.7`, and nobody types more than the first two. They stand in front of the top section of `NOTES.md` (`## 0.2 Ask AI in one line`): a new round of news is a new section with the next number, 0.3 after 0.2, and 1.0 is the day Mayorly opens to people who pay for it. The last one counts the commits since that section came in. `scripts/version.mjs` works it out of git alone, so the app `ship:mac` makes, the release, the phone's page and the iPhone app say the same number for the same commit, and the next commit says another one. A test holds the sections to it: each number once, and going down.
+A version is three numbers, `0.2.7`, and nobody types more than the first two. They stand in front of the top section of `NOTES.md` (`## 0.2 Ask AI in one line`): a new round of news is a new section with the next number, 0.3 after 0.2, and 1.0 is for the day it opens to everybody. The last one counts the commits since that section came in. `scripts/version.mjs` works it out of git alone, so the app `ship:mac` makes, the release, the phone's page and the iPhone app say the same number for the same commit, and the next commit says another one. A test holds the sections to it: each number once, and going down.
 
 A release is always above the one that is out (`--after`), also when an earlier commit is released again. `package.json` stays at 0.1.0 and is not read. (Until December 2026 every version was `0.1.<run number>`: that was enough for the updater, which only has to tell newer from older, and said nothing to anybody else.)
 

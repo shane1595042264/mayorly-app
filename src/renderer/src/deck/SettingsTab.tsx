@@ -91,7 +91,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
   const set = (patch: Partial<Settings>) => dispatch({ type: 'settings/update', patch })
   const page = useRef<HTMLDivElement>(null)
   const ai = useAi()
-  const admin = !!ai.free?.admin
+  const admin = !!ai.admin
   const areas = AREAS.filter((a) => (a.id === 'admin' ? admin : a.id === 'voice' ? !!bridge.voice : kind === 'electron' || !a.electron))
   const [area, setArea] = useState<AreaId>(() => {
     const asked = takeSettingsArea()
@@ -379,7 +379,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
 
           {admin && (
             <Area id="admin" title="Admin" lede="What Mayorly's own AI costs, how many pay for Premium, and who has it without paying. Admins are set on the server and are always members." open={area}>
-              <AdminPanel open={area === 'admin'} limit={ai.free?.limit || 10} />
+              <AdminPanel open={area === 'admin'} />
             </Area>
           )}
         </div>
@@ -747,45 +747,22 @@ function AiRows({ clerk, setClerk }: { clerk: ClerkSettings; setClerk: (p: Parti
   const working = ai.keys.filter((k) => k.status === 'ok')
   const providers = [...new Set(working.map((k) => k.provider))]
 
-  const free = ai.free
-  const left = free ? Math.max(0, free.limit - free.used) : 0
-
   const plan = ai.reads?.kind === 'plan' ? ai.reads : null
 
   return (
     <>
       <ClerkFills clerk={clerk} set={setClerk} ai={ai} />
-      <Row premium="clerk" title="Who reads your lines" desc="Your clerk: it files what you capture, sorts the tray and does what you ask of it in Capture." setting="AI clerk, plan, subscription, Claude, ChatGPT, model, who files">
+      <Row title="Who reads your lines" desc="Your clerk: it files what you capture, sorts the tray and does what you ask of it in Capture." setting="AI clerk, plan, subscription, Claude, ChatGPT, model, who files">
         <p className="field-help">
           {ai.reads ? <><b>{readerWords(ai.reads)}</b>. </> : 'Nobody yet: lines are filed by their prefix and tag only. '}
-          {plan ? 'A plan you pay for already comes before anything else. ' : ai.reads?.kind === 'house' ? 'That is part of Premium, with nothing to set up. Sign in to Claude or ChatGPT on the AI tab, and the plan you pay for reads them first. ' : 'Sign in to Claude or ChatGPT on the AI tab, and the plan you pay for reads them. '}
+          {plan ? 'A plan you pay for already comes before anything else. ' : ai.reads?.kind === 'house' ? 'That is part of Premium, with nothing to set up. Sign in to Claude or ChatGPT on the AI tab, and the plan you pay for reads them first. ' : 'Sign in to Claude or ChatGPT on the AI tab, and the plan you pay for reads them, for nothing more. '}
           They go in the order of your AIs. Gemini's plan is left out here: Google does not let its program work behind another app like this. A Gemini key does.
         </p>
         <div className="btn-row"><button type="button" className="btn" onClick={() => requestDeckTab('AI')}>Your AIs</button></div>
       </Row>
-      {free?.available && !ai.premium?.sells && (
-        <Row
-          title="Free AI"
-          desc="Ten filings on Mayorly, for a signed-in account with no plan or key of its own."
-          setting="free AI uses, filings, no key"
-        >
-          <p className="field-help num">
-            {free.unlimited
-              ? `Unlimited on this account${free.admin ? ', as an admin' : ''}: ${free.used} filed so far.${ai.keys.some((k) => k.status === 'ok') ? ' Your own key files first; a free filing steps in when it fails.' : ''}`
-              : ai.keys.some((k) => k.status === 'ok')
-              ? `Your own key files. When it fails on a line you capture, a free filing steps in: ${left} of ${free.limit} left.`
-              : !free.signedIn
-                ? 'Sign in under Account to use them. No key needed.'
-                : left > 0
-                  ? `${left} of ${free.limit} left. The clerk spends one on each line you capture, never in the background.`
-                  : 'All used. Sign in to your Claude or ChatGPT on the AI tab, and the clerk files on that.'}
-          </p>
-        </Row>
-      )}
       <Row
-        premium="clerk"
         title="AI keys"
-        desc="Nobody needs one: your plans answer, and Mayorly's own AI with Premium. For who has a key all the same."
+        desc="Nobody needs one: your plans answer for free, and Mayorly's own AI with Premium. For who has a key all the same."
         setting="AI clerk, API key, keys, Gemini, OpenAI, Anthropic, Claude, xAI, Grok, model, filing"
       >
        <Fold label={ai.keys.length ? `Your ${ai.keys.length === 1 ? 'key' : `${ai.keys.length} keys`}` : 'Use a key of my own'} open={ai.keys.length > 0}>
@@ -959,7 +936,7 @@ function ClerkFills({ clerk, set, ai }: { clerk: ClerkSettings; set: (p: Partial
           </div>
         </>
       )}
-      {clerk.fill && !ai.locked && !aiReads(ai) && <p className="field-help">Needs one of your AIs: get one ready on the AI tab.</p>}
+      {clerk.fill && !aiReads(ai) && <p className="field-help">Needs one of your AIs: get one ready on the AI tab.</p>}
     </Row>
   )
 }

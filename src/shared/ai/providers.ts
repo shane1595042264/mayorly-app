@@ -162,7 +162,14 @@ export function geminiThinking(model: string) {
   return undefined
 }
 
+/** The limit on the wire includes room for what the model thinks. */
+export function generateTokens(provider: AiProvider, model: string, input: GenerateInput): number {
+  if (provider === 'anthropic') return input.maxTokens + anthropicThinking(model).headroom
+  return input.maxTokens + (provider === 'gemini' || isReasoning(provider, model) ? 1024 : 0)
+}
+
 export async function generate(provider: AiProvider, key: string, model: string, input: GenerateInput): Promise<GenerateResult> {
+  const limit = generateTokens(provider, model, input)
   switch (provider) {
     case 'openai':
     case 'xai': {
@@ -174,7 +181,7 @@ export async function generate(provider: AiProvider, key: string, model: string,
         body: JSON.stringify({
           model,
           messages: [{ role: 'system', content: input.system }, { role: 'user', content: input.prompt }],
-          ...(provider === 'openai' ? { max_completion_tokens: input.maxTokens + (reasoning ? 1024 : 0) } : { max_tokens: input.maxTokens + (reasoning ? 1024 : 0) }),
+          ...(provider === 'openai' ? { max_completion_tokens: limit } : { max_tokens: limit }),
           ...(reasoning ? { reasoning_effort: leastEffort(model) } : {}),
         }),
       })) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } }
@@ -185,7 +192,7 @@ export async function generate(provider: AiProvider, key: string, model: string,
         const t = anthropicThinking(model)
         const r = await (await anthropic(key, input.once)).messages.create({
           model,
-          max_tokens: input.maxTokens + t.headroom,
+          max_tokens: limit,
           system: input.system,
           messages: [{ role: 'user', content: input.prompt }],
           ...(t.thinking ? { thinking: t.thinking } : {}),
@@ -204,7 +211,7 @@ export async function generate(provider: AiProvider, key: string, model: string,
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: input.system }] },
           contents: [{ role: 'user', parts: [{ text: input.prompt }] }],
-          generationConfig: { maxOutputTokens: input.maxTokens + 1024, thinkingConfig: geminiThinking(model) },
+          generationConfig: { maxOutputTokens: limit, thinkingConfig: geminiThinking(model) },
         }),
       })) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number } }
       return {

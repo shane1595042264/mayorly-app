@@ -5,6 +5,9 @@ import { google } from '../connector/oauth.js'
 
 // Helpers that walk the connector's sign-in the way an agent and a person do.
 
+/** For tests of the provider alone. The account limits are tried with real purses in trial.test.ts. */
+export const purse = { hold: async () => true, settle: async () => {} }
+
 export const BASE = 'https://mayorly.test'
 export const REDIRECT = 'https://claude.ai/api/mcp/auth_callback'
 

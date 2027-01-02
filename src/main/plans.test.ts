@@ -24,10 +24,12 @@ function programs(claude: string, codex: string, agy: string | null = null, open
   const [c, x] = [make('claude', claude), make('codex', codex)]
   const a = agy === null ? null : make('agy', agy)
   const given = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : null)
-  const plans = makePlans({ dir: join(dir, 'ask'), changed: () => {}, version: '0', find: { claude: async () => c, chatgpt: async () => x, gemini: async () => (a && existsSync(a) ? a : null) }, open: (w) => void opened.push(w) })
+  const plans = makePlans({ dir: join(dir, 'ask'), changed: () => heard(), version: '0', find: { claude: async () => c, chatgpt: async () => x, gemini: async () => (a && existsSync(a) ? a : null) }, open: (w) => void opened.push(w) })
   open.push(plans)
   return { plans, given, dir }
 }
+/** What the plans told whoever goes by them. */
+let heard = () => {}
 const open: { end(): void }[] = []
 afterEach(() => open.splice(0).forEach((p) => p.end()))
 
@@ -128,6 +130,25 @@ describe.skipIf(process.platform === 'win32')('asking on a plan', () => {
     const sent = given('codex.jsonl')!.trim().split('\n').map((l) => JSON.parse(l) as { id?: number; method?: string; params?: any; error?: unknown })
     expect(sent.filter((m) => m.id === 99).every((m) => !!m.error)).toBe(true)
     expect(sent.find((m) => m.method === 'thread/start')!.params.config.mcp_servers).toEqual({ mail: { enabled: false } })
+  })
+
+  it('says that a plan is at its limit as it is, since what waits goes by who is there to read it', async () => {
+    const { plans } = programs(CLAUDE(SIGNED, `say({ type: 'result', subtype: 'success', is_error: true, result: "You've hit your usage limit" })`), CODEX(null, ''))
+    await plans.look()
+    const rests: boolean[] = []
+    heard = () => void rests.push(plans.rests('claude'))
+    expect((await ask(plans)).text).toBe('')
+    expect(rests).toContain(true)
+    heard = () => {}
+  })
+
+  it('takes a program that fell over for no sign-out: what was there is there', async () => {
+    const { plans } = programs(CLAUDE({ loggedIn: false }, ''), `if (fs.existsSync(dir + '/dead')) process.exit(1)\n${CODEX(PLUS, `fs.writeFileSync(dir + '/dead', ''); process.exit(1)`)}`)
+    await plans.look()
+    expect(plans.status().find((p) => p.id === 'chatgpt')?.is).toBe('ready')
+    await ask(plans)
+    await plans.look(true)
+    expect(plans.status().find((p) => p.id === 'chatgpt')?.is).toBe('ready')
   })
 
   it('stops in the middle when it is told to', async () => {

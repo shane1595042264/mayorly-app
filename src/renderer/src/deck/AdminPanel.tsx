@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowCounterClockwise, ArrowsClockwise, Infinity as InfinityIcon, MagnifyingGlass, ShieldStar, UserPlus, X } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, ArrowsClockwise, Crown, MagnifyingGlass, ShieldStar, UserPlus, X } from '@phosphor-icons/react'
 import type { AdminCosts as AdminCostsData, AdminPeople, AdminPerson } from '../../../shared/admin'
-import { looksLikeEmail } from '../../../shared/admin'
+import { dollars, looksLikeEmail } from '../../../shared/admin'
 import { bridge } from '../bridge'
 import { sfx } from '../lib/sound'
 import { useNow } from '../store'
 import { AdminCosts } from './AdminCosts'
 
 /**
- * The admin page: everyone with an account, split into the members, who file without the free
- * limit, and everyone else. An admin adds members by email (several at once, pasted with commas or
+ * The admin page: everyone with an account, split into the members, who are given Premium
+ * without a limit, and everyone else. An admin adds members by email (several at once, pasted with commas or
  * spaces), before or after they sign up, and removes them with an Undo. Admins come from the
  * server's ADMIN_EMAILS and are always members. Only an admin's session sees this; the server
  * checks every call again.
  */
-export function AdminPanel({ open, limit }: { open: boolean; limit: number }) {
+export function AdminPanel({ open }: { open: boolean }) {
   const [people, setPeople] = useState<AdminPeople | null>(null)
   const [costs, setCosts] = useState<AdminCostsData | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -72,7 +72,7 @@ export function AdminPanel({ open, limit }: { open: boolean; limit: number }) {
       for (const email of list) await bridge.admin.add(email)
       sfx.clear()
       setDraft('')
-      setNotice({ text: list.length === 1 ? `${list[0]} files without a limit now` : `${list.length} people file without a limit now` })
+      setNotice({ text: list.length === 1 ? `${list[0]} has Premium now, without a limit` : `${list.length} people have Premium now, without a limit` })
       await load()
     } catch (e) {
       sfx.nope()
@@ -86,7 +86,7 @@ export function AdminPanel({ open, limit }: { open: boolean; limit: number }) {
     setBusy(email)
     try {
       await bridge.admin.remove(email)
-      setNotice({ text: `${email} is back to ${limit} free filings`, undo: email })
+      setNotice({ text: `${email} is not given Premium any more`, undo: email })
       await load()
     } catch (e) {
       sfx.nope()
@@ -104,7 +104,7 @@ export function AdminPanel({ open, limit }: { open: boolean; limit: number }) {
   const all = people ? [...people.members, ...people.others] : []
   const accounts = all.filter((p) => p.signedUp).length
   const waiting = people?.members.filter((p) => !p.signedUp).length ?? 0
-  const filings = all.reduce((n, p) => n + p.uses, 0)
+  const trial = costs?.trial
   const week = all.filter((p) => p.joinedAt && Date.parse(p.joinedAt) > Date.now() - 7 * 86_400_000).length
 
   return (
@@ -113,14 +113,18 @@ export function AdminPanel({ open, limit }: { open: boolean; limit: number }) {
 
       <h3 className="side-title admin-people-title">People</h3>
       <div className="admin-stats">
-        <Stat label="Unlimited" value={people?.members.length} note={waiting ? `${waiting} not signed up yet` : 'members and admins'} accent />
-        <Stat label="Everyone else" value={people?.others.length} note={`${limit} free filings each`} />
+        <Stat label="Given Premium" value={people?.members.length} note={waiting ? `${waiting} not signed up yet` : 'members and admins, no limit'} accent />
+        <Stat label="Everyone else" value={people?.others.length} note="Mayorly's own AI only with Premium" />
         <Stat label="Accounts" value={people ? accounts : undefined} note={`${week} new this week`} />
-        <Stat label="Free filings" value={people ? filings : undefined} note="on Mayorly's key, all time" />
+        <Stat
+          label="Trials"
+          value={trial && (trial.seats || trial.began ? `${trial.began} of ${trial.seats}` : 'Off')}
+          note={trial?.began ? `${dollars(trial.micro)} spent, ${dollars(trial.mostMicro)} at most` : trial?.seats ? 'nobody has begun one' : 'nobody can begin one'}
+        />
       </div>
 
       <div className="admin-add">
-        <label className="field-label" htmlFor="admin-add">Make someone unlimited</label>
+        <label className="field-label" htmlFor="admin-add">Give someone Premium</label>
         <div className="admin-add-row">
           <input
             id="admin-add"
@@ -170,10 +174,10 @@ export function AdminPanel({ open, limit }: { open: boolean; limit: number }) {
 
       <div className="admin-lists">
         <PeopleList
-          title="Unlimited"
-          icon={<InfinityIcon size={16} />}
+          title="Given Premium"
+          icon={<Crown size={16} />}
           count={members.length}
-          empty={q ? 'Nobody unlimited matches.' : 'Nobody yet. Add an email above.'}
+          empty={q ? 'Nobody of them matches.' : 'Nobody yet. Add an email above.'}
           people={members}
           action={(p) =>
             p.admin ? (
@@ -187,20 +191,18 @@ export function AdminPanel({ open, limit }: { open: boolean; limit: number }) {
             )
           }
           loading={!people}
-          limit={limit}
         />
         <PeopleList
           title="Everyone else"
           count={others.length}
-          empty={q ? 'Nobody else matches.' : 'Everyone is unlimited.'}
+          empty={q ? 'Nobody else matches.' : 'Everyone is given Premium.'}
           people={others}
           action={(p) => (
             <button type="button" className="btn admin-act" onClick={() => void add([p.email])} disabled={busy !== null}>
-              <InfinityIcon size={14} /> Unlimited
+              <Crown size={14} /> Give Premium
             </button>
           )}
           loading={!people}
-          limit={limit}
         />
       </div>
       {people?.truncated && <p className="field-help">Showing the first 2000 people.</p>}
@@ -208,7 +210,7 @@ export function AdminPanel({ open, limit }: { open: boolean; limit: number }) {
   )
 }
 
-function Stat({ label, value, note, accent }: { label: string; value: number | undefined; note: string; accent?: boolean }) {
+function Stat({ label, value, note, accent }: { label: string; value: number | string | undefined; note: string; accent?: boolean }) {
   return (
     <div className={`admin-stat ${accent ? 'accent' : ''}`}>
       <span className="caps admin-stat-label">{label}</span>
@@ -228,7 +230,6 @@ function PeopleList({
   people,
   action,
   loading,
-  limit,
 }: {
   title: string
   icon?: ReactNode
@@ -237,7 +238,6 @@ function PeopleList({
   people: AdminPerson[]
   action: (p: AdminPerson) => ReactNode
   loading: boolean
-  limit: number
 }) {
   return (
     <section className="admin-list">
@@ -263,7 +263,6 @@ function PeopleList({
                   {[
                     p.name,
                     p.signedUp ? `joined ${day(p.joinedAt)}` : 'not signed up yet',
-                    p.admin || p.addedAt ? `${p.uses} filings` : `${Math.min(p.uses, limit)} of ${limit} used`,
                     p.addedAt ? `added ${day(p.addedAt)}` : null,
                   ]
                     .filter(Boolean)

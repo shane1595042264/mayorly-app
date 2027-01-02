@@ -1215,9 +1215,16 @@ When I add a task the clerk fills in missing details, leaves my choices intact, 
 
 ### MAYOR-150
 
-I can see which AI features need a monthly Premium subscription, buy or manage it in the app or browser, and use the free features without subscribing.
+Everything in Mayorly is free, what has an AI in it too, on an AI of my own: my Claude or ChatGPT plan, or a key. Premium is Mayorly's own AI for $5 a month, which I can buy, look after and end in the app or a browser. Nobody's money is spent on that AI past the limit that was set for me.
 
 - held: src/shared/premium.test.ts > names each setting with an AI in it once, and every other one says why it is free
+- held: src/shared/premium.test.ts > waits only where nobody of theirs could do it and Premium would
+- held: src/shared/premium.test.ts > has nothing in it that runs on somebody's own plans: one AI leading the others is free
+- held: src/shared/ai/service.test.ts > needs none where the person has an AI of their own: a plan or a key does all of it for free
+- held: src/shared/capture.test.ts > waits for somebody to read it, where nobody can just now: a plan at its limit, or one nobody has looked for yet
+- held: server/src/trial.test.ts > defaults to off and spends nothing for a free account with or without a sale
+- held: src/shared/price.test.ts > is one price everywhere
+- held: src/shared/price.test.ts > is not yesterday's: it is on sale, nothing is free on Mayorly's own key, and nothing else is sold
 - held: server/src/premium.test.ts > is bought on Stripe's page, and on from the moment the browser comes back
 - held: server/src/premium.test.ts > opens the page to look after it, and ends it with the account
 - open: Add a browser checkout smoke test against a Stripe stub that starts from Settings and verifies Premium controls unlock after the return.

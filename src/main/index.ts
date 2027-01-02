@@ -113,7 +113,8 @@ import { FileSync } from '../shared/filesync'
 import { FILES_ELSEWHERE, KEEP_MAX, safeName, type FileStands } from '../shared/files'
 import { makeAnswers } from './answer'
 import { askWhoever, makePlans } from './plans'
-import { PLAN_IDS, PLAN_NAME, type PlanId } from '../shared/ai/plans'
+import { PLAN_IDS, PLAN_NAME, type PlanId, type PlanStatus } from '../shared/ai/plans'
+import { ProviderError } from '../shared/ai/providers'
 import { sessionLink } from '../shared/team'
 import { addedIn, shareRequest, shareSaid, tellAdded, type ShareAsk, type ShareSaid } from '../shared/share'
 import { apiRequest, apiSaid, type ApiAsk, type ApiSaid } from '../shared/api'
@@ -552,18 +553,13 @@ function boot() {
   })
   /** What shows whether there is a key: the window with an answer. */
   let keysChanged = () => {}
-  /** What waits for Premium and runs outside of the clerk: one AI leading the others. */
-  let lockChanged = (_locked: boolean) => {}
   /** What an admin alone sees under the tomato. */
   let adminChanged = () => {}
-  let wasLocked = false
   const clerk: AiClerk = new AiClerk(sealedClerkStore(dataDir, seal), (pub) => {
     send(IPC.ai, pub)
     keysChanged()
     adminChanged()
-    if (!!pub.locked !== wasLocked) lockChanged((wasLocked = !!pub.locked))
   })
-  wasLocked = clerk.locked
   // Its keys ride the account's sign-in to the other computers, sealed with the sync passphrase (ai/keysync.ts).
   const keySync = new KeySync(config.apiUrl, clerk)
   const say = (n: ClerkNotice) => send(IPC.clerk, n)
@@ -654,7 +650,7 @@ function boot() {
     systemPreferences.subscribeWorkspaceNotification('NSWorkspaceScreensDidSleepNotification', () => eyes.dark(true))
     systemPreferences.subscribeWorkspaceNotification('NSWorkspaceScreensDidWakeNotification', () => eyes.dark(false))
   }
-  const { captureLine, fillNew, sweepTray, consolidate, arrived } = makeCapture(engine, clerk, say)
+  const { captureLine, fillNew, sweepTray, consolidate, arrived, readerBack } = makeCapture(engine, clerk, say)
   // A line from the phone with nobody there to read it is read here. The computer with the desk is the quickest to it; of
   // any others each waits its own while, and finds it filed.
   const lag = [...deviceId].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9, 0)
@@ -667,23 +663,23 @@ function boot() {
   // Ask AI (shared/ask.ts): asked by voice or typed in its own window, and answered in that.
   // The plans the person pays for come first, through the makers' own programs (plans.ts), their AI keys where there is none.
   const plans = makePlans({
-    dir: join(dataDir, 'ask'), changed: () => (answers.look(), clerk.plansChanged(), team.stand()), version: BUILD.version,
+    dir: join(dataDir, 'ask'), changed: () => (answers.look(), clerk.plansChanged(), team.stand(), readerBack()), version: BUILD.version,
     open: (what) => void (/^https:/.test(what) ? shell.openExternal(what) : shell.openPath(what)),
   })
+  const aPlan = (which: (p: PlanStatus) => boolean) => plans.status().some((p) => which(p) && (p.is === 'ready' || p.is === 'unknown'))
   // They read for the clerk as well, before any key, in the order the person's AIs stand in (MAYOR-131). Not Gemini's: Google's
   // terms let its program answer the person, and be called by an agent, but not work as the model behind another app.
   clerk.setPlans(() => engine.state.settings.voice.askers.flatMap((a) => {
     const p = a.on ? plans.status().find((x) => x.id === a.id) : undefined
     if (!p || p.id === 'gemini' || p.is !== 'ready' || !p.quick || plans.rests(p.id)) return []
     return [{ id: p.id, provider: p.id === 'claude' ? 'anthropic' as const : 'openai' as const, name: `your ${PLAN_NAME[p.id]} plan`, model: p.id === 'claude' ? `claude-${p.quick}` : p.quick, ask: (input, signal) => plans.read(p.id, input, signal) }]
-  }))
+  }), () => aPlan((p) => p.id !== 'gemini'), () => aPlan(() => true))
   const pictures = screenShots({ dataDir, changed: () => answers.look() })
   // How much of those plans is left, for the deck's AI tab (usage.ts), and a word before a week resets unused.
   // When somebody last typed a prompt that a plan paid for: one of the team left to its pace is read more often then, since
   // that is what sends it on vacation.
   const typedTo = new Map<PlanId, number>()
-  /** The team as it is here now: none where Premium is not. */
-  const teamNow = () => (clerk.locked ? { ...engine.state.settings.team, on: false } : engine.state.settings.team)
+  const teamNow = () => engine.state.settings.team
   const wolfNow = () => wolfOf(teamNow(), usage.view(), Date.now())
   const usage = makeUsage({
     dataDir,
@@ -734,10 +730,10 @@ function boot() {
     return phones.any
   }
   // The same, for the phone, which can run none of those programs.
-  const plansOnPhone = aiReporter({ api: config.apiUrl, device: deviceId, name: device.name, token: () => session?.token ?? null, on: () => engine.state.settings.plansOnPhone, view: () => usage.view(), team: () => (engine.state.settings.titlesOnPhone && onPhone() ? team.view() : null), off: () => (clerk.locked ? [] : PLAN_IDS.flatMap((id) => {
+  const plansOnPhone = aiReporter({ api: config.apiUrl, device: deviceId, name: device.name, token: () => session?.token ?? null, on: () => engine.state.settings.plansOnPhone, view: () => usage.view(), team: () => (engine.state.settings.titlesOnPhone && onPhone() ? team.view() : null), off: () => PLAN_IDS.flatMap((id) => {
     const v = vacationIn(engine.state.settings, id, usage.view(), Date.now())
     return v ? [{ id, until: v.until, ...(v.lead ? { lead: v.lead } : {}) }] : []
-  })) })
+  }) })
   // One of the AIs leads the others (team.ts), and the sessions they all have on this computer.
   const team = makeTeam({
     dataDir,
@@ -756,10 +752,6 @@ function boot() {
     },
     say: (text) => sayOut({ phase: 'done', text, stay: 6000 }),
   })
-  lockChanged = () => {
-    if (app.isPackaged) void team.settle()
-    team.stand()
-  }
   // Nobody looks at them here while somebody may on a phone: they are read with the plans, now and then.
   let sessionsAt = 0
   const sessionsForPhone = () => {
@@ -782,10 +774,7 @@ function boot() {
   const wearBars = () => overlay.setWorn({ under: engine.state.settings.planBars ? linesUnder(planBars(usage.view(), Date.now()).length, !!house.view()) : 0 })
   const house = makeHouseCost({
     ask: () => adminCosts(config.apiUrl, session?.token ?? null),
-    wants: () => {
-      const { free } = clerk.public()
-      return engine.state.settings.planBars && !!free?.signedIn && !!free.admin
-    },
+    wants: () => engine.state.settings.planBars && !!clerk.public().admin,
     pace,
     changed: (k) => {
       send(IPC.adminKey, k)
@@ -810,11 +799,11 @@ function boot() {
     look: () => pictures.take(asking().askScreen === 'main' ? 'main' : 'active'),
     answer: (q, tell, signal, to) => {
       const { askModel: pick, askWith: how } = asking()
-      return askWhoever({ plans, pick, how, keys: (model, on) => clerk.answer(q, how, (b) => on(b.kind === 'by' ? { ...b, by: 'your API key' } : b), signal, model) }, q, tell, signal, to ?? (asking().askModel ? null : ais.here()))
+      return askWhoever({ plans, pick, how, keys: (model, on) => clerk.answer(q, how, on, signal, model) }, q, tell, signal, to ?? (asking().askModel ? null : ais.here()))
     },
     about: () => ({
       canSay: voice.status().phase === 'on' && !!voice.status().speaks, hears: voice.status().phase === 'on' && !voice.light().deaf && asking().triggers.some((t) => t.does === 'ask' && !!t.words), text: engine.state.settings.text.deck, sound: engine.state.settings.sound,
-      who: { pick: asking().askModel, with: asking().askWith, plans: plans.status(), keys: clerk.models().map((id) => ({ id, name: modelName(id) })), screen: asking().askScreen, sees: pictures.sees(), place: asking().askPlace, round: ais.rows(), by: asking().askBy, next: ais.next() },
+      who: { pick: asking().askModel, with: asking().askWith, plans: plans.status(), keys: clerk.models().map((id) => ({ id, name: modelName(id) })), house: clerk.ours, screen: asking().askScreen, sees: pictures.sees(), place: asking().askPlace, round: ais.rows(), by: asking().askBy, next: ais.next() },
     }),
     set: (patch) => {
       engine.dispatch({ type: 'settings/update', patch: { voice: { ...asking(), ...patch } } })
@@ -886,7 +875,7 @@ function boot() {
     readers: () => clerk.readers(),
     understand: (room) => clerk.understand(room),
     more: (q, read) => clerk.more(q, read),
-    answers: { ...theirs.answers, ask: (words, or, to) => (clerk.locked ? say({ phase: 'done', oops: true, text: clerk.waitsFor('ask')! }) : ais.ask(words, or, to)) },
+    answers: { ...theirs.answers, ask: (words, or, to) => ais.ask(words, or, to) },
     words: (own) => withNames(linux && !LINUX.press ? own.filter((t) => t.does === 'ask') : own, asking().askers, (id) => ais.rows().some((r) => r.id === id && r.is !== 'missing' && r.is !== 'keys')),
     press: theirs.press,
     presses: () => pressing.may(),
@@ -1000,10 +989,11 @@ function boot() {
   ipcMain.handle(IPC.aiSweep, () => sweepTray())
   ipcMain.handle(IPC.aiCalibrate, () => aiCall(() => clerk.calibrate()))
   // Premium: Stripe's own page in the person's own browser. What came of it is asked of the server until it is known.
-  ipcMain.handle(IPC.aiPremium, async (_e, act: 'buy' | 'manage' | 'look'): Promise<string | null> => {
+  ipcMain.handle(IPC.aiPremium, async (_e, act: 'buy' | 'manage' | 'try' | 'look'): Promise<string | null> => {
     if (act === 'look') return clerk.refreshPremium().then(() => null)
     const had = !!clerk.premium()?.on
     try {
+      if (act === 'try') return await clerk.tryPremium(), null
       await shell.openExternal(await clerk.premiumPage(act === 'manage' ? 'portal' : 'checkout'))
     } catch (err) {
       return err instanceof Error ? err.message : String(err)
@@ -1143,7 +1133,7 @@ function boot() {
     sync.setSession(s?.token ?? null)
     keySync.setSession(s?.token ?? null)
     taskFiles.session()
-    void clerk.refreshFree()
+    void clerk.refreshAccount()
     plansOnPhone.changed()
     send(IPC.account, s?.user ?? null)
   }
@@ -1154,8 +1144,8 @@ function boot() {
     sessions.save(session)
     keySync.setToken(token)
   }
-  // Ten free filings on Mayorly's own key for a signed-in account with no key of its own.
-  if (config.apiUrl) clerk.setFreeLink({ apiUrl: config.apiUrl, token: () => session?.token ?? null })
+  // Mayorly's own AI, for an account with Premium.
+  if (config.apiUrl) clerk.setAccount({ apiUrl: config.apiUrl, token: () => session?.token ?? null })
   if (session) {
     sync.setSession(session.token)
     keySync.setSession(session.token)
@@ -1843,11 +1833,7 @@ function boot() {
     grab: opens(() => (overlay.mode === 'capture' ? command('capture') : grab())),
     find: opens(() => command('find')),
     palette: opens(() => command('palette')),
-    ask: opens(() => {
-      if (!clerk.locked) return answers.open()
-      say({ phase: 'done', oops: true, stay: 9000, text: clerk.waitsFor('ask')! })
-      runCommand('spot:premium')
-    }),
+    ask: opens(() => answers.open()),
     deck: opens(() => command('deck')),
     pause: togglePause,
     skipRest: () => engine.act({ type: 'desk/skipRest' }),
@@ -2374,7 +2360,7 @@ function boot() {
       answer = await clerk.instruct(INSTRUCT_SYSTEM, `${instructContext(st, now)}\n\nInstruction: ${line}`)
     } catch (err) {
       log.warn('[clerk] instruction:', err instanceof Error ? err.message : String(err))
-      return none('The clerk could not be reached. Try again in a moment.')
+      return none(err instanceof ProviderError && err.status === 402 ? err.message : 'The clerk could not be reached. Try again in a moment.')
     }
     if (!answer) return none(clerk.waitsFor('orders') ?? 'The clerk needs an AI for that: sign in to one on the AI tab.')
     const raw = parseInstruction(answer.text)
@@ -2570,8 +2556,9 @@ function boot() {
   setTimeout(() => voice.start(), 5000)
   // Which plans answer here: the clerk files on them, and the first question of the day does not wait for that. Looked at
   // again now and then, since somebody may have signed in or out elsewhere.
+  let swept = false
   setTimeout(() => {
-    void plans.look()
+    void plans.look().then(() => void (swept || sweepTray({ quiet: true })))
     if (asking().on) void pictures.check()
   }, 8000)
   setInterval(() => void plans.look(), 60 * 60_000)
@@ -2587,8 +2574,12 @@ function boot() {
   // notice would otherwise go before anything listens; the later timer is in case the load came first.
   overlay.win.webContents.once('did-finish-load', () => setTimeout(() => league.start(), 2500))
   setTimeout(() => league.start(), 20_000)
-  // The tray is sorted once at every launch, after the window is up, saying only what it moved.
-  setTimeout(() => void sweepTray({ quiet: true }), 4000)
+  // The tray is sorted once at every launch, after the window is up, saying only what it moved: with a key at once, else
+  // as soon as it is known which plans answer (above).
+  setTimeout(() => {
+    swept = clerk.enabled()
+    void sweepTray({ quiet: true })
+  }, 4000)
 
   // What a mayorly:// link may do, and what it comes to now, is in shared/deeplink.ts: it adds, opens and starts, and clears nothing.
   const handleUrl = (raw: string) => {

@@ -21,9 +21,8 @@ A tomato appears in a bottom corner of the screen, and a moment later its Deck (
 opens by itself, on the Shelf tab. A Mac may ask to read the Desktop folder: the app looks there for
 a new screenshot to offer as feedback. Either answer is fine. If Claude's, Gemini's or the classic
 ChatGPT desktop app is on the Mac, macOS may also ask once, when one of them comes to the front, to let
-Mayorly use Accessibility: it looks for those apps' Stop button. Either answer is fine; nothing below needs it. A few seconds in, a line where the
-tomato sits says there is no working AI key. That is for the clerk, an optional part of the app that
-sorts tasks into ledgers; nothing below needs a key.
+Mayorly use Accessibility: it looks for those apps' Stop button. Either answer is fine; nothing below needs it. Where the app speaks of an
+AI, that is for the clerk, an optional part that sorts tasks into ledgers: nothing below needs one.
 
 **On Windows only:** a new install starts with key tips on, and a click on a button that also has a
 key only shows that key. Press **Ctrl+Alt+comma** once; the tomato says Tips off, and clicks work.

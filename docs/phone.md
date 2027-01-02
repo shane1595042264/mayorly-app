@@ -58,7 +58,9 @@ computer (Settings, Account, Link a phone): eight characters, ten minutes, once,
 server, traded at `/auth/link/claim`. Either way the phone gets its own 30-day session.
 
 **The clerk and the inbox.** The clerk is `src/shared/ai`, the same code the computers run, with
-keys in the iPhone's keychain (below). The keys come from the computers through the key vault
+keys in the iPhone's keychain (below), or with Mayorly's own AI where the account has Premium. A
+line nobody here can read waits in the tray, and a computer of the same account reads it on its own
+plan. The keys come from the computers through the key vault
 on their own after sign-in: the server holds the vault's key (`/vault/escrow`), so there is no
 passphrase to type. A key pasted on the phone goes to the computers the same way. Capture is the white button in the middle of the tab
 bar: type a line or tap the microphone and say it (`Dictation.swift`, `SFSpeechRecognizer`, on-device

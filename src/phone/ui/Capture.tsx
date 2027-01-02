@@ -6,6 +6,7 @@ import { PartChips } from '../../renderer/src/lib/PartChips'
 import { AnimatePresence, motion } from 'motion/react'
 import { announce, captured, refuse, tap } from '../feel'
 import { Broom, CalendarPlus, ListChecks, ListPlus, Microphone, Paperclip, Play, Stop } from '@phosphor-icons/react'
+import { useAccount } from '../account'
 import { captureLine, captureShown, clearNotice, keepAsTask, placeAsk, sweepLater, sweepTray, useClerk } from '../ai'
 import type { TimeAsk } from '../../shared/capture'
 import { isEnter } from '../../shared/ime'
@@ -48,6 +49,7 @@ import '../capture.css'
 export function Capture({ onClose }: { onClose: () => void }) {
   const s = useMayorly()
   const { ai, notice, ask } = useClerk()
+  const { account } = useAccount()
   // A sheet swiped away with a line in it has it again when it is opened.
   const [text, setDraft] = useDraft('capture')
   const setText = (t: string) => { setDraft(t); keepTyped(t) }
@@ -304,11 +306,11 @@ export function Capture({ onClose }: { onClose: () => void }) {
       </AnimatePresence>
       <AnimatePresence mode="wait" initial={false}>
         <motion.p key={notice?.text ?? (way || set || order || talk ? 'none' : 'hint')} className={`help capture-note ${notice ? 'said' : ''} ${added.length ? 'is-short' : ''}`} aria-live="polite" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
-          {notice ? notice.text : way || set || order || talk ? '' : reads ? `Read by ${readerWords(reads)}: into a ledger, onto the couch, or on the calendar when it has a time.` : `${ai?.locked ? 'It goes to the tray. With Premium an AI files it. ' : 'It goes to the tray, and a computer of yours with an AI plan files it while Mayorly is open there. '}Or name the ledger yourself, like legal: call the notary.`}
+          {notice ? notice.text : way || set || order || talk ? '' : reads ? `Read by ${readerWords(reads)}: into a ledger, onto the couch, or on the calendar when it has a time.` : `${ai?.locked ? 'It goes to the tray. A computer of yours that is signed in to Claude or ChatGPT files it, for free, or Mayorly\'s own AI does with Premium. ' : account ? 'It goes to the tray, and a computer of yours that is signed in to Claude or ChatGPT files it while Mayorly is open there. ' : 'It goes to the tray. Once you are signed in, a computer of yours with Claude or ChatGPT files it. '}Or name the ledger yourself, like legal: call the notary.`}
         </motion.p>
       </AnimatePresence>
       <JustAdded lines={added} />
-      {reads && reads.kind !== 'free' && tray > 0 && (
+      {reads && tray > 0 && (
         <button type="button" className="btn" style={{ marginTop: 12 }} onClick={() => void sweepTray()}>
           <Broom size={16} />Sort the tray, {tray} waiting
         </button>

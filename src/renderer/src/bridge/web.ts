@@ -59,10 +59,10 @@ function readSeen(): string[] | null {
     return null
   }
 }
-/** ?demo&premium=off, on, ends, late or given (samplePremium). */
+/** ?demo&premium=off, try, trial, over, on, ends, late or given (samplePremium). */
 const premiumDemo = (how: string | null): Partial<AiPublic> => {
   const premium = samplePremium(how, Date.now())
-  return premium ? { premium, locked: !premium.on, reads: premium.on ? { model: '', by: HOUSE, kind: 'house' } : null } : {}
+  return premium ? { premium, locked: !premium.on, askLocked: !premium.on, reads: premium.on ? { model: '', by: HOUSE, kind: 'house' } : null } : {}
 }
 const NO_AI = { keys: [], preferredProvider: null, providers: { gemini: 'Google Gemini', openai: 'OpenAI', anthropic: 'Anthropic Claude', xai: 'xAI Grok' }, usage: { days: 30, calls: 0, heard: 0, asked: 0, costMicroUsd: 0 }, sync: { phase: 'off' as const, at: null, message: null } }
 
@@ -639,7 +639,7 @@ export function createWebBridge(): Bridge {
       get: async () => {
         const base = demoClerk ? { ...NO_AI, keys: [DEMO_KEY], reads: { model: 'claude-haiku', by: 'your Claude plan', kind: 'plan' as const } } : NO_AI
         if (demo && params.has('premium')) return { ...base, ...premiumDemo(params.get('premium')) }
-        return demo && params.has('admin') ? { ...base, free: { used: 214, limit: 10, available: true, signedIn: true, unlimited: true, admin: true } } : base
+        return demo && params.has('admin') ? { ...base, admin: true } : base
       },
       calibrate: async () => NO_AI,
       premium: async (act) => (act === 'look' ? null : 'Premium is bought in the app'),

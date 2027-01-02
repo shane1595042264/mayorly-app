@@ -20,6 +20,7 @@ describe('the schema, in steps', () => {
     // Whoever has to change this has edited a step that has run: a change goes into a new one at the end.
     expect(createHash('sha256').update(SCHEMA).digest('hex')).toBe('cefb078b3d6b1aa8b3f937d850baa0aa1087e8c89770730d0e97b43893933c57')
     expect(createHash('sha256').update(STEPS[8].sql).digest('hex')).toBe('7981d26015b18dd7f27f503c6176443d99f68be5ecc61f7c80a0c0935b966cb2')
+    expect(createHash('sha256').update(STEPS[9].sql).digest('hex')).toBe('fa836615416900f1104b34142348de36ebb2a4465c2a371e0871d977bfa2bc92')
   })
 
   it('takes a database from before there were steps, with nothing in it changed', async () => {

@@ -36,6 +36,10 @@ describe('what a model costs', () => {
     expect(priceOf('openai', 'gpt-5')).toMatchObject({ input: 1.25, known: true })
     expect(priceOf('openai', 'gpt-5.4-nano')).toMatchObject({ input: 0.05, known: false })
     expect(priceOf('openai', 'gpt-5-nano-2025-08-07')).toMatchObject({ input: 0.05, known: true })
+    // A "pro" costs many times what its name begins with, and is never one that is asked by itself.
+    expect(priceOf('openai', 'gpt-5-pro-2025-10-06')).toMatchObject({ input: 15, output: 120, known: true })
+    expect(priceOf('openai', 'gpt-6.2-sol-pro')).toMatchObject({ input: 20, known: false })
+    expect(betterModel('openai', ['gpt-5-pro', 'gpt-5', 'gpt-4.1', 'o3-pro'])).toBe('gpt-5')
     expect(priceOf('anthropic', 'claude-opus-5-6')).toMatchObject({ input: 4, output: 20 })
     expect(priceOf('anthropic', 'claude-opus-5')).toMatchObject({ input: 5, output: 25 })
   })

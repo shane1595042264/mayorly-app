@@ -508,6 +508,26 @@ describe('a line from another device', () => {
     await vi.advanceTimersByTimeAsync(8000)
     expect(fileMany).toHaveBeenCalledTimes(1)
   })
+
+  it('waits for somebody to read it, where nobody can just now: a plan at its limit, or one nobody has looked for yet', async () => {
+    vi.useFakeTimers()
+    const { state, engine } = world()
+    const fileMany = vi.fn(async () => filed('e1'))
+    const clerk = { on: false, enabled() { return this.on }, canFile: () => true, fileMany }
+    const { arrived, readerBack } = makeCapture(engine, clerk as unknown as AiClerk, () => {})
+    state.entries.push(line('e1', { title: 'send the portfolio' }) as never)
+    arrived({ ...state, entries: [] } as MayorlyState, state, 1000)
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    expect(fileMany).not.toHaveBeenCalled()
+    clerk.on = true
+    readerBack()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(state.entries[0].ledgerId).toBe('l1')
+    // Nothing else waits: it may be told so as often as anything changes.
+    readerBack()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fileMany).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('a task another device put into a ledger', () => {

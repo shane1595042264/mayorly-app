@@ -73,9 +73,9 @@ const aiSubs = new Set<() => void>()
 void bridge.ai.get().then((a) => { ai = a; aiSubs.forEach((f) => f()) })
 bridge.onAi((a) => { ai = a; aiSubs.forEach((f) => f()) })
 export const useAi = () => useSyncExternalStore((f) => { aiSubs.add(f); return () => void aiSubs.delete(f) }, () => ai)
-/** True when an AI of the person's own reads what is captured, by a plan or a key, so capture can say the clerk will file it. */
+/** True when an AI reads what is captured, by a plan or a key of the person's or Mayorly's own, so capture can say the clerk will file it. */
 export const aiOn = () => aiReads(ai)
-export const aiReads = (a: AiPublic) => !a.locked && (a.reads?.kind === 'plan' || a.reads?.kind === 'house' || a.keys.some((k) => k.status === 'ok'))
+export const aiReads = (a: AiPublic) => a.reads?.kind === 'plan' || a.reads?.kind === 'house' || a.keys.some((k) => k.status === 'ok')
 export const useSyncStatus = () => useSyncExternalStore(subAccount, () => sync)
 
 /** What the pet and Immersive show of voice; null before the shell has said, and where there is no voice. */

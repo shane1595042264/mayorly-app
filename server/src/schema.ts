@@ -379,6 +379,17 @@ export const STEPS: readonly Step[] = [
     );
     CREATE INDEX IF NOT EXISTS feedback_ids_at ON feedback_ids (at);`,
   },
+  {
+    id: 10,
+    what: 'who tries Premium: a hundred seats, each with the most it may cost',
+    sql: `CREATE TABLE ai_trials (
+      seat smallint PRIMARY KEY CHECK (seat BETWEEN 1 AND 100),
+      user_id uuid UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+      began timestamptz NOT NULL DEFAULT now(),
+      micro bigint NOT NULL DEFAULT 0 CHECK (micro BETWEEN 0 AND 250000),
+      uses integer NOT NULL DEFAULT 0
+    );`,
+  },
 ]
 
 /** One number for all servers of this database: whoever has the lock runs the steps, and any other waits for it. */

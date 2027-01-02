@@ -335,14 +335,16 @@ export interface AiPublic {
   /** What the last days came to: lines filed, things said that were read for voice, and what both cost. */
   usage: { days: number; calls: number; heard: number; /** Questions of the person's own ("ask AI"). */ asked: number; costMicroUsd: number }
   sync: AiKeySync
-  /** The free uses on Mayorly's own key, counted on the signed-in account. */
-  free?: { used: number; limit: number; available: boolean; signedIn: boolean; unlimited?: boolean; admin?: boolean }
-  /** Which AI reads the next line that is captured here, and by what: a plan of theirs, a key, Mayorly's own with Premium, or one of the free uses (no model said for either). Null when none does. */
-  reads?: { model: string; by: string; kind: 'plan' | 'key' | 'house' | 'free' } | null
+  /** The account is an admin's (server/src/admin.ts), who sees what Mayorly's own AI costs and who has it. */
+  admin?: boolean
+  /** Which AI reads the next line that is captured here, and by what: a plan of theirs, a key, or Mayorly's own with Premium (with no model said). Null when none does. */
+  reads?: { model: string; by: string; kind: 'plan' | 'key' | 'house' } | null
   /** How Premium stands for this account (shared/premium.ts); null where nobody has said. */
   premium?: Premium | null
-  /** What has an AI in it waits for Premium here. */
+  /** What has an AI in it waits here: none of theirs is there to do it, and Premium would (shared/premium.ts). */
   locked?: boolean
+  /** So does a question of their own, which more of their AIs answer. */
+  askLocked?: boolean
   /** The level for starting a ledger, found by trial for the model this machine files with; null before it has been tried. */
   tuning?: { model: string; threshold: number; correct: number; total: number; at: number } | null
   /** The trial is running. */
@@ -536,8 +538,8 @@ export interface Bridge {
     sweepTray(): Promise<void>
     /** Run the trial again: the clerk files the test lines and keeps the level that does best. */
     calibrate(): Promise<AiPublic>
-    /** Premium (shared/premium.ts): buy and manage open Stripe's page in the browser, look asks the server how it stands. What went wrong, in words, or null. */
-    premium(act: 'buy' | 'manage' | 'look'): Promise<string | null>
+    /** Premium (shared/premium.ts): buy and manage open Stripe's page in the browser, try begins the trial, look asks the server how it stands. What went wrong, in words, or null. */
+    premium(act: 'buy' | 'manage' | 'try' | 'look'): Promise<string | null>
     /** An instruction from Alt+N, read into steps; the ones allowed are already done. */
     instruct(text: string): Promise<InstructionPlan>
     /** The clerk picks a glyph name for a ledger from the catalogue, skipping names other ledgers wear. Null without a key or an answer. */

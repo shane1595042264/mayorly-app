@@ -1,6 +1,6 @@
 # The Mayorly connector
 
-Mayorly's server is also a remote MCP server, so Claude, ChatGPT and any other agent that speaks MCP over HTTP can read the account's ledgers and change them, after the person signs in with the same Google account the app uses.
+Mayorly's server is also a remote MCP server, so Claude, ChatGPT and any other agent that speaks MCP over HTTP can read the account's ledgers and change them, after the person signs in with the same Google account the app uses. It is free, and no part of Premium ([premium.md](premium.md)).
 
 **Address:** `https://mayorly-api-production.up.railway.app/mcp`
 

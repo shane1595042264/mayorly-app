@@ -172,7 +172,6 @@ function AskingWith({ v, set, b, mine }: { v: VoiceSettings; set: SetVoice; b: N
   const elsewhere = by === 'turns' && turns.some((r) => !r.here)
   return (
     <Row
-      premium="ask"
       title="Ask AI"
       desc={`Claude and ChatGPT answer in a window over what you are doing, which takes the keyboard from nothing. Skydive, Gemini and others are opened, and your question is typed there. Ask on, or say ${say('read it out loud')}, ${say('copy it')} or ${say('quit')}.`}
       setting="ask ai, question, answer, skydive, router, routing, auto route, take turns, session manager, which ai, model, subscription, plan, claude code, codex, side panel, sidebar, side browser, screenshot, picture of the screen, web search, look up, internet, claude, chatgpt, gemini, privacy, sent, no key"
@@ -198,7 +197,7 @@ function AskingWith({ v, set, b, mine }: { v: VoiceSettings; set: SetVoice; b: N
         <Check knob="voice.askWeb" label="Let it look things up on the web" value={v.askWeb} onChange={(askWeb) => set({ askWeb })} />
       </div>
       <p className="field-help">
-        {by === 'keys' ? (who!.keys.length ? 'Your AI key answers, which is paid by use. ' : p?.on ? 'Mayorly\'s own AI answers. Sign in to one of the two above, and it is asked first. ' : 'Nobody can answer yet: sign in to one of the two above. ') : by === 'turns' ? 'Your plans answer, with no key. ' : by ? 'Your plan answers, with no key. ' : ''}
+        {by === 'keys' ? (who!.keys.length ? 'Your AI key answers, which is paid by use. ' : who!.house ? `Mayorly's own AI answers. ${p?.via === 'trial' ? 'While you try it, it looks nothing up on the web. ' : ''}Sign in to one of those above, and it is asked first. ` : `Nobody can answer just now: sign in to one of those above${p?.sells && !p.on ? ', or get Premium' : ''}. `) : by === 'turns' ? 'Your plans answer, with no key. ' : by ? 'Your plan answers, with no key. ' : ''}
         Sent with it: your question, what you asked before in that window and what was answered, the day, the time and your time zone{v.askScreen === 'off' ? '' : ', and a picture of your screen as you ask, which is kept nowhere here'}. {elsewhere && 'What is typed into another app is the question alone. '}Nothing of your tasks.
       </p>
       <div className="form-actions">

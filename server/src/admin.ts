@@ -8,12 +8,12 @@ import { GOOD_STATUSES, GRACE_MS } from './premium.js'
 import { lookAgain, saleNow } from './sale.js'
 import { premiumCents } from './stripe.js'
 
-// Who files without a limit, and the page that says so. The admins are named by email in
+// Who is given Premium, and the page that says so. The admins are named by email in
 // ADMIN_EMAILS (comma separated, set on the server, never in the code); members are the emails an
 // admin added (ai_members), kept by email so someone can be added before they sign up, and
 // matched to an account by its email whatever way it signed in (Google, Apple). An admin is
 // always a member. Nothing else about anyone is shown: email, name, when they joined, how many
-// free filings they used.
+// free filings they used while there were any.
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MAX_LIST = 2000
@@ -29,7 +29,7 @@ export const isAdminEmail = (email: string | null | undefined) => !!email && adm
 export interface Standing {
   email: string | null
   admin: boolean
-  /** Files without the free limit: an admin, or an email an admin added. */
+  /** Given Premium: an admin, or an email an admin added. */
   unlimited: boolean
 }
 
@@ -55,7 +55,7 @@ export interface Person {
   name: string | null
   /** Has an account; false for an email added before its owner signed up. */
   signedUp: boolean
-  /** Free filings used on Mayorly's key. */
+  /** Free filings used on Mayorly's key, while there were any. */
   uses: number
   joinedAt: string | null
   admin: boolean
@@ -64,7 +64,7 @@ export interface Person {
 }
 
 export function mountAdmin(app: Hono<{ Variables: AuthVars }>) {
-  /** Everyone, split into the members (unlimited) and the rest. */
+  /** Everyone, split into the members (given Premium) and the rest. */
   app.get('/admin/people', requireAuth, requireAdmin, async (c) => {
     const adminList = admins()
     const { rows } = await pool.query<{ email: string; name: string | null; uses: number | null; joined_at: Date | null; added_at: Date | null; signed_up: boolean }>(

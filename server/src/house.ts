@@ -1,13 +1,13 @@
 import type { HouseKind, KeyIs } from '../../src/shared/admin'
-import { ask, type AnswerBit, type Answered, type Asking, type SeenUsage } from '../../src/shared/ai/answer'
-import { betterModel, guessedPrice, pricedModels, quickModel } from '../../src/shared/ai/catalog'
+import { answerTokens, ask, SEARCHES, type AnswerBit, type Answered, type Asking, type SeenUsage } from '../../src/shared/ai/answer'
+import { betterModel, costMicroUsd, guessedPrice, pricedModels, quickModel } from '../../src/shared/ai/catalog'
 import { detectProvider, PROVIDER_LABEL, type AiProvider } from '../../src/shared/ai/detect'
-import { generate, listModels, ProviderError, type GenerateResult } from '../../src/shared/ai/providers'
-import { recordHouseCost } from './costs.js'
+import { generate, generateTokens, type GenerateInput, listModels, ProviderError, type GenerateResult } from '../../src/shared/ai/providers'
+import { recordHouseCost, SEARCH_COST } from './costs.js'
 
 // Mayorly's own AI: one key of whoever runs the server, HOUSE_AI_KEY, of any of the four providers, told by its shape
-// (GEMINI_API_KEY, its name from before, still counts). It answers for accounts that have Premium, and for the free uses
-// there are while nothing is sold (ai.ts). Which model: the newest small one the key may use, looked up once a day, so
+// (GEMINI_API_KEY, its name from before, still counts). It answers only for accounts that have Premium, out of a purse
+// (premium.ts, trial.ts): the most a call can cost is set aside before it goes out. Which model: the newest small one the key may use, looked up once a day, so
 // that one a provider retires is no longer asked; HOUSE_AI_MODEL and HOUSE_AI_ANSWERS name one instead.
 //
 // A key that is there says nothing of whether its maker lets it in, and the first to find out would be somebody who pays.
@@ -50,7 +50,7 @@ async function chosen(how: 'quick' | 'better'): Promise<{ provider: AiProvider; 
   if (!provider) throw new ProviderError('auth', 0, 'It has the shape of no provider that is known here.')
   const named = how === 'quick' ? process.env.HOUSE_AI_MODEL : process.env.HOUSE_AI_ANSWERS
   if (named && !gone.has(named)) return { provider, model: named }
-  // What each account may use and what it all costs is counted here, by the makers' prices: so one with none is not asked.
+  // One whose price nobody knows would put down a cost that nobody can go by. A trial may ask no other.
   const all = pricedModels(provider, (await listed(provider)).filter((m) => !gone.has(m)))
   const model = (how === 'better' ? betterModel(provider, all) : null) ?? quickModel(provider, all)
   if (!model) throw new ProviderError('model', 0, 'It may use no model that is known here.')
@@ -71,14 +71,65 @@ async function withModel<T extends object>(how: 'quick' | 'better', run: (provid
   }
 }
 
-async function reads(input: { system: string; prompt: string; maxTokens: number }, kind: Exclude<HouseKind, 'before'>): Promise<GenerateResult & { provider: AiProvider; model: string }> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  // One that comes too late for whoever asked is paid for all the same.
-  const asked = withModel('quick', async (provider, model) => {
-    const r = await generate(provider, key(), model, { ...input, once: true })
-    await recordHouseCost({ provider, model, kind, inputTokens: r.inputTokens, outputTokens: r.outputTokens })
+/** What an account may still spend here, in millionths of a dollar. Many calls at once each take their own part of it first, so none gets past the limit. */
+export interface Purse {
+  trial?: boolean
+  /** Sets so much aside, or says that there is not so much left. */
+  hold(micro: number): Promise<boolean>
+  /** What it did cost, out of what was set aside for it. */
+  settle(held: number, cost: number): Promise<void>
+}
+
+/** There is not enough left for this one. Nobody was asked. */
+export class ShareUsed extends Error {}
+
+/** The most one call can cost, before it is made: a token is a byte at the least, and a little goes round the words. */
+function most(provider: AiProvider, model: string, q: GenerateInput | Asking): number {
+  const bytes = (s: string) => Buffer.byteLength(s)
+  const base = 300 + bytes(q.system)
+  if ('prompt' in q) return costMicroUsd(provider, model, base + bytes(q.prompt), generateTokens(provider, model, q))
+  // A large picture is counted in pieces, by OpenAI in dear ones.
+  const picture = q.picture ? (provider === 'openai' ? 50_000 : 20_000) : 0
+  // A search is an estimate: Google looks up as often as it likes, and all others charge for the pages as well. No trial has any.
+  const pages = q.web && provider !== 'gemini' ? 60_000 : 0
+  const input = base + bytes(q.question) + picture + pages + q.before.reduce((n, b) => n + 30 + bytes(b.question) + bytes(b.answer), 0)
+  return costMicroUsd(provider, model, input, answerTokens(provider, model)) + (q.web ? SEARCHES * SEARCH_COST : 0)
+}
+
+/** The hold belongs to this attempt, even if the caller stops waiting. Only a refusal before generation costs nothing. */
+async function attempt<T extends GenerateResult | Answered>(
+  purse: Purse | null, provider: AiProvider, model: string, kind: Exclude<HouseKind, 'before'>,
+  q: GenerateInput | Asking, run: (seen: (u: SeenUsage) => void) => Promise<T>,
+): Promise<T> {
+  if (purse?.trial && guessedPrice(model)) throw new ProviderError('other', 0, `the price of ${model} is only guessed at, and a trial has to keep to its share`)
+  const held = most(provider, model, q)
+  if (purse && !await purse.hold(held)) throw new ShareUsed()
+  let usage: SeenUsage | undefined
+  let cost = held
+  try {
+    const r = await run((u) => { usage = u })
+    usage = { inputTokens: r.inputTokens, outputTokens: r.outputTokens, searches: 'searches' in r ? r.searches : 0 }
     return r
-  })
+  } catch (err) {
+    if (!usage && err instanceof ProviderError && err.status >= 400 && err.status < 500) cost = 0
+    throw err
+  } finally {
+    if (usage) {
+      const { inputTokens, outputTokens, searches } = usage
+      const so = costMicroUsd(provider, model, inputTokens, outputTokens) + searches * SEARCH_COST
+      cost = inputTokens || outputTokens ? so : Math.max(held, so)
+      if (cost > held && !searches) console.error(`[house] one call to ${model} cost ${cost} where ${held} at the most was expected, in millionths of a dollar`)
+      await recordHouseCost({ provider, model, kind, ...usage })
+    }
+    // The answer is there, and what was set aside for it stays so.
+    await purse?.settle(held, cost).catch((err: unknown) => console.error('[ai] a share could not be put right:', err instanceof Error ? err.message : err))
+  }
+}
+
+async function reads(input: GenerateInput, kind: Exclude<HouseKind, 'before'>, purse: Purse | null): Promise<GenerateResult & { provider: AiProvider; model: string }> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const asked = withModel('quick', (provider, model) =>
+    attempt(purse, provider, model, kind, input, () => generate(provider, key(), model, { ...input, once: true })))
   try {
     return await Promise.race([
       asked,
@@ -90,27 +141,27 @@ async function reads(input: { system: string; prompt: string; maxTokens: number 
 }
 
 /** One prompt of the clerk's or of voice's, or Siri's behind a locked screen. */
-export const houseReads = (input: { system: string; prompt: string; maxTokens: number }, kind: 'lines' | 'siri') => tried(reads(input, kind))
+export const houseReads = (input: GenerateInput, kind: 'lines' | 'siri', purse: Purse) => tried(reads(input, kind, purse))
 
-/** A question of somebody's own, told as it is written. One that breaks off has cost what it took up to there. */
-export const houseAnswers = (q: Asking, how: 'quick' | 'better', tell: (b: AnswerBit | { kind: 'by'; model: string }) => void, signal: AbortSignal): Promise<Answered & { provider: AiProvider; model: string }> =>
-  tried(withModel(how, async (provider, model) => {
-    tell({ kind: 'by', model })
-    let partial: SeenUsage = { inputTokens: 0, outputTokens: 0, searches: 0 }
-    try {
-      const r = await ask(provider, key(), model, q, tell, signal, (u) => { partial = u })
-      await recordHouseCost({ provider, model, kind: 'questions', inputTokens: r.inputTokens, outputTokens: r.outputTokens, searches: r.searches })
-      return r
-    } catch (err) {
-      if (partial.inputTokens || partial.outputTokens || partial.searches) {
-        await recordHouseCost({ provider, model, kind: 'questions', inputTokens: partial.inputTokens, outputTokens: partial.outputTokens, searches: partial.searches })
+/** A question of somebody's own, told as it is written. */
+export function houseAnswers(q: Asking, how: 'quick' | 'better', tell: (b: AnswerBit | { kind: 'by'; model: string }) => void, signal: AbortSignal, purse: Purse) {
+  const input = { ...q, once: true, web: !purse.trial && q.web }
+  return tried(withModel(how, (provider, model) =>
+    attempt(purse, provider, model, 'questions', input, async (seen) => {
+      tell({ kind: 'by', model })
+      let began = false
+      try {
+        return await ask(provider, key(), model, input, (bit) => { began = true; tell(bit) }, signal, seen)
+      } catch (err) {
+        // An error told after the first words is no outright refusal, even if it carries a 4xx.
+        if (began && err instanceof ProviderError) throw new Error(err.message)
+        throw err
       }
-      throw err
-    }
-  }))
+    })))
+}
 
 /** Without the key itself, of which some makers put a part into what they say. */
-const plain = (s: string) => s.replace(/\b(sk|xai|AIza|AQ)[-_.\w*]{6,}/g, 'the key').slice(0, 200)
+export const plain = (s: string) => s.replace(/\b(sk|xai|AIza|AQ)[-_.\w*]{6,}/g, 'the key').slice(0, 200)
 
 const WORDS: Record<KeyIs, string> = {
   off: 'there is no key', asking: 'not known yet whether the key answers', in: 'the key answers', refused: 'the key is refused', spent: 'the key is at a limit, or has nothing left to pay with',
@@ -138,7 +189,7 @@ export function look(): Promise<void> {
   at = Date.now()
   return (looks ??= (async () => {
     try {
-      const { model } = await reads({ system: 'You answer with the word ok and nothing else.', prompt: 'ok?', maxTokens: 20 }, 'check')
+      const { model } = await reads({ system: 'You answer with the word ok and nothing else.', prompt: 'ok?', maxTokens: 20 }, 'check', null)
       const better = (await chosen('better')).model
       const guessed = [...new Set([model, better])].filter(guessedPrice)
       now({ is: 'in', said: null }, `, lines go to ${model} and questions to ${better}${guessed.length ? `; the price of ${guessed.join(' and ')} is only guessed at` : ''}`)

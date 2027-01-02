@@ -3,15 +3,15 @@ import { bodyLimit } from 'hono/body-limit'
 import type { Premium } from '../../src/shared/premium'
 import { standingOf } from './admin.js'
 import { requireAuth, type AuthVars } from './auth.js'
-import { PUBLIC_URL } from './connector/oauth.js'
 import { pool } from './db.js'
 import { jsonOf } from './document.js'
-import { houseReady } from './house.js'
+import { houseReady, type Purse } from './house.js'
 import { webUrl } from './hosts.js'
 import { addressOf, limited, type Counts } from './limits.js'
-import { heard, known, onSale } from './sale.js'
+import { heard, hook, known, onSale } from './sale.js'
+import { beginTrial, HAD_PREMIUM, NO_TRIAL, trialFor, trialPurse } from './trial.js'
 import { page } from './site.js'
-import { checkout, hookAt, portal, price, priceWords, selling, stripe, type Subscription } from './stripe.js'
+import { checkout, portal, price, priceWords, selling, stripe, type Subscription } from './stripe.js'
 
 // Premium (MAYOR-150; docs/premium.md): who has it, buying it and looking after it. It is paid on Stripe's own page and
 // ended on Stripe's own page; here is only which account has which subscription and until when.
@@ -20,7 +20,7 @@ import { checkout, hookAt, portal, price, priceWords, selling, stripe, type Subs
 // (/premium/thanks), as Stripe says that one changed (/premium/stripe), and by itself once the time paid for is over. So
 // what arrives here is never believed, only taken as a reason to ask, and needs no secret of its own.
 //
-// Whoever runs the server gives it away as they gave the free filings: an admin, and an email an admin added (admin.ts).
+// An admin has it, and an email an admin added (admin.ts). Who tries it for some days: trial.ts.
 
 /** These have it. `past_due`: the last payment did not go through, and Stripe tries it again for some days. */
 export const GOOD_STATUSES = ['active', 'trialing', 'past_due'] as const
@@ -62,26 +62,57 @@ const good = (r: Row | null) => !!r && GOOD.has(r.status) && (!r.until || r.unti
 // ---- a month's share of Mayorly's own AI ----
 
 /** What an account's answers may cost in a month, in millionths of a dollar. An admin has no limit, nor has whoever was given it. */
-const share = () => Math.round((Number(process.env.PREMIUM_AI_CENTS) || 200) * 10_000)
+const share = () => {
+  const cents = Number(process.env.PREMIUM_AI_CENTS?.trim() || 200)
+  // 0 is nothing at all, and not the same as no limit.
+  return Math.max(1, Math.round((cents >= 0 ? cents : 200) * 10_000))
+}
 const month = () => new Date().toISOString().slice(0, 7)
 
 async function usedBy(userId: string): Promise<number> {
   return Number((await pool.query<{ micro: string }>('SELECT micro FROM ai_months WHERE user_id = $1 AND month = $2', [userId, month()])).rows[0]?.micro ?? 0)
 }
 
-/** What an answer has cost, once it is there. */
-export async function spend(userId: string, micro: number): Promise<void> {
-  await pool.query(
-    `INSERT INTO ai_months (user_id, month, uses, micro) VALUES ($1, $2, 1, $3)
-     ON CONFLICT (user_id, month) DO UPDATE SET uses = ai_months.uses + 1, micro = ai_months.micro + excluded.micro`,
-    [userId, month(), Math.max(0, Math.round(micro))],
-  )
+/** Out of which the answer to one request is paid (house.ts): the trial's, this month's, or nobody counts. */
+export function purseFor(userId: string, p: Premium): Purse {
+  if (!p.on) throw new Error('No Premium')
+  if (p.via === 'trial') return trialPurse(userId)
+  const limit = p.ai.limit
+  let when: string
+  return {
+    async hold(most) {
+      when = month()
+      if (!limit) return true
+      // The first call of the month must fit as well.
+      const { rows } = await pool.query(
+        `INSERT INTO ai_months (user_id, month, micro) SELECT $1, $2, $3::bigint WHERE $3 <= $4::bigint
+         ON CONFLICT (user_id, month) DO UPDATE SET micro = ai_months.micro + excluded.micro
+         WHERE ai_months.micro + excluded.micro <= $4 RETURNING micro`, [userId, when, most, limit],
+      )
+      return !!rows.length
+    },
+    async settle(held, cost) {
+      if (!limit) {
+        if (cost) await pool.query(
+          `INSERT INTO ai_months (user_id, month, uses, micro) VALUES ($1, $2, 1, $3)
+           ON CONFLICT (user_id, month) DO UPDATE SET uses = ai_months.uses + 1, micro = ai_months.micro + excluded.micro`,
+          [userId, when, cost],
+        )
+        return
+      }
+      // What it did cost, also where Google looked more up than was set aside: then the next one is refused.
+      await pool.query(
+        'UPDATE ai_months SET micro = micro - $3, uses = uses + $4 WHERE user_id = $1 AND month = $2',
+        [userId, when, held - cost, Number(cost > 0)],
+      )
+    },
+  }
 }
 
 /** How it stands for an account, or for nobody. `look`: Stripe may be asked where what is known is over; not while Siri waits. */
 export async function premiumFor(userId: string | null, look = true): Promise<Premium> {
   if (look) await known()
-  const nobody: Premium = { sells: onSale(), on: false, via: null, until: null, ends: false, late: false, price: priceWords(), ai: { ready: houseReady(), used: 0, limit: 0 } }
+  const nobody: Premium = { trial: null, sells: onSale(), on: false, via: null, until: null, ends: false, late: false, price: priceWords(), ai: { ready: houseReady(), used: 0, limit: 0 } }
   if (!userId) return nobody
   const [{ unlimited }, row, used] = await Promise.all([standingOf(userId), rowOf(userId), usedBy(userId)])
   let r = row
@@ -95,8 +126,9 @@ export async function premiumFor(userId: string | null, look = true): Promise<Pr
     }
   }
   const paid = good(r)
-  const its = paid ? { via: 'paid' as const, until: r!.until?.toISOString() ?? null, ends: r!.ends, late: r!.status === 'past_due' } : { via: unlimited ? 'given' as const : null }
-  return { ...nobody, on: paid || unlimited, ...its, ai: { ready: houseReady(), used, limit: unlimited ? 0 : share() } }
+  if (!paid && !unlimited) return trialFor(userId, nobody, !!r)
+  const its = paid ? { via: 'paid' as const, until: r!.until?.toISOString() ?? null, ends: r!.ends, late: r!.status === 'past_due' } : { via: 'given' as const }
+  return { ...nobody, on: true, ...its, ai: { ready: houseReady(), used, limit: unlimited ? 0 : share() } }
 }
 
 /** What is paid each month ends with the account, or it would go on being paid for nothing. Throws when Stripe could not be told. */
@@ -111,23 +143,27 @@ export async function endFor(userId: string): Promise<void> {
   }
 }
 
-let hooked: Promise<void> | null = null
-const hook = () => (hooked ??= hookAt(`${PUBLIC_URL}/premium/stripe`).catch((err: unknown) => {
-  // A key that may not do this is as it should be: the address was then given to Stripe by hand (docs/premium.md).
-  if ((err as { status?: number }).status === 403) return
-  hooked = null
-  console.error('[premium] Stripe could not be told where to say that something changed:', err instanceof Error ? err.message : err)
-}))
-
 const word = (title: string, text: string) => page(title, `<h1>${title}</h1><p class="lede">${text}</p>`)
 
 export function mountPremium(app: Hono<{ Variables: AuthVars }>) {
-  const buys: Counts = new Map(), told: Counts = new Map(), back: Counts = new Map()
+  let hooked = false
+  const buys: Counts = new Map(), trials: Counts = new Map(), told: Counts = new Map(), back: Counts = new Map()
 
   // Asked by whoever is signed in, for their account, and by anybody for whether it is sold and for how much.
   app.get('/premium', (c, next) => (c.req.header('authorization') ? requireAuth(c, next) : next()), async (c) => {
     c.header('Cache-Control', 'no-store')
     return c.json(await premiumFor(c.get('userId') ?? null))
+  })
+
+  app.post('/premium/trial', requireAuth, async (c) => {
+    const userId = c.get('userId')
+    if (limited(userId, buys, 20, HOUR_MS)) return c.json({ error: 'Try again in an hour' }, 429)
+    if (limited(addressOf(c), trials, 5, 24 * HOUR_MS)) return c.json({ error: 'Try again tomorrow.' }, 429)
+    await known()
+    if (!houseReady() || !onSale()) return c.json({ error: NO_TRIAL }, 503)
+    const error = (await standingOf(userId)).unlimited ? HAD_PREMIUM : await beginTrial(userId)
+    if (error) return c.json({ error }, error === NO_TRIAL ? 503 : 409)
+    return c.json(await premiumFor(userId))
   })
 
   app.post('/premium/checkout', requireAuth, async (c) => {
@@ -137,7 +173,6 @@ export function mountPremium(app: Hono<{ Variables: AuthVars }>) {
     const r = await rowOf(userId)
     if (good(r)) return c.json({ error: 'This account has it already' }, 409)
     const { rows } = await pool.query<{ email: string }>('SELECT email FROM users WHERE id = $1', [userId])
-    const trial = Math.round(Number(process.env.PREMIUM_TRIAL_DAYS) || 0)
     try {
       const session = await checkout({
         'line_items[0][price]': await price(),
@@ -145,10 +180,12 @@ export function mountPremium(app: Hono<{ Variables: AuthVars }>) {
         // Somebody who had it before is the same customer, with their receipts in one place.
         ...(r ? { customer: r.customer } : { customer_email: rows[0]?.email ?? '' }),
         'subscription_data[metadata][user]': userId,
-        ...(trial > 0 && !r ? { 'subscription_data[trial_period_days]': trial } : {}),
       })
       heard(null)
-      void hook()
+      if (!hooked) {
+        hooked = true
+        void hook()
+      }
       return c.json({ url: session.url })
     } catch (err) {
       heard(err)
@@ -192,7 +229,8 @@ export function mountPremium(app: Hono<{ Variables: AuthVars }>) {
     const id = (jsonOf(await c.req.text()) as { id?: unknown } | null)?.id
     if (typeof id !== 'string' || !/^evt_\w{8,200}$/.test(id)) return c.json({ error: 'Not an event' }, 400)
     try {
-      const event = await stripe<{ data?: { object?: { object?: string; id?: string } } }>('GET', `/events/${id}`)
+      const event = await stripe<{ type: string; data?: { object?: { object?: string; id?: string } } }>('GET', `/events/${id}`)
+      console.log(`[premium] Stripe said ${event.type}`)
       const o = event.data?.object
       if (o?.object === 'subscription' && o.id) await take(o.id)
       return c.json({ ok: true })

@@ -86,7 +86,7 @@ export function Ais({ onClose }: { onClose: () => void }) {
 }
 
 function HouseKeyCard() {
-  const admin = !!useClerk().ai?.free?.admin
+  const admin = !!useClerk().ai?.admin
   const [costs, setCosts] = useState<AdminCosts | null>(null)
   const [failed, setFailed] = useState(false)
 

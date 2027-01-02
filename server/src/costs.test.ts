@@ -11,7 +11,7 @@ const { issueToken } = await import('./auth.js')
 const { FREE_SEARCHES, SEARCH_COST, readAdminCosts, recordHouseCost, utcDay } = await import('./costs.js')
 const { pool } = await import('./db.js')
 const { houseAnswers, houseReads } = await import('./house.js')
-const { BASE, makeUser } = await import('./test/flow.js')
+const { BASE, makeUser, purse } = await import('./test/flow.js')
 
 const HOUSE_KEY = `AIza${'k'.repeat(35)}`
 
@@ -77,9 +77,9 @@ describe('house AI cost tracking and /admin/costs', () => {
       })
     }))
 
-    await houseReads({ system: 's', prompt: 'p', maxTokens: 100 }, 'lines')
-    await houseReads({ system: 's', prompt: 'p2', maxTokens: 100 }, 'siri')
-    await houseAnswers({ system: 's', before: [], question: 'sun?', web: true }, 'better', () => {}, new AbortController().signal)
+    await houseReads({ system: 's', prompt: 'p', maxTokens: 100 }, 'lines', purse)
+    await houseReads({ system: 's', prompt: 'p2', maxTokens: 100 }, 'siri', purse)
+    await houseAnswers({ system: 's', before: [], question: 'sun?', web: true }, 'better', () => {}, new AbortController().signal, purse)
 
     const { rows } = await pool.query<{ kind: string; model: string; uses: number; input: number | string; output: number | string; searches: number; micro: number | string }>(
       `SELECT kind, model, uses, input, output, searches, micro FROM house_days ORDER BY kind`,
@@ -115,19 +115,22 @@ describe('house AI cost tracking and /admin/costs', () => {
     try {
       let answer: (r: Response) => void = () => {}
       vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((done) => { answer = done })))
-      const asked = houseReads({ system: 's', prompt: 'p', maxTokens: 100 }, 'lines').catch((e: Error) => e.message)
+      const settle = vi.fn(async () => {})
+      const asked = houseReads({ system: 's', prompt: 'p', maxTokens: 100 }, 'lines', { ...purse, settle }).catch((e: Error) => e.message)
       await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
       await vi.advanceTimersByTimeAsync(60_000)
       expect(await asked).toBe('too slow')
+      expect(settle).not.toHaveBeenCalled()
       vi.useRealTimers()
       answer(Response.json({ candidates: [{ content: { parts: [{ text: 'late' }] } }], usageMetadata: { promptTokenCount: 70, candidatesTokenCount: 7 } }))
       await vi.waitFor(async () => expect((await pool.query('SELECT input FROM house_days')).rows.map((r: { input: number | string }) => Number(r.input))).toEqual([70]))
+      await vi.waitFor(() => expect(settle).toHaveBeenCalledWith(costMicroUsd('gemini', 'gemini-2.5-flash-lite', 302, 1124), costMicroUsd('gemini', 'gemini-2.5-flash-lite', 70, 7)))
     } finally {
       vi.useRealTimers()
     }
   })
 
-  it('records free filings via houseReads even though ai_months is not charged', async () => {
+  it('records no filing for a free account even while nothing is sold', async () => {
     vi.stubEnv('STRIPE_SECRET_KEY', '')
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({
       candidates: [{ content: { parts: [{ text: '{"code":"HOM"}' }] } }],
@@ -140,9 +143,10 @@ describe('house AI cost tracking and /admin/costs', () => {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ system: 's', prompt: 'water ferns', maxTokens: 100 }),
     })
-    expect(res.status).toBe(200)
+    expect(res.status).toBe(402)
+    expect(fetch).not.toHaveBeenCalled()
     const { rows } = await pool.query<{ kind: string; uses: number }>('SELECT kind, uses FROM house_days')
-    expect(rows).toEqual([{ kind: 'lines', uses: 1 }])
+    expect(rows).toEqual([])
     expect((await pool.query('SELECT 1 FROM ai_months WHERE user_id = $1', [user])).rows).toHaveLength(0)
   })
 
@@ -154,7 +158,7 @@ describe('house AI cost tracking and /admin/costs', () => {
       ].join('')
       return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
     }))
-    await expect(houseAnswers({ system: 's', before: [], question: 'hi?', web: true }, 'better', () => {}, new AbortController().signal)).rejects.toThrow('Dropped')
+    await expect(houseAnswers({ system: 's', before: [], question: 'hi?', web: true }, 'better', () => {}, new AbortController().signal, purse)).rejects.toThrow('Dropped')
     const { rows } = await pool.query<{ kind: string; input: number | string; output: number | string; searches: number; micro: number | string }>('SELECT kind, input, output, searches, micro FROM house_days')
     expect(rows.map((r) => ({ ...r, input: Number(r.input), output: Number(r.output), micro: Number(r.micro) }))).toEqual([{
       kind: 'questions', input: 80, output: 25, searches: 1,

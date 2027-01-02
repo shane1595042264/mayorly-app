@@ -21,7 +21,7 @@ export function Row({ title, desc, setting, scope, aside, premium, children }: {
     <section className="setting-row">
       <div className="setting-label">
         <h3 className="side-title" data-setting={setting ? `${title}, ${setting}` : undefined}>{title}</h3>
-        {premium && <PremiumTag />}
+        {premium && <PremiumTag part={premium} />}
         {desc && <p className="setting-desc">{desc}</p>}
         {scope && <ScopeMark k={scope} what={title} />}
         {aside}
@@ -58,8 +58,8 @@ export function KeyMark({ knob }: { knob: string }) {
 /** What stands beside a control: its shortcut, and whose the setting is. `knob`: its place, where that is not its `scope`; null for one whose shortcut is shown elsewhere. */
 interface Marked { scope?: ScopedKey; knob?: string | null }
 export function Marks({ scope, knob = scope, what }: Marked & { what: string }) {
-  const { tag } = usePart(knob)
-  return <span className="marks">{tag && <PremiumTag />}{knob && <KeyMark knob={knob} />}{scope && <ScopeMark k={scope} what={what} />}</span>
+  const { part, tag } = usePart(knob)
+  return <span className="marks">{tag && <PremiumTag part={part} />}{knob && <KeyMark knob={knob} />}{scope && <ScopeMark k={scope} what={what} />}</span>
 }
 
 /** A choice of a few, side by side. */

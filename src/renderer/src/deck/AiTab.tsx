@@ -13,7 +13,6 @@ import { useListKeys } from '../lib/listkeys'
 import { PLAN_LOOK } from '../lib/planLook'
 import { sfx } from '../lib/sound'
 import { tip } from '../lib/tips'
-import { usePremium } from '../lib/premium'
 import { useWho } from '../lib/useWho'
 import { current, dispatch, useAi, useNow } from '../store'
 import { AiOrder, askerRow, moveAsker, SetUp, turnAsker } from './AiOrder'
@@ -51,11 +50,10 @@ export function AiTab({ s }: { s: MayorlyState }) {
     void b?.look(true)
     if (admin) void house.read()
   }
-  const admin = !!useAi().free?.admin
+  const admin = !!useAi().admin
   const house = useHouseCosts(admin)
   const who = useWho(bridge.answers, s.settings.voice.askers)
   const team = useTeam()
-  const { locked } = usePremium()
   const [whose, setWhose] = useState<PlanId | null>(null)
   /** All of the sessions, and not only the first few. */
   const [more, setMore] = useState(false)
@@ -94,10 +92,10 @@ export function AiTab({ s }: { s: MayorlyState }) {
   }, [!v])
   if (!v) return <div className="ai" />
 
-  const wolf = locked ? null : wolfOf(s.settings.team, v, now)
+  const wolf = wolfOf(s.settings.team, v, now)
   const card = (id: UsageId) => {
     const p = plan(id)!
-    return <PlanCard key={id} p={p} off={locked ? null : vacationIn(s.settings, id, v, now)} alone={!!wolf?.alone && wolf.lead === id} now={now} busy={v.reading.includes(id)} selected={sel === id} again={again} open={() => b?.open(id)} who={who} sessions={<SessionsOf v={team} id={id} go={() => sessionsOf(id)} />} />
+    return <PlanCard key={id} p={p} off={vacationIn(s.settings, id, v, now)} alone={!!wolf?.alone && wolf.lead === id} now={now} busy={v.reading.includes(id)} selected={sel === id} again={again} open={() => b?.open(id)} who={who} sessions={<SessionsOf v={team} id={id} go={() => sessionsOf(id)} />} />
   }
   // Nobody to ask yet: that comes first.
   const none = !!who && !somebody(who) && !who.round.some((r) => r.is === 'ready')

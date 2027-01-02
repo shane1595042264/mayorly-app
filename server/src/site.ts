@@ -127,8 +127,8 @@ main .small { font-size: 18px; }
 }
 
 /** What the home page says that Premium costs (src/site/index.html), and what it says as long as nobody can buy it (sale.ts). */
-export const COSTS = 'The parts with an AI in them are Premium, $5 a month, and you can end it any day.'
-export const UNSOLD = 'The parts with an AI in them are to become Premium, $5 a month. That is not on sale yet, and until it is they are free too.'
+export const COSTS = 'Premium is an AI of ours for whoever has none, $5 a month, and you can end it any day.'
+export const UNSOLD = 'Premium is to be an AI of ours for whoever has none, $5 a month. It is not on sale just now.'
 
 const welcome = "try { if (!location.search && localStorage.getItem('mayorly.welcome')) location.replace('/app/') } catch {}"
 const hash = createHash('sha256').update(welcome).digest('base64')

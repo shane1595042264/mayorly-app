@@ -25,6 +25,8 @@ export interface Ais {
   off: Away[]
   /** Asked at least once since the launch. */
   asked: boolean
+  /** Some computer handed something over. */
+  said: boolean
 }
 const demo = !native && new URLSearchParams(location.search).has('demo')
 let now: Ais = make(demo ? sample() : kept(), demo)
@@ -34,7 +36,7 @@ let askedAt = -Infinity
 function make(all: AiComputer[], asked: boolean): Ais {
   const read = all.find((c) => c.plans.length)
   return {
-    view: viewOfAll(all), from: read ? { name: read.name, at: read.at } : null, asked,
+    view: viewOfAll(all), from: read ? { name: read.name, at: read.at } : null, asked, said: all.length > 0,
     // A computer says it again at every reading; what ran on one that went quiet since is not said to run now.
     jobs: all.flatMap((c) => c.jobs.map((j): AiJob => (j.state === 'runs' && quiet(c) ? { ...j, state: 'stopped' } : j))).sort((x, y) => y.at - x.at).slice(0, 10),
     sessions: sortSessions(all.flatMap((c) => c.sessions.map((x) => ({ ...x, running: x.running && !quiet(c) })))).slice(0, 20),
@@ -81,6 +83,12 @@ onSessionToken((token, renewed) => {
   askedAt = -Infinity
   void readAis()
 })
+
+/** Some computer of theirs handed over what it read, whatever that was. */
+export const computersSaid = (): boolean => now.said
+/** A computer of theirs has an AI signed in that files what is written here: Claude or ChatGPT, as far as it was heard of. */
+export const computerHasOne = (): boolean => now.view.plans.some((p) => (p.id === 'claude' || p.id === 'chatgpt') && p.is === 'ready')
+export const onAis = (fn: () => void): (() => void) => (subs.add(fn), () => void subs.delete(fn))
 
 export function useAis(): Ais {
   useEffect(() => {

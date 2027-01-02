@@ -12,7 +12,8 @@ import { askAround, notThatModel, readRoom, type Reading, type ReadOptions } fro
 import type { LocalKey, LocalRemoval } from './vault'
 import { dayKey, wallClock, zonedEpoch } from '../windows'
 import { oftenText } from '../chores'
-import { HOUSE, locked, lockedWords, premiumOf, PREMIUM, spent, type Premium, type PremiumId } from '../premium'
+import type { By } from '../ask'
+import { asOf, hasHouse, HOUSE, locked, lockedWords, premiumOf, PREMIUM, spent, type Premium, type PremiumId } from '../premium'
 
 // The AI clerk, the same on every platform. Keys are the user's own, any number per provider,
 // kept where the platform's ClerkStore puts them: on a computer sealed in ai.bin beside the state
@@ -333,11 +334,11 @@ const REMOVED_KEEP = 50
 const MAX_PROBES = 4
 const USAGE_KEEP = 500
 const HEARD_SAVE_MS = 5 * 60_000
-/** How soon the server is asked again for the free uses, while nothing has been heard of them yet. */
-const FREE_AGAIN_MS = 60_000
+/** How soon the server is asked again how the account stands, while nothing has been heard of it yet. */
+const ACCOUNT_AGAIN_MS = 60_000
+/** How long after Mayorly's own AI was asked the server is asked what is left of the share. */
+const SHARE_AGAIN_MS = 15_000
 const FILE_TIMEOUT_MS = 9_000
-/** What a person sees when the free uses are gone. */
-export const FREE_USED_UP = 'The 10 free AI uses are used up. Sign in to your Claude or ChatGPT on a computer, on the AI tab, and the clerk files on that.'
 /** How long a capture waits on the clerk across every model and key it tries. */
 const FILE_BUDGET_MS = 15_000
 /** How many tray entries go into one question. */
@@ -362,17 +363,17 @@ export class KeyCheckError extends Error {
   }
 }
 
-/** Where the free uses come from: the account's server, and the session that names the account. */
-export interface FreeLink {
+/** Where Mayorly's own AI is asked and the account's standing comes from: the server, and the session that names the account. */
+export interface AccountLink {
   apiUrl: string
   token: () => string | null
 }
 
 export class AiClerk {
-  /** The free uses on Mayorly's own key: null until asked, or when no one is signed in. */
-  private free: { used: number; limit: number; available: boolean; unlimited: boolean; admin: boolean } | null = null
-  private freeLink: FreeLink | null = null
-  private freeAgain: ReturnType<typeof setTimeout> | undefined
+  /** The account is an admin's (server/src/admin.ts): null until asked, or when no one is signed in. */
+  private admin: boolean | null = null
+  private link: AccountLink | null = null
+  private accountAgain: ReturnType<typeof setTimeout> | undefined
   private data: Saved = { keys: [], preferredProvider: null, usage: [], vault: null, removed: [], tuning: {} }
   private tuningNow: Promise<void> | null = null
   private tuningDone = 0
@@ -386,14 +387,21 @@ export class AiClerk {
 
   constructor(private readonly store: ClerkStore, private readonly onChange: (pub: AiPublic) => void) {
     this.load()
+    this.trialEnds()
     // Keys that came from another computer and were still being checked when the app quit.
     void this.checkArrivals(this.data.keys.filter((k) => k.status === 'checking').map((k) => k.id))
   }
 
   /** The person's plans come before any key (MAYOR-131): they are paid for already. Told by the shell, which knows what is signed in on this computer. */
   private plans: () => ClerkPlan[] = () => []
-  setPlans(plans: () => ClerkPlan[]) {
+  /** One of theirs is signed in somewhere, though it may be at its limit just now, or nobody has looked yet. On a phone: on a computer of theirs. */
+  private signedIn: () => boolean = () => false
+  /** The same for a question of the person's own, which Gemini's plan answers as well: Google lets it read nothing for the clerk. */
+  private answers: () => boolean = () => false
+  setPlans(plans: () => ClerkPlan[], signedIn: () => boolean = () => plans().length > 0, answers = signedIn) {
     this.plans = plans
+    this.signedIn = signedIn
+    this.answers = answers
     this.plansChanged()
   }
   plansChanged() {
@@ -401,23 +409,26 @@ export class AiClerk {
   }
   /** Each plan that answers now, in the shape of a key, so that whoever asks need not know which it is. */
   private planKeys(): KeyRecord[] {
-    return this.locked ? [] : this.plans().map((plan) => ({
+    return this.plans().map((plan) => ({
       id: `plan:${plan.id}`, provider: plan.provider, keyHint: '', createdAt: 0, models: [plan.model], defaultModel: plan.model, preferredModel: null,
       status: 'ok' as const, lastError: null, lastCheckedAt: 0, key: '', plan, ask: (input, signal) => plan.ask(input, signal),
     }))
   }
   /** The person's keys that work. */
   private okKeys(): KeyRecord[] {
-    return this.locked ? [] : this.data.keys.filter((k) => k.status === 'ok')
+    return this.data.keys.filter((k) => k.status === 'ok')
   }
-  /** Mayorly's own AI, for an account with Premium that has something left of the month. Asked last: what they pay for elsewhere comes first. */
+  /** Mayorly's own AI, the one that waits for Premium, while there is something left of the month. Asked last: what they pay for elsewhere comes first. */
   private house(): KeyRecord[] {
-    const p = this.premium()
-    if (this.locked || !p?.on || !p.ai.ready || spent(p) || !this.freeLink?.token()) return []
+    if (!hasHouse(this.premium(), this.data.premium?.at ?? 0, Date.now()) || !this.link?.token()) return []
     return [{
       id: 'house', provider: 'gemini', keyHint: '', createdAt: 0, models: [HOUSE], defaultModel: HOUSE, preferredModel: null,
       status: 'ok', lastError: null, lastCheckedAt: 0, key: '', house: true, ask: async (input, signal) => (await this.viaServer(input, signal)).r,
     }]
+  }
+  /** Mayorly's own AI answers for this account now. */
+  get ours(): boolean {
+    return this.house().length > 0
   }
   /** Everything that answers for this person, in the order it is asked. */
   private own(): KeyRecord[] {
@@ -426,27 +437,35 @@ export class AiClerk {
 
   // ---- Premium (shared/premium.ts) ----
 
-  /** What the server said of it last; null where nobody said anything yet, and then nothing waits for it. */
+  /** What the server said of it last, as that stands now; null where nobody said anything yet, and then nothing waits for it. */
   premium(): Premium | null {
-    return this.data.premium?.view ?? null
+    const p = this.data.premium?.view
+    return p ? asOf(p, Date.now()) : null
   }
-  /** What has an AI in it waits for Premium here. This is the one place it is held to: nobody is there to be asked. */
+  /** What has an AI in it waits here, for the screens to say so: nobody of theirs is there to do it, and Premium would. */
   get locked(): boolean {
     const p = this.data.premium
-    return !!p && locked(p.view, p.at, Date.now())
+    return !!p && locked(p.view, p.at, Date.now(), this.data.keys.length > 0 || this.signedIn())
   }
-  /** Why nobody can be asked, where that is Premium; null where it is something else. */
+  /** Why nobody can be asked just now, in a sentence; null where there is only nobody to ask yet. */
   waitsFor(part: PremiumId): string | null {
-    return this.locked ? lockedWords(PREMIUM.find((x) => x.id === part)!) : null
+    if (this.enabled()) return null
+    if (this.locked) return lockedWords(PREMIUM.find((x) => x.id === part)!, this.away)
+    if (this.data.keys.length && !this.okKeys().length) return `Your AI key does not work just now: Settings, ${this.away ? 'AI clerk' : 'Clerk'}, says why.`
+    if (!this.away && this.signedIn()) return 'Your AI is at its limit just now, or Mayorly is still looking for it. Try again in a few minutes.'
+    const p = this.premium()
+    return p?.on && spent(p) ? 'This month\'s share of Mayorly\'s own AI is used up. It begins again on the 1st.' : null
   }
+  /** A phone or a browser: no maker's program runs here, so the ways to an AI are others. */
+  away = false
   /** Asks the server how it stands for whoever is signed in. Quiet when it cannot reach it. */
   async refreshPremium(): Promise<Premium | null> {
-    const link = this.freeLink
+    const { link } = this
     if (!link) return null
     const token = link.token()
     const had = this.premium()
     // Whoever signed out no longer has what their account has, whether or not the server can be asked.
-    if (!token && had?.on) this.hearPremium({ ...had, on: false, via: null, until: null, ends: false, late: false })
+    if (!token && (had?.via || had?.trial)) this.hearPremium({ ...had, on: false, via: null, until: null, ends: false, late: false, trial: null })
     try {
       const res = await fetch(`${link.apiUrl}/premium`, { headers: token ? { authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(10_000) })
       const view = res.ok ? premiumOf(await res.json()) : null
@@ -464,23 +483,56 @@ export class AiClerk {
     if (same && Date.now() - had.at < DAY_REST_MS) return
     this.data.premium = { at: Date.now(), view }
     this.save()
+    this.trialEnds()
     if (!same) this.onChange(this.public())
   }
-  /** The page to pay on, or to look after it on: Stripe's own, made for this account. Throws with why there is none. */
-  async premiumPage(which: 'checkout' | 'portal'): Promise<string> {
-    const token = this.freeLink?.token()
-    if (!this.freeLink || !token) throw new Error('Sign in first: Premium belongs to your account')
+  private ends: ReturnType<typeof setTimeout> | undefined
+  /** A trial is over by the clock, with nobody pressing anything: the screens are told then. */
+  private trialEnds() {
+    clearTimeout(this.ends)
+    const p = this.premium()
+    if (!p?.on || p.via !== 'trial' || !p.until) return
+    this.ends = setTimeout(() => {
+      this.onChange(this.public())
+      void this.refreshPremium()
+    }, Math.min(Date.parse(p.until) - Date.now() + 1000, 2 ** 31 - 1))
+  }
+  private shareAgain: ReturnType<typeof setTimeout> | undefined
+  /** What is left of the share is asked a little after some of it was used, once for all that was asked in that time. */
+  private usedShare() {
+    this.shareAgain ??= setTimeout(() => {
+      this.shareAgain = undefined
+      void this.refreshPremium()
+    }, SHARE_AGAIN_MS)
+  }
+  /** Asked of the server for this account, by a press. Throws with why not, in words. */
+  private async askPremium(which: 'checkout' | 'portal' | 'trial'): Promise<unknown> {
+    const token = this.link?.token()
+    if (!this.link || !token) throw new Error('Sign in first: Premium belongs to your account')
     let res: Response
     try {
-      res = await fetch(`${this.freeLink.apiUrl}/premium/${which}`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) })
+      res = await fetch(`${this.link.apiUrl}/premium/${which}`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) })
     } catch {
       throw new Error('Mayorly\'s server could not be reached. Try again in a moment.')
     }
-    const b = (await res.json().catch(() => null)) as { url?: string; error?: string } | null
-    // Bought on another device a moment ago: then it is on here, too.
+    const b = (await res.json().catch(() => null)) as { error?: string } | null
+    if (this.link?.token() !== token) throw new Error('You signed out meanwhile')
+    // Bought or begun on another device a moment ago: then it is on here, too.
     if (res.status === 409) await this.refreshPremium()
-    if (!res.ok || !/^https:\/\//.test(b?.url ?? '')) throw new Error(b?.error ?? 'The page could not be opened. Try again in a moment.')
-    return b!.url!
+    if (!res.ok || !b) throw new Error(b?.error ?? 'Mayorly\'s server did not say how that went. Try again in a moment.')
+    return b
+  }
+  /** The page to pay on, or to look after it on: Stripe's own, made for this account. Throws with why there is none. */
+  async premiumPage(which: 'checkout' | 'portal'): Promise<string> {
+    const url = ((await this.askPremium(which)) as { url?: string }).url ?? ''
+    if (!/^https:\/\//.test(url)) throw new Error('The page could not be opened. Try again in a moment.')
+    return url
+  }
+  /** Begins to try it: no page and no card, and it is on with the answer. Throws with why not. */
+  async tryPremium(): Promise<void> {
+    const view = premiumOf(await this.askPremium('trial'))
+    if (view) this.hearPremium(view)
+    else await this.refreshPremium()
   }
   /** Somebody went to pay, or to end it: asked every few seconds until something changed, a quarter of an hour at most. */
   async watchPremium(forMs = 15 * 60_000, everyMs = 4_000): Promise<Premium | null> {
@@ -499,64 +551,42 @@ export class AiClerk {
     return this.own().length > 0
   }
 
-  /**
-   * The clerk can file a line a person just typed: with a plan or a key of their own, or with a free use
-   * left on Mayorly's key. Background work (the tray sweep, tidying the shelf, the trial) asks
-   * enabled() instead, so it never spends a free use behind anyone's back.
-   */
-  canFile(): boolean {
-    return this.enabled() || this.freeReady()
+  /** The shell says where the account lives; how it stands is asked now and on every sign-in. */
+  setAccount(link: AccountLink | null) {
+    this.link = link
+    void this.refreshAccount()
   }
 
-  /** A free use is left for this signed-in account (whether or not it has keys of its own). */
-  private freeReady(): boolean {
-    return !!this.freeLink?.token() && !!this.free?.available && (this.free.unlimited || this.free.used < this.free.limit)
-  }
-
-  /** The shell says where the account lives; the count is asked for now and on every sign-in. */
-  setFreeLink(link: FreeLink | null) {
-    this.freeLink = link
-    void this.refreshFree()
-  }
-
-  /** Asks the server how many free uses this account has spent. Quiet when it cannot reach it. */
-  async refreshFree(): Promise<void> {
-    clearTimeout(this.freeAgain)
+  /** Asks the server how this account stands. Quiet when it cannot reach it. */
+  async refreshAccount(): Promise<void> {
+    clearTimeout(this.accountAgain)
     void this.refreshPremium()
-    const token = this.freeLink?.token()
-    if (!this.freeLink || !token) {
-      this.free = null
+    const token = this.link?.token()
+    if (!this.link || !token) {
+      this.admin = null
       this.onChange(this.public())
       return
     }
     try {
-      const res = await fetch(`${this.freeLink.apiUrl}/ai/allowance`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) })
+      const res = await fetch(`${this.link.apiUrl}/ai/allowance`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) })
       if (res.status >= 500) throw new Error(`The server answered ${res.status}`)
       if (!res.ok) return
-      const b = (await res.json()) as { used?: number; limit?: number; available?: boolean; unlimited?: boolean; admin?: boolean }
-      this.free = { used: Number(b.used ?? 0), limit: Number(b.limit ?? 0), available: !!b.available, unlimited: b.unlimited === true, admin: b.admin === true }
+      this.admin = ((await res.json()) as { admin?: boolean }).admin === true
       this.onChange(this.public())
     } catch {
-      // Out of reach: the last count stands. With none yet, as on a computer that started before its network did, it is asked
-      // again, or the free uses and what an admin sees would stay away until the next start.
-      if (!this.free) this.freeAgain = setTimeout(() => void this.refreshFree(), FREE_AGAIN_MS)
+      // Out of reach: what was said last stands. With nothing yet, as on a computer that started before its network did, it is
+      // asked again, or what an admin sees would stay away until the next start.
+      if (this.admin === null) this.accountAgain = setTimeout(() => void this.refreshAccount(), ACCOUNT_AGAIN_MS)
     }
   }
 
-  /** One answer on a free use: the same system and prompt a provider would get, through the server. */
-  private async askFree(input: { system: string; prompt: string; maxTokens: number }, timeoutMs: number, readable: (text: string) => boolean = () => true): Promise<{ r: GenerateResult; model: string }> {
-    const { r, model } = await this.viaServer(input, AbortSignal.timeout(timeoutMs))
-    if (!readable(r.text)) throw new ProviderError('other', 200, `${model} answered something that is not a filing: ${r.text.slice(0, 80)}`)
-    return { r, model }
-  }
-
-  /** One prompt to Mayorly's own AI, by way of the server: with Premium out of the month's share, else a free use. */
+  /** One prompt to Mayorly's own AI, by way of the server, out of the month's share. */
   private async viaServer(input: { system: string; prompt: string; maxTokens: number }, signal: AbortSignal): Promise<{ r: GenerateResult; model: string }> {
-    const token = this.freeLink?.token()
-    if (!this.freeLink || !token) throw new ProviderError('auth', 401, 'Sign in to use Mayorly\'s own AI')
+    const token = this.link?.token()
+    if (!this.link || !token) throw new ProviderError('auth', 401, 'Sign in to use Mayorly\'s own AI')
     let res: Response
     try {
-      res = await fetch(`${this.freeLink.apiUrl}/ai/generate`, {
+      res = await fetch(`${this.link.apiUrl}/ai/generate`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
         body: JSON.stringify({ system: input.system, prompt: input.prompt, maxTokens: input.maxTokens }),
@@ -565,24 +595,21 @@ export class AiClerk {
     } catch (err) {
       throw new ProviderError('other', 0, `Could not reach Mayorly: ${(err as Error).message}`)
     }
-    const b = (await res.json().catch(() => null)) as { text?: string; inputTokens?: number; outputTokens?: number; model?: string; used?: number; limit?: number; error?: string } | null
-    if (typeof b?.used === 'number' && typeof b?.limit === 'number' && this.free) {
-      this.free = { ...this.free, used: b.used, limit: b.limit }
-      this.onChange(this.public())
-    }
+    const b = (await res.json().catch(() => null)) as { text?: string; inputTokens?: number; outputTokens?: number; model?: string; error?: string } | null
     if (res.status === 402) {
       // It ended, or the month's share is used up: heard of here first.
       void this.refreshPremium()
-      throw new ProviderError('quota', 402, b?.error ?? FREE_USED_UP)
+      throw new ProviderError('quota', 402, b?.error ?? 'Mayorly\'s own AI is part of Premium')
     }
     if (!res.ok || typeof b?.text !== 'string') throw new ProviderError(res.status === 401 ? 'auth' : res.status === 429 ? 'rate' : 'other', res.status, b?.error ?? 'Mayorly\'s AI did not answer')
+    this.usedShare()
     return { r: { text: b.text, inputTokens: b.inputTokens ?? 0, outputTokens: b.outputTokens ?? 0 }, model: b.model ?? 'mayorly' }
   }
 
   /** A question of their own to Mayorly's own AI, told as it is written: a line of JSON for each bit of the answer (server/src/ai.ts). */
   private async houseAnswers(q: Asking, how: 'quick' | 'better', tell: (b: AnswerBit) => void, signal: AbortSignal): Promise<Answered> {
-    const token = this.freeLink?.token()
-    if (!this.freeLink || !token) throw new ProviderError('auth', 401, 'Sign in to use Mayorly\'s own AI')
+    const token = this.link?.token()
+    if (!this.link || !token) throw new ProviderError('auth', 401, 'Sign in to use Mayorly\'s own AI')
     const idle = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const wait = () => {
@@ -591,7 +618,7 @@ export class AiClerk {
     }
     wait()
     try {
-      const res = await fetch(`${this.freeLink.apiUrl}/ai/ask`, {
+      const res = await fetch(`${this.link.apiUrl}/ai/ask`, {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ ...q, how }), signal: AbortSignal.any([signal, idle.signal]),
       })
       if (!res.ok || !res.body) {
@@ -623,6 +650,7 @@ export class AiClerk {
       throw err
     } finally {
       clearTimeout(timer)
+      this.usedShare()
     }
   }
 
@@ -634,10 +662,11 @@ export class AiClerk {
       preferredProvider: this.data.preferredProvider,
       providers: PROVIDER_LABEL,
       sync: this.sync,
-      free: this.free ? { ...this.free, signedIn: !!this.freeLink?.token() } : { used: 0, limit: 0, available: false, signedIn: !!this.freeLink?.token(), unlimited: false, admin: false },
+      admin: this.admin === true,
       reads: this.reads(),
       premium: this.premium(),
       locked: this.locked,
+      askLocked: this.locked && !this.answers(),
       tuning: this.tuned(),
       tuningNow: this.tuningNow !== null,
       tuningDone: this.tuningNow !== null ? this.tuningDone : undefined,
@@ -788,7 +817,7 @@ export class AiClerk {
     const k = this.pick()
     if (k?.house) return { model: '', by: HOUSE, kind: 'house' }
     if (k) return { model: k.preferredModel ?? k.defaultModel, by: k.plan ? k.plan.name : `your ${PROVIDER_LABEL[k.provider]} key`, kind: k.plan ? 'plan' : 'key' }
-    return this.freeReady() ? { model: '', by: this.free!.unlimited ? 'Mayorly' : 'one of your free uses', kind: 'free' } : null
+    return null
   }
 
   /**
@@ -816,7 +845,7 @@ export class AiClerk {
    * throws when no model could be reached. The caller then files by prefix as before.
    */
   async fileEntry(text: string, ledgers: Ledger[], rules: string[] = [], opts: FileOptions = {}): Promise<ClerkFiling | null> {
-    if (!this.canFile()) return null
+    if (!this.enabled()) return null
     const codes = ledgers.map((l) => l.code).join(', ')
     const sess = sessionField(opts) + calendarField(opts) + choreField(opts) + dayField(opts) + fillFields(opts, ledgers)
     const cal = `${opts.calendar ? ', CALENDAR' : ''}${opts.chores ? ', CHORE' : ''}`
@@ -839,7 +868,7 @@ export class AiClerk {
       ...fillRules(opts, ledgers),
     ].join(' ')
     const prompt = `${ledgerList(ledgers, opts)}${tagList(opts, ledgers)}${houseRules(rules)}${precedentList(opts)}${choreList(opts)}${calendarNow(opts)}\nLine: ${text}${usualOf(text, opts)}`
-    const { r, model } = await this.ask({ system, prompt, maxTokens: (opts.newLedgers ? 260 : 160) + (opts.sessions ? 20 : 0) + (opts.calendar ? 40 : 0) + (opts.chores ? 30 : 0) + (opts.days ? 50 : 0) + 3 * fillTokens(opts, ledgers) }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, true, (t) => parseFiling(t) !== null)
+    const { r, model } = await this.ask({ system, prompt, maxTokens: (opts.newLedgers ? 260 : 160) + (opts.sessions ? 20 : 0) + (opts.calendar ? 40 : 0) + (opts.chores ? 30 : 0) + (opts.days ? 50 : 0) + 3 * fillTokens(opts, ledgers) }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, (t) => parseFiling(t) !== null)
     {
       const parsed = parseFiling(r.text)
       if (!parsed) return null
@@ -897,7 +926,7 @@ export class AiClerk {
     }
   }
 
-  /** What is left out of tasks somebody put into their ledgers themselves (settings.clerk.fill): one question for up to `TRAY_BATCH` of them, never on a free use. */
+  /** What is left out of tasks somebody put into their ledgers themselves (settings.clerk.fill): one question for up to `TRAY_BATCH` of them. */
   async fillMany(tasks: { id: string; title: string; ledgerId: string }[], ledgers: Ledger[], rules: string[], opts: FileOptions): Promise<Map<string, { fill: Fill; log: string }>> {
     const out = new Map<string, { fill: Fill; log: string }>()
     const theirs = ledgers.filter((l) => tasks.some((t) => t.ledgerId === l.id))
@@ -909,7 +938,7 @@ export class AiClerk {
       ...fillRules(opts, theirs),
     ].join(' ')
     const prompt = `${ledgerList(theirs, opts)}${tagList(opts, theirs)}${houseRules(rules)}\nTasks:\n${tasks.map((t, i) => `- ${i + 1}: ${theirs.find((l) => l.id === t.ledgerId)?.code ?? ''}: ${t.title}${usualOf(t.title, opts)}`).join('\n')}`
-    const { r, model } = await this.ask({ system, prompt, maxTokens: 120 + (20 + 2 * fillTokens(opts, theirs)) * tasks.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, false, (t) => parseRows(t) !== null)
+    const { r, model } = await this.ask({ system, prompt, maxTokens: 120 + (20 + 2 * fillTokens(opts, theirs)) * tasks.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, (t) => parseRows(t) !== null)
     for (const row of parseRows(r.text) ?? []) {
       const task = tasks[Number(row.n) - 1]
       const { fill, log } = task ? fillOf(row, theirs.find((l) => l.id === task.ledgerId) ?? null, theirs, opts) : { fill: undefined, log: '' }
@@ -950,7 +979,7 @@ export class AiClerk {
     ].join(' ')
     const prompt = `${ledgerList(ledgers, opts)}${tagList(opts, ledgers)}${houseRules(rules)}${precedentList(opts)}${choreList(opts)}${calendarNow(opts)}\nEntries:\n${entries.map((e, i) => `- ${i + 1}: ${e.title}${usualOf(e.title, opts)}`).join('\n')}`
     // An answer with no rows in it (an empty one, prose) hands over to the next model, as a single line's does.
-    const { r, model } = await this.ask({ system, prompt, maxTokens: 200 + ((opts.newLedgers ? 80 : 40) + (opts.sessions ? 12 : 0) + (opts.calendar ? 30 : 0) + (opts.chores ? 25 : 0) + (opts.days ? 30 : 0) + 2 * fillTokens(opts, ledgers)) * entries.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, false, (t) => parseRows(t) !== null)
+    const { r, model } = await this.ask({ system, prompt, maxTokens: 200 + ((opts.newLedgers ? 80 : 40) + (opts.sessions ? 12 : 0) + (opts.calendar ? 30 : 0) + (opts.chores ? 25 : 0) + (opts.days ? 30 : 0) + 2 * fillTokens(opts, ledgers)) * entries.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, (t) => parseRows(t) !== null)
     {
       if (process.env.MAYORLY_DEBUG) console.error('[clerk] sweep answer:', r.text.slice(0, 600))
       const rows = parseRows(r.text)
@@ -1023,11 +1052,10 @@ export class AiClerk {
     }
   }
 
-  /** A calendar request in words: the raw answer and the model that gave it. Null without a key, on a slow call, or when the model said nothing. */
   /** An instruction typed into Alt+N, read into the clerk's own JSON (`shared/instruct.ts`), through every working key. Null without one. */
   async instruct(system: string, prompt: string): Promise<{ text: string; model: string } | null> {
-    if (!this.canFile()) return null
-    const { r, model } = await this.ask({ system, prompt, maxTokens: 700 }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, true)
+    if (!this.enabled()) return null
+    const { r, model } = await this.ask({ system, prompt, maxTokens: 700 }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2)
     return { text: r.text, model }
   }
 
@@ -1114,9 +1142,9 @@ export class AiClerk {
     return back
   }
 
-  /** Tries the model once, in the background, if it has not been tried. */
+  /** Tries the model once, in the background, if it has not been tried. Not out of the little there is of a trial. */
   ensureTuned(): void {
-    if (this.tuningNow || !this.enabled() || this.tuned()) return
+    if (this.tuningNow || !this.enabled() || this.tuned() || (this.pick()?.house && this.premium()?.via === 'trial')) return
     void this.calibrate().catch((err) => console.warn('[clerk] could not tune:', err instanceof Error ? err.message : String(err)))
   }
 
@@ -1205,7 +1233,7 @@ export class AiClerk {
     const system = 'You hear a spoken command to switch to one task in a personal task list. Speech recognition may have misheard the name: words that sound alike, numbers written as words, initials, a name cut short. Reply with the number of the one task it clearly means, or 0 when none is a clear match. The number only.'
     const prompt = `Heard: ${words}\nTasks:\n${options.map((o, i) => `${i + 1}. ${o.title} (${o.where})`).join('\n')}`
     try {
-      const { r } = await this.ask({ system, prompt, maxTokens: 10 }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, false, (t) => /\d/.test(t))
+      const { r } = await this.ask({ system, prompt, maxTokens: 10 }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, (t) => /\d/.test(t))
       const n = Number(r.text.match(/\d+/)?.[0] ?? 0)
       return n >= 1 && n <= options.length ? n - 1 : null
     } catch {
@@ -1247,9 +1275,8 @@ export class AiClerk {
   /**
    * What something said in the room means for the timer (meaning.ts, voice): soon, or not at all, since an act seconds
    * late comes as a surprise. One key is asked first (`ears`); when it takes longer than most answers do, the next is
-   * asked as well, and the first that can be read counts. Never on a free use: those are for a line somebody typed, and
-   * a room says a hundred things a day. Nor at the cost of a key the clerk files with: at its limit, voice alone leaves
-   * it be for a while.
+   * asked as well, and the first that can be read counts. Not at the cost of a key the clerk files with, since a room says
+   * a hundred things a day: at its limit, voice alone leaves it be for a while.
    */
   async understand(room: Room): Promise<Reading | null> {
     const keys = this.ears()
@@ -1276,16 +1303,18 @@ export class AiClerk {
    * road they are asked by each have limits and rights of their own. So each of these rests by itself, and whether a key
    * that was turned away works at all is asked the ordinary way.
    */
-  async answer(q: Question, how: 'quick' | 'better', tell: (b: AnswerBit | { kind: 'by'; model: string }) => void, signal: AbortSignal, only: string | null = null): Promise<Answered & { model: string; ms: number }> {
+  async answer(q: Question, how: 'quick' | 'better', tell: (b: AnswerBit | By) => void, signal: AbortSignal, only: string | null = null): Promise<Answered & { model: string; ms: number }> {
     const started = Date.now()
     const keys = [...this.toAnswer(how).filter((k) => !only || k.models.includes(only)), ...(only ? [] : this.house())]
     for (const k of keys) void this.listAnew(k)
-    const all = keys.flatMap((k) => (only ? [only] : this.answering(k, how)).flatMap((model) => (q.web ? [true, false] : [false]).map((web) => ({ k, model, web }))))
+    // A trial looks nothing up (server/src/house.ts), and the one that answers has to know.
+    const looks = (k: KeyRecord) => q.web && !(k.house && this.premium()?.via === 'trial')
+    const all = keys.flatMap((k) => (only ? [only] : this.answering(k, how)).flatMap((model) => (looks(k) ? [true, false] : [false]).map((web) => ({ k, model, web }))))
     // All of it at its limit: somebody is waiting for an answer, so those whose rest is over first are asked all the same.
     const free = all.filter((t) => this.restsTill(t) <= started)
     const tries = free.length ? free : all.sort((a, b) => this.restsTill(a) - this.restsTill(b)).slice(0, 2)
-    const none = !this.data.keys.length ? 'Nobody can answer yet: sign in to an AI of yours on the AI tab' : only && !keys.length ? `None of your AI keys that works has ${only}` : 'None of your AI keys works right now: Settings, Clerk says why'
-    let why: unknown = new ProviderError('other', 0, this.waitsFor('ask') ?? none)
+    const none = !this.data.keys.length ? `Nobody can answer yet: sign in to an AI of yours on the AI tab${this.locked ? ', or get Premium' : ''}` : only && !keys.length ? `None of your AI keys that works has ${only}` : 'None of your AI keys works right now: Settings, Clerk says why'
+    let why: unknown = new ProviderError('other', 0, none)
     let asked = 0
     const over = new Set<string>()
     for (const t of tries) {
@@ -1294,7 +1323,7 @@ export class AiClerk {
       if (asked >= MOST_ASKED || (asked && Date.now() - started > ASK_ANEW_MS)) break
       asked++
       let wrote = false
-      tell({ kind: 'by', model })
+      tell({ kind: 'by', model, by: k.house ? 'with Premium' : 'your API key' })
       try {
         const bits = (b: AnswerBit) => {
           wrote = b.kind === 'anew' ? false : wrote || (b.kind === 'text' && !!b.text.trim())
@@ -1449,10 +1478,8 @@ export class AiClerk {
    * provider refuses is marked failing and skipped. Throws the last error when nothing answered
    * within the budget, so the caller knows the clerk was unreachable rather than undecided.
    */
-  private async ask(input: { system: string; prompt: string; maxTokens: number }, timeoutMs: number, budgetMs: number, free = false, readable: (text: string) => boolean = () => true): Promise<{ r: GenerateResult; model: string }> {
+  private async ask(input: { system: string; prompt: string; maxTokens: number }, timeoutMs: number, budgetMs: number, readable: (text: string) => boolean = () => true): Promise<{ r: GenerateResult; model: string }> {
     const ok = this.own()
-    // Nothing of the person's own: a line they just typed may spend one of the free uses.
-    if (ok.length === 0 && free && this.freeReady()) return this.askFree(input, timeoutMs, readable)
     const first = this.pickKey()
     const keys = [...ok.filter((k) => k.plan), ...(first ? [first] : []), ...ok.filter((k) => !k.plan && k !== first)]
     const tries: { k: KeyRecord; model: string }[] = []
@@ -1491,17 +1518,6 @@ export class AiClerk {
           this.save()
           refused.add(k)
         }
-      }
-    }
-    // Everything of the person's own failed on a line they just typed: a free use answers instead,
-    // so a key out of credit or a model that answered nothing does not leave the line in the tray.
-    if (free && this.freeReady()) {
-      try {
-        const answer = await this.askFree(input, timeoutMs, readable)
-        console.error('[clerk] own keys failed, filed on a free use')
-        return answer
-      } catch (err) {
-        console.error('[clerk] the free use failed too:', err instanceof Error ? err.message : err)
       }
     }
     throw last

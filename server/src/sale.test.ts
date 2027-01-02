@@ -15,24 +15,44 @@ const { StripeError } = await import('./stripe.js')
 const { BASE, makeUser } = await import('./test/flow.js')
 
 /** What this test's Stripe says to a page to pay on, and what was asked of it. */
-let says: () => Response = () => Response.json({ id: 'cs_live_1', url: 'https://checkout.stripe.com/1' })
+let says: () => Response = () => Response.json({ id: 'cs_live_1', livemode: true, url: 'https://checkout.stripe.com/1' })
 let asked: { path: string; form: Record<string, string> }[] = []
 const refuses = (status: number, error: Record<string, string>) => () => new Response(JSON.stringify({ error }), { status })
 const opens = says
+const description = "Mayorly's own AI, on every device of the account, with nothing to set up."
+let product = description, hook = 'enabled', sent = 3, failures = 0, forbidden = false
 
 beforeEach(() => {
   asked = []
   says = opens
+  product = description
+  hook = 'enabled'
+  sent = 3
+  failures = 0
+  forbidden = false
   vi.stubEnv('STRIPE_SECRET_KEY', 'rk_live_madeup')
   vi.stubEnv('ADMIN_EMAILS', 'founder@example.com')
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: { method: string; body?: string }) => {
     const path = new URL(url).pathname.replace('/v1', '')
-    asked.push({ path, form: Object.fromEntries(new URLSearchParams(init.body)) })
-    if (path === '/prices') return Response.json({ data: [{ id: 'price_1' }] })
+    const form = Object.fromEntries(init.method === 'GET' ? new URL(url).searchParams : new URLSearchParams(init.body))
+    asked.push({ path, form })
+    if (path === '/prices') return Response.json({ data: [{ id: 'price_1', product: 'prod_1' }] })
+    if (path === '/products/prod_1') {
+      if (form.description && forbidden) return refuses(403, {})()
+      if (form.description) product = form.description
+      return Response.json({ description: product })
+    }
+    if (path === '/webhook_endpoints') {
+      if (forbidden) return refuses(403, {})()
+      if (init.method === 'POST') hook = 'enabled'
+      return Response.json({ data: hook ? [{ url: 'https://mayorly.test/premium/stripe', status: hook }] : [] })
+    }
+    if (path === '/events') return forbidden ? refuses(403, {})() : Response.json({ data: Array(form.delivery_success ? failures : sent).fill({}) })
     return path === '/checkout/sessions' ? says() : Response.json({})
   }))
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
@@ -47,10 +67,10 @@ const call = async (email: string, method: string, path: string, body?: unknown)
 it('opens a page to pay on as somebody would, and ends it at once', async () => {
   await look()
   expect(saleNow()).toEqual({ is: 'on', said: null })
-  expect(asked.map((a) => a.path)).toEqual(['/prices', '/checkout/sessions', '/checkout/sessions/cs_live_1/expire'])
-  expect(asked[1].form).toMatchObject({ mode: 'subscription', 'line_items[0][price]': 'price_1', 'managed_payments[enabled]': 'true' })
+  expect(asked.map((a) => a.path)).toEqual(['/prices', '/products/prod_1', '/checkout/sessions', '/checkout/sessions/cs_live_1/expire', '/webhook_endpoints', '/events', '/events'])
+  expect(asked[2].form).toMatchObject({ mode: 'subscription', 'line_items[0][price]': 'price_1', 'managed_payments[enabled]': 'true' })
   // It is nobody's: no account and no address.
-  expect(Object.keys(asked[1].form).filter((k) => /customer|client_reference|metadata/.test(k))).toEqual([])
+  expect(Object.keys(asked[2].form).filter((k) => /customer|client_reference|metadata/.test(k))).toEqual([])
 })
 
 it('sells nothing while Stripe refuses the page to pay on: nothing is shut, and an admin reads why', async () => {
@@ -60,8 +80,8 @@ it('sells nothing while Stripe refuses the page to pay on: nothing is shut, and 
   expect(saleNow()).toEqual({ is: 'managed', said: 'Managed Payments is not enabled on your account.' })
   const p = await call('somebody@example.com', 'GET', '/premium')
   expect(p.body).toMatchObject({ sells: false, on: false })
-  expect(locked(premiumOf(p.body), Date.now(), Date.now())).toBe(false)
-  expect((await call('another@example.com', 'GET', '/ai/allowance')).body).toMatchObject({ limit: 10 })
+  expect(locked(premiumOf(p.body), Date.now(), Date.now(), false)).toBe(false)
+  expect((await call('another@example.com', 'GET', '/ai/allowance')).body).toMatchObject({ limit: 0 })
   expect(await call('buyer@example.com', 'POST', '/premium/checkout')).toMatchObject({ status: 503, body: { error: 'Premium is not on sale yet' } })
   // Turned on meanwhile: an admin's next look finds it, without waiting for the server's own.
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 })
@@ -75,11 +95,50 @@ it('has the log say whose sale it is, which no page of Stripe\'s does', async ()
   for (const [type, words] of [['stripe', 'Stripe sells it in its own name'], ['self', 'in the name of whoever runs this server']] as const) {
     says = refuses(400, { message: 'Not finished.' })
     await look()
-    says = () => Response.json({ id: 'cs_live_2', url: 'https://checkout.stripe.com/2', automatic_tax: { enabled: true, liability: { type } } })
+    says = () => Response.json({ id: 'cs_live_2', livemode: type === 'stripe', url: 'https://checkout.stripe.com/2', automatic_tax: { enabled: true, liability: { type } } })
     await look()
-    expect(log.mock.lastCall?.[0]).toContain(words)
+    const line = log.mock.calls.find(([s]) => s.includes(words))?.[0]
+    expect(line).toContain(words)
+    expect(line).toContain(type === 'stripe' ? ', with a live key' : ', with a test key, so no card is really charged')
   }
   log.mockRestore()
+})
+
+it('checks the address and failed events on every look, and logs only changes', async () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  hook = 'disabled'
+  failures = 2
+  product = 'The old words.'
+  await look()
+  expect(product).toBe(description)
+  expect(log).toHaveBeenCalledWith('[premium] Stripe has our webhook, and somebody turned it off there')
+  expect(log).toHaveBeenCalledWith('[premium] 2 of what was sent to the webhook in the last 30 days did not arrive')
+  expect(asked.findLast((a) => a.path === '/events')?.form).toEqual({
+    limit: '100', delivery_success: 'false', 'types[0]': 'customer.subscription.created', 'types[1]': 'customer.subscription.updated', 'types[2]': 'customer.subscription.deleted',
+  })
+  log.mockClear()
+  await look()
+  expect(log).not.toHaveBeenCalled()
+  expect(asked.filter((a) => a.form.description)).toHaveLength(1)
+  hook = ''
+  failures = 0
+  await look()
+  expect(log).toHaveBeenCalledWith('[premium] Stripe did not have our webhook, and has it now')
+  expect(log).toHaveBeenCalledWith('[premium] all that was sent to the webhook in the last 30 days arrived')
+  expect(asked.filter((a) => a.form.url)).toHaveLength(1)
+  await look()
+  expect(log).toHaveBeenCalledWith('[premium] Stripe has our webhook, and it is turned on')
+  // Nothing ever sent is not the same as all of it arrived.
+  sent = 0
+  await look()
+  expect(log).toHaveBeenCalledWith('[premium] no subscription has changed in the last 30 days, so nothing was sent to the webhook')
+  forbidden = true
+  product = 'The old words.'
+  await look()
+  expect(onSale()).toBe(true)
+  expect(log).toHaveBeenCalledWith('[premium] the key may not look at the webhook')
+  expect(log).toHaveBeenCalledWith('[premium] the key may not look at what was sent to the webhook')
+  expect(product).toBe('The old words.')
 })
 
 it('tells a key that may not, or is not known, from a Stripe that does not answer', async () => {

@@ -14,7 +14,7 @@ import { PixelNumber } from '../lib/PixelNumber'
 import { bridge } from '../bridge'
 import { IS_MAC, hotkeyLabel } from '../lib/keys'
 import { ledgerVars } from '../lib/themes'
-import { useAi, useHudEvents, useNow, useSecond } from '../store'
+import { useHudEvents, useNow, useSecond } from '../store'
 import { requestAiCard } from '../lib/deckTab'
 import { EyeMeter } from './EyeMeter'
 import { useEyeTells } from './eyeTells'
@@ -131,7 +131,6 @@ function wholePixels(t: TransformProperties, scaled = true): string {
 
 export function Pet({ s, away, moving, open, side, dragging, compact, notice: noticed, must: mustRead, oops, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice, eye, tells, plans, cost }: Props) {
   const now = useSecond(s)
-  const { locked } = useAi()
   const reduce = useReducedMotion()
   const [hover, setHover] = useState(false)
   /** The pointer is on the tomato itself, which a click opens the deck by. */
@@ -240,7 +239,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice: no
   // How one starts something: by its key, by a click on the tomato, or by the sign, which is always there.
   const starts = click ? `Click for the deck${key('plus') ? `, ${key('plus')} to start something` : ''}.` : key('plus') ? `${key('plus')} to start something.` : 'The sign starts something.'
   // In the team it may get no work just now, which is not for lack of any left.
-  const off = bar && bar.id !== 'skydive' && !locked ? vacationIn(s.settings, bar.id, plans ?? null, minute) : null
+  const off = bar && bar.id !== 'skydive' ? vacationIn(s.settings, bar.id, plans ?? null, minute) : null
   const hint = costAt
     ? keyCostWords(costAt)
     : bar

@@ -1,11 +1,13 @@
 import type { SaleIs } from '../../src/shared/admin'
-import { checkout, price, selling, stripe, StripeError } from './stripe.js'
+import { PUBLIC_URL } from './connector/oauth.js'
+import { arrived, checkout, hookAt, price, selling, stripe, StripeError } from './stripe.js'
 
 // Whether somebody could buy Premium now (MAYOR-159). The key alone does not say so: Stripe refuses the page to pay on
-// while something in the account is not finished, or where the key may not make one, and Premium would then shut what nobody
-// can buy. So the server opens such a page by itself, as it starts and now and then, and ends it again at once: nobody
-// sees it and nothing is paid. As long as Stripe refuses it, Premium is not on sale. Nothing is locked, no button leads to
-// a page that is not there, and an admin reads why (Settings, Admin).
+// while something in the account is not finished, or where the key may not make one, and the screens would then offer what
+// nobody can buy. So the server opens such a page by itself, as it starts and now and then, and ends it again at once: nobody
+// sees it and nothing is paid. As long as Stripe refuses it, Premium is not on sale. No button leads to a page that is not
+// there, and an admin reads why (Settings, Admin). It looks in the same go whether Stripe knows our address, and whether all
+// it said there arrived.
 
 interface Sale { is: SaleIs; said: string | null }
 
@@ -37,8 +39,15 @@ const WORDS: Record<SaleIs, string> = {
   off: 'nothing is sold', asking: 'not known yet whether it can be bought', on: 'it can be bought',
   managed: 'nobody can buy it: Stripe refuses it for its managed payments', key: 'nobody can buy it: Stripe does not know the key', rights: 'nobody can buy it: the key may not make a page to pay on', other: 'nobody can buy it: Stripe refuses the page to pay on',
 }
+/** The last word of each kind: the log has what changed. */
+const told = new Map<string, string>()
+function tell(what: string, line: string) {
+  if (told.get(what) !== line) console.log(`[premium] ${line}`)
+  told.set(what, line)
+}
 function now(next: Sale, more = '') {
-  if (next.is !== sale.is) console.log(`[premium] ${WORDS[next.is]}${more}${next.said ? ` (${next.said})` : ''}`)
+  // Somebody's own try has nothing to add, and its words may name them.
+  if (next.is !== sale.is || more) tell('sale', WORDS[next.is] + more)
   sale = next
 }
 
@@ -48,19 +57,34 @@ export function heard(err: unknown | null, more = '') {
   if (no) now(no, more)
 }
 
+async function report(what: string, ask: () => Promise<string>) {
+  tell(what, await ask().catch((err: unknown) =>
+    err instanceof StripeError && err.status === 403 ? `the key may not look at ${what}` : `could not look at ${what}: ${err instanceof Error ? err.message : err}`))
+}
+
+let hooks: Promise<void> | null = null
+/** Whether Stripe knows where to say that a subscription changed (it is told, where it does not), and whether all it said arrived. */
+export const hook = (): Promise<void> => (hooks ??= (async () => {
+  await report('the webhook', () => hookAt(`${PUBLIC_URL}/premium/stripe`))
+  await report('what was sent to the webhook', arrived)
+})().finally(() => { hooks = null }))
+
 /** Opens a page to pay on for nobody, and ends it. One look at a time. */
 export function look(): Promise<void> {
   if (!selling()) return Promise.resolve()
   at = Date.now()
   return (looks ??= (async () => {
     try {
-      const s = await checkout({ 'line_items[0][price]': await price() })
+      const s = await checkout({ 'line_items[0][price]': await price(true) })
       // The dashboard does not say whose sale it is, only this does: its page on managed payments says Get started where they work as well.
-      heard(null, s.automatic_tax?.liability?.type === 'stripe' ? ', and Stripe sells it in its own name, with the sales tax' : ', in the name of whoever runs this server, with the sales tax theirs')
+      const seller = s.automatic_tax?.liability?.type === 'stripe' ? ', and Stripe sells it in its own name, with the sales tax' : ', in the name of whoever runs this server, with the sales tax theirs'
+      heard(null, seller + (s.livemode ? ', with a live key' : ', with a test key, so no card is really charged'))
       await stripe('POST', `/checkout/sessions/${s.id}/expire`).catch(() => {})
+      await hook()
     } catch (err) {
-      heard(err)
-      if (!refusal(err)) console.error('[premium] could not look whether it can be bought:', err instanceof Error ? err.message : err)
+      const no = refusal(err)
+      heard(err, no?.said ? ` (${no.said})` : '')
+      if (!no) console.error('[premium] could not look whether it can be bought:', err instanceof Error ? err.message : err)
     }
   })().finally(() => { looks = null }))
 }

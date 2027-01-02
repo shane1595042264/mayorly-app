@@ -59,6 +59,8 @@ export interface AskWho {
   plans: PlanStatus[]
   /** The models of the person's keys that work. */
   keys: Named[]
+  /** Mayorly's own AI answers here, with Premium, where nobody of theirs does. */
+  house?: boolean
   screen: 'off' | 'active' | 'main'
   /** The computer lets Mayorly see the screen; null where nobody has been asked yet, or where that cannot be told. */
   sees: boolean | null
@@ -69,7 +71,7 @@ export interface AskWho {
   next: string | null
 }
 /** Whether there is anybody to ask. */
-export const somebody = (w: AskWho): boolean => w.keys.length > 0 || w.plans.some((p) => p.is === 'ready')
+export const somebody = (w: AskWho): boolean => w.keys.length > 0 || !!w.house || w.plans.some((p) => p.is === 'ready')
 
 /** What is asked so long after the last answer is about something else. */
 export const FOLLOWS_MS = 10 * 60_000

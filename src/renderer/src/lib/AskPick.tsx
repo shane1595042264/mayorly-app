@@ -1,6 +1,7 @@
 import { PLAN_NAME, PLAN_BY, routesOf } from '../../../shared/ai/plans'
 import { inWindow } from '../../../shared/ai/round'
 import { modelName, type AskWho } from '../../../shared/ask'
+import { HOUSE } from '../../../shared/premium'
 
 // Who answers "ask AI" and with which model (MAYOR-101): the same choice in the window with the answer and in Settings.
 
@@ -12,7 +13,7 @@ export function automatic(who: AskWho): string {
   const at = turns.find((r) => r.here) ?? turns[0]
   if (at && (!at.here || turns.length > 1)) return at.name
   const [first] = routesOf('', who.with, who.plans, inWindow(turns))
-  if (first.by === 'keys') return who.keys.length ? 'your AI keys' : 'nobody yet'
+  if (first.by === 'keys') return who.keys.length ? 'your AI keys' : who.house ? HOUSE : 'nobody yet'
   return who.plans.find((p) => p.id === first.by)?.models.find((m) => m.id === first.model)?.name ?? PLAN_NAME[first.by]
 }
 

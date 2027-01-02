@@ -32,7 +32,7 @@ THE DESK
 
 LEDGERS
 - Every task lives in a ledger: work, study, a side project, the house.
-- Capture a task by typing or saying it. Start the line with a ledger's name, or let the clerk file it for you with your own AI key.
+- Capture a task by typing or saying it. Start the line with a ledger's name, or let the clerk file it for you with an AI of your own.
 
 THE COUCH
 - Rest time is free. Time on the couch, a game or a show, costs one coin for each tomato of time, so fun is paid for by focus, without guilt and without streaks.
@@ -59,6 +59,7 @@ pomodoro,focus,timer,tasks,to do,productivity,study,deep work,planner,habit,adhd
 - Category: Productivity
 - Copyright: 2026 Juntao Li
 - Price: free, in every region but China mainland (it needs a security assessment and an AI services filing first)
+- In-app purchases: none. Premium, an AI of Mayorly's own for $5 a month, is bought on a computer or in a browser; the app names no price and no way to buy it. What has to be there before a submission is in [premium.md](../premium.md), On a phone
 - Not offered on the Mac App Store or Apple Vision Pro: the Mac has its own app
 - Content rights: no third-party content
 - Age rating: 4+ (nothing in the questionnaire applies)

@@ -2,6 +2,7 @@ import type { AdminCosts, HouseKind, SaleIs } from '../../src/shared/admin'
 import { costMicroUsd, guessedPrice } from '../../src/shared/ai/catalog'
 import type { AiProvider } from '../../src/shared/ai/detect'
 import { pool } from './db.js'
+import { trialCosts } from './trial.js'
 
 // What Mayorly's own AI key costs whoever runs the server (MAYOR-200), counted as it answers and priced by the maker's
 // list: no maker tells a key's bill to that key. In days, by UTC, model and what it was for, with nobody's account in it;
@@ -71,7 +72,7 @@ export async function readAdminCosts(provider: AiProvider | null, key: AdminCost
   const from30 = utcDay(now - 29 * DAY_MS)
   const cutoff = new Date(now - premiumCfg.graceMs).toISOString()
 
-  const [sumRes, daysRes, byRes, whoRes, premRes] = await Promise.all([
+  const [sumRes, daysRes, byRes, whoRes, premRes, trial] = await Promise.all([
     pool.query<{
       today_micro: string
       today_uses: number
@@ -126,6 +127,7 @@ export async function readAdminCosts(provider: AiProvider | null, key: AdminCost
        FROM premium`,
       [[...premiumCfg.goodStatuses], cutoff],
     ),
+    trialCosts(),
   ])
 
   const sum = sumRes.rows[0]
@@ -149,6 +151,7 @@ export async function readAdminCosts(provider: AiProvider | null, key: AdminCost
       ...(r.model && guessedPrice(r.model) ? { guessed: true } : {}),
     })),
     who: whoRes.rows.map((r) => ({ email: r.email, micro: Number(r.micro), uses: r.uses })),
+    trial,
     premium: {
       sale: premiumCfg.sale,
       said: premiumCfg.said,

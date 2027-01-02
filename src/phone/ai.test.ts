@@ -8,13 +8,14 @@ vi.mock('./platform', () => ({ deviceName: 'Phone', API_URL: '', native: false, 
 vi.mock('./feel', () => ({ afterAct: () => {}, afterEvents: () => {}, beginAct: () => {} }))
 vi.mock('./account', () => ({ onSessionToken: () => {}, sessionToken: () => null, freshAccount: async () => {} }))
 vi.mock('./toast', () => ({ showToast: () => {}, holdToast: () => {} }))
+vi.mock('./ais', () => ({ computerHasOne: () => false, computersSaid: () => false, onAis: () => () => {} }))
 vi.mock('./typed', () => ({ leftOver: () => asked.over.splice(0), reading: (t: string) => { asked.left.add(t); return () => void asked.left.delete(t) } }))
 vi.mock('../shared/ai/keysync', () => ({ KeySync: class {} }))
 vi.mock('../shared/ai/service', async (real) => ({
   ...(await real<object>()),
   AiClerk: class {
-    canFile = () => true
-    enabled = () => false
+    setPlans = () => {}
+    enabled = () => true
     tuned = () => null
     public = () => ({ keys: [] })
     heal = async () => {}

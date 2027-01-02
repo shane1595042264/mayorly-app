@@ -50,17 +50,33 @@ export const premiumCents = () => Math.max(50, Math.round(Number(process.env.PRE
 /** "$5 a month", or "$4.50 a month". */
 export const priceWords = () => `$${premiumCents() % 100 ? (premiumCents() / 100).toFixed(2) : premiumCents() / 100} a month`
 
+const description = "Mayorly's own AI, on every device of the account, with nothing to set up."
+
+async function describe(product: string) {
+  try {
+    const path = `/products/${encodeURIComponent(product)}`
+    const current = await stripe<{ description: string | null }>('GET', path)
+    if (current.description !== description) await stripe('POST', path, { description })
+  } catch (err) {
+    if (!(err instanceof StripeError && err.status === 403)) console.error('[premium] could not check the product description')
+  }
+}
+
 /**
  * The price that is sold, by a name of its own, made with its product the first time. A price in Stripe never changes:
  * another amount is another price, and whoever pays already goes on with theirs.
  */
-export async function price(): Promise<string> {
+export async function price(refresh = false): Promise<string> {
   const name = `mayorly_premium_${premiumCents()}`
-  const found = await stripe<{ data: { id: string }[] }>('GET', '/prices', { 'lookup_keys[0]': name, active: true })
-  if (found.data[0]) return found.data[0].id
+  const found = await stripe<{ data: { id: string; product: string }[] }>('GET', '/prices', { 'lookup_keys[0]': name, active: true })
+  const old = found.data[0]
+  if (old) {
+    if (refresh && old.product) await describe(old.product)
+    return old.id
+  }
   const product = await stripe<{ id: string }>('POST', '/products', {
     name: 'Mayorly Premium',
-    description: 'Everything in Mayorly with an AI in it, on every device of the account.',
+    description,
     // An AI service for personal use, in the cloud and downloaded: one of the codes Stripe's managed payments take.
     tax_code: 'txcd_10105003',
   }, `product-${name}`)
@@ -69,7 +85,7 @@ export async function price(): Promise<string> {
 }
 
 /** A page of Stripe's to pay on. */
-export const checkout = (more: Record<string, string | number | boolean>): Promise<{ id: string; url: string; automatic_tax?: { liability?: { type?: string } | null } }> => stripe('POST', '/checkout/sessions', {
+export const checkout = (more: Record<string, string | number | boolean>): Promise<{ id: string; url: string; livemode: boolean; automatic_tax?: { liability?: { type?: string } | null } }> => stripe('POST', '/checkout/sessions', {
   mode: 'subscription',
   'line_items[0][quantity]': 1,
   // Stripe sells it in its own name, and has the sales tax of each country in hand.
@@ -79,17 +95,28 @@ export const checkout = (more: Record<string, string | number | boolean>): Promi
   ...more,
 })
 
-/** Stripe tells this address when a subscription changes. Set up by the server itself, once. */
-export async function hookAt(url: string): Promise<void> {
+const EVENTS = ['customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted']
+const kinds = (field: string) => Object.fromEntries(EVENTS.map((type, i) => [`${field}[${i}]`, type]))
+
+/** Stripe tells this address when a subscription changes: set up by the server itself, once. One that is turned off there was turned off by somebody. */
+export async function hookAt(url: string): Promise<string> {
   const all = await stripe<{ data: { url: string; status: string }[] }>('GET', '/webhook_endpoints', { limit: 100 })
-  if (all.data.some((h) => h.url === url && h.status === 'enabled')) return
+  const ours = all.data.filter((h) => h.url === url)
+  if (ours.length) return ours.some((h) => h.status === 'enabled') ? 'Stripe has our webhook, and it is turned on' : 'Stripe has our webhook, and somebody turned it off there'
   await stripe('POST', '/webhook_endpoints', {
     url,
     description: 'Mayorly hears that a subscription began, changed or ended',
-    'enabled_events[0]': 'customer.subscription.created',
-    'enabled_events[1]': 'customer.subscription.updated',
-    'enabled_events[2]': 'customer.subscription.deleted',
+    ...kinds('enabled_events'),
   })
+  return 'Stripe did not have our webhook, and has it now'
+}
+
+/** Whether what Stripe sent there arrived, of the 30 days it remembers. */
+export async function arrived(): Promise<string> {
+  const some = (more: Record<string, string | number | boolean>) => stripe<{ data: unknown[]; has_more?: boolean }>('GET', '/events', { ...kinds('types'), ...more })
+  if (!(await some({ limit: 1 })).data.length) return 'no subscription has changed in the last 30 days, so nothing was sent to the webhook'
+  const { data, has_more } = await some({ delivery_success: false, limit: 100 })
+  return data.length ? `${data.length}${has_more ? ' or more' : ''} of what was sent to the webhook in the last 30 days did not arrive` : 'all that was sent to the webhook in the last 30 days arrived'
 }
 
 /** The page where somebody ends it, changes the card or finds a receipt. `at`: this server, for its pages. */

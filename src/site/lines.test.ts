@@ -58,6 +58,6 @@ it('puts the download before the capture box, lists every file in Custom downloa
   for (const id of ['icon-mac', 'icon-windows', 'icon-linux', 'icon-download']) {
     expect(html, id).toContain(`<template id="${id}"><svg`)
   }
-  expect(html).toContain('The list, the timer, the calendar, sync and everything else without an AI in it are free, with no end to it. The parts with an AI in them are Premium, $5 a month, and you can end it any day.')
+  expect(html).toContain('So is all that has an AI in it, with your own Claude or ChatGPT. Premium is an AI of ours for whoever has none, $5 a month, and you can end it any day.')
   expect(html).not.toMatch(/not sold yet|Nothing today|about five dollars/i)
 })

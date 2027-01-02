@@ -20,6 +20,8 @@ export interface Asking {
   picture?: Picture | null
   /** One prompt of Mayorly's own, the clerk's: its instructions go as they are, with nothing about how to answer a person. */
   bare?: boolean
+  /** Only one request has been budgeted, even if Claude pauses. */
+  once?: boolean
 }
 
 /** What is told depends on whether it may look things up, and that on who is asked in the end. */
@@ -48,12 +50,20 @@ export type SeenUsage = Pick<Answered, 'inputTokens' | 'outputTokens' | 'searche
 /** Longer than anybody reads in a small window. */
 const MOST_TOKENS = 1_500
 /** So many searches for one question. */
-const SEARCHES = 3
+export const SEARCHES = 3
 /** What it writes before the first of them is "Let me check", unless it is longer than this. */
 const SHORT = 160
 /** No sound of the provider for so long is no answer: before its first, and after. */
 export const FIRST_MS = 20_000
 export const IDLE_MS = 30_000
+
+const reasons = (provider: AiProvider, model: string) => isReasoning(provider, model) || (provider === 'xai' && /^grok-(?:[4-9]|\d\d)/.test(model) && !/non-reasoning|-fast/.test(model))
+
+/** A question has the same room for an answer however long the question. */
+export function answerTokens(provider: AiProvider, model: string): number {
+  if (provider === 'anthropic') return MOST_TOKENS + anthropicThinking(model).headroom
+  return MOST_TOKENS + (provider === 'gemini' || reasons(provider, model) ? 4_096 : 0)
+}
 
 /** Gives up when nothing comes for too long, or when it is told to. */
 export function watch(outer: AbortSignal, firstMs = FIRST_MS, idleMs = IDLE_MS) {
@@ -171,7 +181,7 @@ async function askClaude(key: string, model: string, q: Asking, on: (b: AnswerBi
     let [turnIn, turnOut, turnSearches] = [0, 0, 0]
     const stream = (await anthropic(key, true)).messages.stream({
       model,
-      max_tokens: MOST_TOKENS + t.headroom,
+      max_tokens: answerTokens('anthropic', model),
       system: q.system,
       messages,
       ...(q.web ? { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: SEARCHES, allowed_callers: ['direct'] } satisfies Anthropic.WebSearchTool20250305] } : {}),
@@ -206,7 +216,7 @@ async function askClaude(key: string, model: string, q: Asking, on: (b: AnswerBi
     seen?.({ inputTokens: sum.inputTokens, outputTokens: sum.outputTokens, searches: sum.searches })
     sum.end = m.stop_reason === 'max_tokens' || m.stop_reason === 'model_context_window_exceeded' ? 'long' : m.stop_reason === 'refusal' ? 'refused' : m.stop_reason === 'pause_turn' ? 'lost' : 'whole'
     // It stopped for a breath in a long search: it goes on from there.
-    if (m.stop_reason !== 'pause_turn' || goes >= 2) return sum
+    if (m.stop_reason !== 'pause_turn' || q.once || goes >= 2) return sum
     messages.push({ role: 'assistant', content: m.content })
   }
 }
@@ -217,7 +227,7 @@ async function askGemini(key: string, model: string, q: Asking, on: (b: AnswerBi
     systemInstruction: { parts: [{ text: q.system }] },
     contents: [...q.before.flatMap((x) => [{ role: 'user', parts: [{ text: x.question }] }, { role: 'model', parts: [{ text: x.answer }] }]), { role: 'user', parts: [...(q.picture ? [{ inlineData: { mimeType: q.picture.type, data: q.picture.data } }] : []), { text: q.question }] }],
     ...(q.web ? { tools: [{ googleSearch: {} }] } : {}),
-    generationConfig: { maxOutputTokens: MOST_TOKENS + 4_096, thinkingConfig: geminiThinking(model) },
+    generationConfig: { maxOutputTokens: answerTokens('gemini', model), thinkingConfig: geminiThinking(model) },
   }
   let html = ''
   for await (const e of events(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, geminiHeaders(key), body, w.signal)) {
@@ -245,7 +255,7 @@ async function askGemini(key: string, model: string, q: Asking, on: (b: AnswerBi
 /** OpenAI's Responses, and xAI's, which is made after it. Not kept there (`store`). */
 async function askResponses(provider: 'openai' | 'xai', key: string, model: string, q: Asking, on: (b: AnswerBit) => void, w: Watch, seen?: (usage: SeenUsage) => void): Promise<Answered> {
   // A Grok thinks hard unless it is told otherwise, and what it thinks takes of the room for the answer.
-  const thinks = isReasoning(provider, model) || (provider === 'xai' && /^grok-(?:[4-9]|\d\d)/.test(model) && !/non-reasoning|-fast/.test(model))
+  const thinks = reasons(provider, model)
   const body = {
     model,
     stream: true,
@@ -254,7 +264,7 @@ async function askResponses(provider: 'openai' | 'xai', key: string, model: stri
     input: [...q.before.flatMap((x) => [{ role: 'user', content: x.question }, { role: 'assistant', content: x.answer }]), { role: 'user', content: q.picture ? [{ type: 'input_image', image_url: `data:${q.picture.type};base64,${q.picture.data}` }, { type: 'input_text', text: q.question }] : q.question }],
     ...(q.web ? { tools: [{ type: 'web_search' }] } : {}),
     ...(thinks ? { reasoning: { effort: 'low' } } : {}),
-    max_output_tokens: MOST_TOKENS + (thinks ? 4_096 : 0),
+    max_output_tokens: answerTokens(provider, model),
   }
   const sum: Answered = { inputTokens: 0, outputTokens: 0, searches: 0, end: 'lost' }
   for await (const e of events(`https://api.${provider === 'openai' ? 'openai.com' : 'x.ai'}/v1/responses`, bearer(key), body, w.signal)) {

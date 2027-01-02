@@ -2,6 +2,11 @@
 
 Newest first. Each entry records what was decided, why, and what would reverse it. Product-level decisions live in [mayorly-design/docs/04-decisions.md](https://github.com/shane1595042264/mayorly-design/blob/main/docs/04-decisions.md); these are the ones this layer made.
 
+## 2027-01-02
+
+### What an AI of one's own does is free
+Everything with an AI in it works for nothing on a Claude or ChatGPT plan signed in on a computer, or with a key, and so does one AI that leads the others. Premium is an AI of Mayorly's own, by the month, and nothing else. A free account gets no answer on that key at all, and the most a call can cost is set aside before it is made, for whoever pays as for whoever tries it (`docs/premium.md`). **Why:** only that key costs something by use, and OpenAI lets nobody take money for what runs on a ChatGPT plan. **Rejected:** a price for the AI that leads, and free filings for everybody on Mayorly's key. **Would change it:** makers who allow more, or an AI that costs nothing to run.
+
 ## 2026-12-31
 
 ### Nothing is pushed, pulled or installed unproven

@@ -33,7 +33,7 @@ export const webHow: Record<string, string> = {
 export const webKept: Record<string, string> = {
   'Your tasks, ledgers, time and settings': 'In this browser, until its data is cleared. Sign in and they are on our server too, or save a copy as a file: Settings, This browser.',
   'The same on our server': 'Only if you sign in, so that your other devices have it too. Delete account in Settings takes it off the server at once; what is in this browser stays yours.',
-  'What the clerk reads': 'A line you write here waits until a computer of yours has the AI you chose there read it, with the names of your ledgers and what belongs in them, your house rules and some of your chores. Signed in with no AI of your own, the first ten lines are read by ours. Else nobody reads it.',
+  'What the clerk reads': 'A line you write here waits until a computer of yours has the AI you chose there read it, with the names of your ledgers and what belongs in them, your house rules and some of your chores. With Premium ours reads it where you have none. Else nobody does.',
   'AI keys and other sign-ins': 'No AI key ever comes into a browser. That you are signed in is kept in this one until you sign out.',
   'What the microphone hears': 'Nothing. In a browser Mayorly does not ask for it.',
 }

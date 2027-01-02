@@ -10,6 +10,7 @@
     "start": "node --enable-source-maps dist/index.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "try:purchase": "node scripts/try-purchase.mjs",
     "deploy": "node scripts/deploy.mjs",
     "history": "tsx scripts/history.ts",
     "backup": "node scripts/backup.mjs"

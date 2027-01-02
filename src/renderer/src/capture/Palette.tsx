@@ -190,8 +190,11 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
     if (c.id === SECTION && !at && s.ledgers.length > 1) return enter(c.id)
     if (run(c.id, at, open) && !(stay && c.is)) close()
   }
-  /** A setting of something that waits for Premium here. */
-  const waits = (c: Command) => !!ai.locked && c.id.startsWith('set:') && !!partOf(c.id.slice(4))
+  /** A setting of something that waits for an AI here. */
+  const waits = (c: Command) => {
+    const part = c.id.startsWith('set:') ? partOf(c.id.slice(4))?.id : undefined
+    return !!part && !!(part === 'ask' ? ai.askLocked : ai.locked)
+  }
   /** A setting changed where it stands, with the arrows. */
   const nudge = (r: Row | undefined, by: 1 | -1): boolean => {
     const c = r?.kind === 'do' ? r.c : null

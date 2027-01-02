@@ -1,6 +1,6 @@
 import { asMeant, asWritten, brief, filledSaid, fillsNow, isPhone, tagsOf, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, placeInShelf, prefixClerk, type Action, type Chore, type ClerkSettings, type Entry, type FileRef, type Filing, type MayorlyState, dueText, keptOf, readLine, titleSaid, usualLength, hourCycle, workedOn } from '@core/index'
 import type { ClerkNotice } from './bridge'
-import { FREE_USED_UP, TRAY_BATCH, type AiClerk, type EventAsk, type FileOptions, type TrayFiling } from './ai/service'
+import { TRAY_BATCH, type AiClerk, type EventAsk, type FileOptions, type TrayFiling } from './ai/service'
 import { ProviderError } from './ai/providers'
 import { DEFAULT_THRESHOLD } from './ai/tuning'
 import { precedents } from './ai/precedent'
@@ -221,7 +221,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     if (sweeping) return
     const quiet = after?.quiet === true
     if (!clerk.enabled()) {
-      if (!quiet) say({ phase: 'done', text: clerk.waitsFor('clerk') ?? 'Nobody to sort the tray yet: sign in to an AI on the AI tab' })
+      if (!quiet) say({ phase: 'done', text: clerk.waitsFor('clerk') ?? 'Nobody to sort the tray yet: sign in to Claude or ChatGPT on a computer, on the AI tab' })
       return
     }
     const all = engine.state.entries.filter((e) => e.ledgerId === null && e.doneAt === null && e.id !== after?.skip)
@@ -457,7 +457,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       }
       return r
     }
-    if (!clerk.canFile() || named.leisure) return lands(action)
+    if (!clerk.enabled() || named.leisure) return lands(action)
     if (start) {
       const before = new Set(engine.state.entries.map((x) => x.id))
       const r = lands(action)
@@ -483,10 +483,10 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       }
       filing = answer
     } catch (err) {
-      // The free uses ran out on another device meanwhile: the line lands by its prefix, and the
-      // person is told how to keep the clerk.
+      // Mayorly's own AI has nothing left of this month, or Premium ended meanwhile: the line lands by its prefix, and the
+      // person is told why.
       if (err instanceof ProviderError && err.status === 402) {
-        say({ phase: 'done', text: err.message || FREE_USED_UP })
+        say({ phase: 'done', text: err.message })
         return lands(action)
       }
       // The provider is down or busy: the line still lands, in the tray, and the clerk tries it again later.
@@ -567,9 +567,9 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
    * and this computer reads them as they arrive, `after` a moment, so that where there are several the one in use does.
    */
   const arrived = (before: MayorlyState, after: MayorlyState, wait: number) => {
-    if (!clerk.enabled()) return
     const lines = arrivedLines(before, after)
     for (const id of lines) missed.add(id)
+    if (!clerk.enabled()) return
     if (lines.length) setTimeout(() => void retryMissed(), wait)
     // What was put into a ledger there has what its line leaves out filled in here, unless that device's own clerk does it,
     // which a phone seldom has. Only of the last hour: an account seen for the first time is full of tasks.
@@ -577,5 +577,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     const filed = fills() ? filedSince(before, after).filter((id) => after.entries.some((e) => e.id === id && e.createdAt > since)) : []
     if (filed.length) setTimeout(() => void fillNew(filed), wait + (isPhone(after.desk.device?.id) ? 0 : ITS_OWN_MS))
   }
-  return { captureLine, fillNew, sweepTray, consolidate, arrived }
+  /** Somebody is there to read again, or for the first time since the launch: what waited for that is read now. */
+  const readerBack = () => void retryMissed()
+  return { captureLine, fillNew, sweepTray, consolidate, arrived, readerBack }
 }

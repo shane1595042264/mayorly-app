@@ -1,7 +1,7 @@
 import { PROVIDER_LABEL, type AiProvider } from './ai/detect'
 
 // The admin page's calls to mayorly-api (server/src/admin.ts): everyone split into the members,
-// who file without the free limit, and the rest; adding and removing a member by email; and what
+// who are given Premium, and the rest; adding and removing a member by email; and what
 // Mayorly's own AI key has cost. The session's bearer token rides along and the server checks it
 // is an admin's.
 
@@ -10,7 +10,7 @@ export interface AdminPerson {
   name: string | null
   /** Has an account; false for an email added before its owner signed up. */
   signedUp: boolean
-  /** Free filings used on Mayorly's key. */
+  /** Free filings used on Mayorly's key, while there were any. */
   uses: number
   joinedAt: string | null
   /** Named in the server's ADMIN_EMAILS: always a member, removed only there. */
@@ -49,6 +49,8 @@ export interface AdminCosts {
   /** This month by account, dearest first, twenty at most. */
   who: ({ email: string } & Spent)[]
   premium: { sale: SaleIs; said: string | null; cents: number; paying: number; ending: number; late: number }
+  /** Who tries it: how many accounts may just now (0: nobody), how many ever did, and what all of them have cost beside the most they can. Missing from a server from before it. */
+  trial?: { seats: number; began: number; micro: number; mostMicro: number }
 }
 
 export type CostDay = { day: string } & Spent
@@ -217,6 +219,7 @@ export function sampleAdminCosts(now = Date.now(), sale: SaleIs = 'on', key: Key
   ].filter((x) => x.uses > 0)
   return {
     provider: 'gemini',
+    trial: { seats: 0, began: 0, micro: 0, mostMicro: 0 },
     key: { is: key, said: key === 'refused' ? 'API key not valid. Please pass a valid API key.' : key === 'spent' ? 'You exceeded your current quota, please check your plan and billing details.' : null },
     today: { micro: today.micro, uses: today.uses },
     month,

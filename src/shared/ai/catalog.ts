@@ -28,14 +28,14 @@ export function isTextModel(provider: AiProvider, id: string): boolean {
 const KNOWN: Record<AiProvider, [prefix: string, input: number, output: number][]> = {
   openai: [
     ['gpt-6-luna', 0.1, 0.5], ['gpt-6.1-terra', 1, 5], ['gpt-6.2-sol', 2, 10], ['gpt-6.3-astra', 8, 40],
-    ['gpt-5-nano', 0.05, 0.4], ['gpt-5-mini', 0.25, 2], ['gpt-5', 1.25, 10],
+    ['gpt-5-nano', 0.05, 0.4], ['gpt-5-mini', 0.25, 2], ['gpt-5-pro', 15, 120], ['gpt-5', 1.25, 10],
     ['gpt-4.1-nano', 0.1, 0.4], ['gpt-4.1-mini', 0.4, 1.6], ['gpt-4.1', 2, 8],
-    ['gpt-4o-mini', 0.15, 0.6], ['gpt-4o', 2.5, 10], ['o4-mini', 1.1, 4.4], ['o3-mini', 1.1, 4.4], ['o3', 2, 8],
+    ['gpt-4o-mini', 0.15, 0.6], ['gpt-4o', 2.5, 10], ['o4-mini', 1.1, 4.4], ['o3-mini', 1.1, 4.4], ['o3-pro', 20, 80], ['o3', 2, 8],
   ],
   anthropic: [
     ['claude-haiku-5-5', 0.1, 0.5], ['claude-haiku-4-5', 1, 5], ['claude-3-5-haiku', 0.8, 4], ['claude-3-haiku', 0.25, 1.25],
     ['claude-sonnet-5-5', 2, 10], ['claude-sonnet-5', 2, 10], ['claude-sonnet-4-6', 3, 15], ['claude-sonnet-4', 3, 15],
-    ['claude-opus-5-6', 4, 20], ['claude-opus-5-5', 4, 20], ['claude-opus-5', 5, 25], ['claude-opus-4', 5, 25], ['claude-fable-5-2', 8, 40], ['claude-fable-5', 10, 50],
+    ['claude-opus-5-6', 4, 20], ['claude-opus-5-5', 4, 20], ['claude-opus-5', 5, 25], ['claude-opus-4-1', 15, 75], ['claude-opus-4', 5, 25], ['claude-fable-5-2', 8, 40], ['claude-fable-5', 10, 50],
   ],
   gemini: [
     ['gemini-2.0-flash-lite', 0.075, 0.3], ['gemini-2.0-flash', 0.1, 0.4], ['gemini-2.5-flash-lite', 0.1, 0.4],
@@ -53,7 +53,7 @@ function tierPrice(provider: AiProvider, id: string): [number, number] {
   const s = id.toLowerCase()
   switch (provider) {
     case 'gemini': return s.includes('lite') ? [0.3, 2.5] : s.includes('pro') ? [2, 12] : [1.5, 7.5]
-    case 'openai': return s.includes('nano') ? [0.05, 0.4] : s.includes('mini') ? [0.25, 2] : /^o\d/.test(s) ? [2, 8] : [1.25, 10]
+    case 'openai': return s.includes('-pro') ? [20, 80] : s.includes('nano') ? [0.05, 0.4] : s.includes('mini') ? [0.25, 2] : /^o\d/.test(s) ? [2, 8] : [1.25, 10]
     case 'anthropic': return s.includes('haiku') ? [1, 5] : s.includes('opus') ? [5, 25] : s.includes('fable') ? [10, 50] : [3, 15]
     case 'xai': return s.includes('mini') || s.includes('fast') ? [0.2, 0.5] : [3, 15]
   }
@@ -61,8 +61,8 @@ function tierPrice(provider: AiProvider, id: string): [number, number] {
 
 export function priceOf(provider: AiProvider, id: string): Price {
   let best: [string, number, number] | undefined
-  // "gpt-5" says nothing of "gpt-5.4-nano".
-  for (const row of KNOWN[provider]) if (id.startsWith(row[0]) && !/^[.\d]/.test(id.slice(row[0].length)) && (!best || row[0].length > best[0].length)) best = row
+  // "gpt-5" says nothing of "gpt-5.4-nano", nor of a "gpt-5-pro", which costs twelve times as much.
+  for (const row of KNOWN[provider]) if (id.startsWith(row[0]) && !/^(?:[.\d]|-pro\b)/.test(id.slice(row[0].length)) && (!best || row[0].length > best[0].length)) best = row
   if (best) return { input: best[1], output: best[2], known: true }
   const [input, output] = tierPrice(provider, id)
   return { input, output, known: false }

@@ -7,7 +7,7 @@ const { app } = await import('./app.js')
 const { issueToken } = await import('./auth.js')
 const { pool } = await import('./db.js')
 const { houseKey, houseReads, houseReady, look } = await import('./house.js')
-const { BASE, makeUser } = await import('./test/flow.js')
+const { BASE, makeUser, purse } = await import('./test/flow.js')
 
 // This test's Google: which models the key may use, what each says, and what was asked of it.
 let models: string[] = []
@@ -95,7 +95,7 @@ it('does not count on a key its maker refuses, says so to an admin, and finds ou
 
   // Nobody waits for an answer that cannot come.
   asked = []
-  expect((await call('somebody@example.com', 'POST', '/ai/generate', line)).status).toBe(503)
+  expect((await call('founder@example.com', 'POST', '/ai/generate', line)).status).toBe(503)
   expect(asked).toEqual([])
 
   const { body } = await call('founder@example.com', 'GET', '/admin/costs')
@@ -120,7 +120,7 @@ it('shuts nothing for a key at a limit, which may answer again in a moment', asy
 
   // The next answer to anybody says that it is let in.
   says = ok
-  expect((await houseReads(line, 'lines')).text).toBe('ok')
+  expect((await houseReads(line, 'lines', purse)).text).toBe('ok')
   expect(houseKey()).toEqual({ is: 'in', said: null })
 })
 
@@ -132,11 +132,11 @@ it('goes on with the next model where one is not given any more, and does not as
   const first = asked[0]
   asked = []
   says = (model) => (model === first ? no(404, `models/${first} is no longer available to new users.`)() : ok())
-  const r = await houseReads(line, 'lines')
+  const r = await houseReads(line, 'lines', purse)
   expect(r.text).toBe('ok')
   expect(r.model).not.toBe(first)
   expect(asked).toEqual([first, r.model])
-  await houseReads(line, 'lines')
+  await houseReads(line, 'lines', purse)
   expect(asked).toEqual([first, r.model, r.model])
   expect(houseKey().is).toBe('in')
 })
@@ -145,14 +145,14 @@ it('keeps what was known while the maker is busy or cannot be reached', async ()
   says = no(503, 'The model is overloaded. Please try again later.')
   await look()
   expect(houseKey()).toEqual({ is: 'in', said: null })
-  await expect(houseReads(line, 'lines')).rejects.toThrow('overloaded')
+  await expect(houseReads(line, 'lines', purse)).rejects.toThrow('overloaded')
   expect(houseReady()).toBe(true)
 })
 
 it('looks for itself when somebody\'s own question was refused', async () => {
   says = no(403, 'Your project has been denied access.')
   later(21_000)
-  await expect(houseReads(line, 'siri')).rejects.toThrow('denied')
+  await expect(houseReads(line, 'siri', purse)).rejects.toThrow('denied')
   await vi.waitFor(() => expect(houseKey()).toEqual({ is: 'refused', said: 'Your project has been denied access.' }))
   expect(asked).toHaveLength(2)
 })

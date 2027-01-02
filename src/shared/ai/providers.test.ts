@@ -1,8 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { detectProvider } from './detect'
-import { anthropicThinking, generate, listModels } from './providers'
+import { anthropicThinking, generate, generateTokens, listModels } from './providers'
 
 afterEach(() => vi.unstubAllGlobals())
+
+it.each([
+  ['gemini', 'gemini-2.5-flash', 1184], ['anthropic', 'claude-opus-5-5', 4256],
+  ['openai', 'gpt-4.1', 160], ['openai', 'gpt-5-mini', 1184], ['xai', 'grok-3-mini', 1184], ['xai', 'grok-4', 160],
+] as const)('sends exactly the output budget for %s %s', async (provider, model, limit) => {
+  const input = { system: 's', prompt: 'p', maxTokens: 160 }
+  expect(generateTokens(provider, model, input)).toBe(limit)
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1, output_tokens: 1 } })))
+  await generate(provider, 'dummy', model, input)
+  const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))
+  expect(body.max_tokens ?? body.max_completion_tokens ?? body.generationConfig.maxOutputTokens).toBe(limit)
+})
 
 describe('Gemini generation settings', () => {
   it.each([

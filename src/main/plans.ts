@@ -362,7 +362,8 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       set(codexStatus(account, models))
     } catch (err) {
       log.warn('[ask]', 'Codex would not say who is signed in:', err instanceof Error ? err.message : String(err))
-      set({ ...planUnknown('chatgpt'), is: 'out' })
+      // That is no word of being signed out: one that was there stays, until it is asked.
+      if (known.chatgpt.is !== 'ready') set({ ...planUnknown('chatgpt'), is: 'out' })
     }
     // Nobody has asked anything yet: it need not stay.
     if (known.chatgpt.is !== 'ready') codex.stop()
@@ -583,6 +584,12 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
   }
 
   /** One question to one plan, and what its end says of that plan. */
+  /** At its limit, or not answering: it is asked nothing for a while, and whoever goes by what there is hears of both ends. */
+  function rest(id: PlanId) {
+    till[id] = Date.now() + REST_MS
+    o.changed()
+    setTimeout(o.changed, REST_MS + 100).unref()
+  }
   /** Whatever its word for that is, the next question goes elsewhere; and why it was, Gemini is asked there and then. */
   function turnedAway(id: PlanId) {
     set({ ...known[id], is: 'out', plan: null })
@@ -598,7 +605,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
     } catch (err) {
       if (signal.aborted) throw err
       const late = w.signal.aborted && w.signal.reason instanceof ProviderError
-      if (late || (err instanceof ProviderError && err.kind !== 'model')) till[id] = Date.now() + REST_MS
+      if (late || (err instanceof ProviderError && err.kind !== 'model')) rest(id)
       // Turned away, whatever its own word for that is: the next question goes elsewhere, or says so.
       if (err instanceof ProviderError && err.kind === 'auth') turnedAway(id)
       throw late ? new ProviderError('other', 0, `${id === 'claude' ? 'Claude Code' : PLAN_NAME[id]} did not answer in time`) : err

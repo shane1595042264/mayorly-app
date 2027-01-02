@@ -34,7 +34,7 @@ import { ClockRow } from './ClockRow'
 import { OwnCalendars } from './OwnCalendars'
 import { SignedIn } from './SignedIn'
 import { SilentRow } from './Silent'
-import { Premium, PremiumOnly, PremiumTag } from './Premium'
+import { Premium, PremiumTag } from './Premium'
 
 // The account (a code from a computer), the cadence, and what build this is.
 
@@ -199,7 +199,7 @@ function Account() {
   )
 }
 
-// The clerk: ten free filings on Mayorly's key for a signed-in account, then a key of your own.
+// The clerk, and who reads for it: an AI of the person's own on a computer, a key of theirs, or Mayorly's own with Premium.
 // The keys: with an account they come over from the computers on their own (the server
 // keeps the vault's key); a key pasted here goes to them the same way.
 function Clerk() {
@@ -226,28 +226,13 @@ function Clerk() {
     }
   }
   const phase = ai.sync.phase
-  // The free uses lead; a key of your own is the way on, opened by a tap, never the first thing asked.
-  const free = ai.free
-  const left = free ? Math.max(0, free.limit - free.used) : 0
-  const house = ai.reads?.kind === 'house' || !!ai.premium?.on
-  const freeOn = !!free?.available && !ai.premium?.sells && !house
-  const unlimited = !!free?.unlimited && !!free?.signedIn
+  const house = ai.reads?.kind === 'house'
+  // A key of one's own is opened by a tap, never the first thing asked.
   const ownKeys = ai.keys.length > 0 || ownOpen
   return (
     <section>
       <h2 className="section-title" data-setting="AI clerk, API key, keys, passphrase, Gemini, OpenAI, Anthropic, Claude, xAI, free">AI clerk <PremiumTag /></h2>
-      <PremiumOnly part="clerk">
-      <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>The clerk files what you capture into the right ledger. A computer of yours that is signed in to Claude or ChatGPT does it on the plan you pay for: a line captured here waits in the tray until that computer hears of it, a second or two while Mayorly is open there. {house ? 'Mayorly\'s own AI reads it here at once, as part of Premium.' : web ? 'Away from a computer it takes a free filing; your keys never come into a browser.' : `${android ? 'This phone' : 'An iPhone'} cannot run their programs itself, so away from a computer it takes a free filing or a key.`}</p>
-      {freeOn && ai.keys.length === 0 && (
-        <div className="list" style={{ marginBottom: 10 }} data-setting="free AI uses">
-          <div className="row">
-            <span className="row-main">
-              <span className="row-title num">{unlimited ? 'Unlimited filings' : !free?.signedIn ? '10 free filings' : left > 0 ? `${left} of ${free!.limit} free filings left` : 'Free filings used up'}</span>
-              <span className="row-sub">{unlimited ? `On Mayorly${free?.admin ? ', as an admin' : ''}: ${free?.used ?? 0} filed so far.` : !free?.signedIn ? `${googleAvailable() ? 'Sign in above' : 'Link this phone above'} to use them. No key needed.` : left > 0 ? 'On Mayorly, nothing to set up.' : 'A computer of yours that is signed in to Claude or ChatGPT goes on filing.'}</span>
-            </span>
-          </div>
-        </div>
-      )}
+      <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>The clerk files what you capture into the right ledger. {account ? 'A' : 'Once you are signed in, a'} computer of yours with Claude or ChatGPT does it on the plan you pay for: a line captured here waits in the tray until that computer hears of it, a second or two while Mayorly is open there. {house ? 'Mayorly\'s own AI reads it here at once, as part of Premium.' : web ? 'Until then it waits there; your keys never come into a browser.' : `${android ? 'This phone' : 'An iPhone'} cannot run their programs itself. A key of your own reads it here at once.`}</p>
       {!ownKeys && !web && (
         <button type="button" className="help" style={{ padding: '0 4px 12px' }} onClick={() => setOwnOpen(true)}>Use my own AI key</button>
       )}
@@ -289,9 +274,8 @@ function Clerk() {
       <div className="btn-row">
         <button type="button" className="btn" disabled={!key || busy !== null} onClick={() => void run('key', () => addKey(key))}>{busy === 'key' ? 'Checking the key' : 'Add key'}</button>
       </div>
-      <p className="help">Gemini, OpenAI, Anthropic or xAI. The clerk uses the cheapest model that answers. Keys stay on your devices and go only to their provider.</p>
+      <p className="help">Gemini, OpenAI, Anthropic or xAI. The clerk uses the cheapest model that answers. What it reads goes only to the key's provider. Signed in, your account keeps a sealed copy of the key for your other devices{siriAvailable() ? ', and for Siri while the iPhone is locked' : ''}.</p>
       </>}
-      </PremiumOnly>
       {error && <p className="error">{error}</p>}
     </section>
   )
@@ -349,7 +333,7 @@ function Siri() {
   if (!siriAvailable()) return null
   const { any } = s.settings.voice
   const house = ai?.reads?.kind === 'house'
-  const reads = !!ai && !ai.locked && (house || ai.keys.some((k) => k.status === 'ok'))
+  const reads = !!ai && (house || ai.keys.some((k) => k.status === 'ok'))
   return (
     <section>
       <h2 className="section-title" data-setting="Siri, voice, speech, say, speak, hands free, Hey Siri, shortcut, shortcuts, AirPods, own words, AI">Siri</h2>
@@ -369,7 +353,7 @@ function Siri() {
           </span>
           <button type="button" className="btn" style={{ height: 36 }} onClick={() => void openShortcuts()}>Shortcuts</button>
         </div>
-        <SettingRow knob="voice.any" title="Let an AI work out what I mean" sub={ai?.locked ? 'The names above and the commands work without it' : any && !reads ? 'It needs Premium, or an AI key of yours that works, under AI clerk' : 'No words to learn after Ask Mayorly'}>
+        <SettingRow knob="voice.any" title="Let an AI work out what I mean" sub={ai?.locked ? 'The names above and the commands work without it' : any && !reads ? 'It needs an AI key of yours that works, under AI clerk, or Premium' : 'No words to learn after Ask Mayorly'}>
           <Toggle label="Let my AI work out what I mean" on={any} onChange={(on) => act({ type: 'settings/update', patch: { voice: { ...s.settings.voice, any: on } } })} />
         </SettingRow>
       </div>
@@ -378,7 +362,7 @@ function Siri() {
       </p>
       {any && (reads || !!account) && (
         <p className="help">
-          What is no command goes as text to {house ? "Mayorly's own AI, by way of its server" : 'the provider of your AI key'}, with the titles of your open tasks and couch items, the names of your chores and of this week's events and what is on the desk, and when you ask for more than the timer, the rest of what is in Mayorly, such as your calendar, notes and settings. A second one of yours gets it only if the first is slow or refuses. {account ? "With Mayorly open the iPhone sends it. Closed or locked, Mayorly's server does, with the key your account keeps for your devices, and forgets it within five minutes." : 'The iPhone sends it itself.'}
+          What is no command goes as text to {house ? "Mayorly's own AI, by way of its server" : 'the provider of your AI key'}, with the titles of your open tasks and couch items, the names of your chores and of this week's events and what is on the desk, and when you ask for more than the timer, the rest of what is in Mayorly, such as your calendar, notes and settings. Another AI of yours{ai?.premium?.on ? ', or with Premium Mayorly\'s own,' : ''} gets it only if the first is slow or refuses. {account ? "With Mayorly open the iPhone sends it. Closed or locked, Mayorly's server does, with the key your account keeps for your devices, and forgets it within five minutes." : 'The iPhone sends it itself.'}
         </p>
       )}
     </section>

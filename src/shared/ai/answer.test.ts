@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ask, FIRST_MS, IDLE_MS, type AnswerBit, type Asking } from './answer'
+import { answerTokens, ask, FIRST_MS, IDLE_MS, type AnswerBit, type Asking } from './answer'
 import { betterModel } from './catalog'
 import { ProviderError } from './providers'
 
@@ -87,6 +87,15 @@ describe('Claude', () => {
     expect(calls[1].body.messages.at(-1)).toMatchObject({ role: 'assistant', content: [{ type: 'text', text: 'One. ' }] })
     expect(calls[0].body).toMatchObject({ thinking: { type: 'disabled' } })
     expect(calls[0].body).not.toHaveProperty('tools')
+  })
+
+  it('keeps a single budget when only one request is allowed', async () => {
+    serve([start(), ...text(0, 'One.'), ...end('pause_turn')])
+    const { r } = await run('anthropic', 'claude-sonnet-5-6', { ...Q, once: true })
+    expect(r.end).toBe('lost')
+    expect(calls).toHaveLength(1)
+    expect(calls[0].body.max_tokens).toBe(answerTokens('anthropic', 'claude-sonnet-5-6'))
+    expect(calls[0].body.max_tokens).toBe(5596)
   })
 
   it('a refusal is one of the kinds the others have', async () => {
@@ -182,6 +191,16 @@ describe('OpenAI and xAI', () => {
       expect((await run('openai', 'gpt-6.2-sol')).r.end).toBe(end)
     }
   })
+})
+
+it.each([
+  ['gemini', 'gemini-3.8-flash', 5596], ['openai', 'gpt-4.1', 1500], ['openai', 'gpt-5-mini', 5596],
+  ['xai', 'grok-4.7', 5596], ['xai', 'grok-4-fast', 1500],
+] as const)('sends the advertised answer limit for %s %s', async (provider, model, limit) => {
+  serve([])
+  await run(provider, model)
+  expect(answerTokens(provider, model)).toBe(limit)
+  expect(calls[0].body.max_output_tokens ?? calls[0].body.generationConfig.maxOutputTokens).toBe(limit)
 })
 
 describe('waiting for it', () => {

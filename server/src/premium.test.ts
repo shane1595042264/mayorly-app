@@ -2,22 +2,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { locked, premiumOf } from '../../src/shared/premium'
 
 vi.mock('./db.js', () => import('./test/db.js'))
-/** Mayorly's own AI, without one: what it was asked, and whether it answers. */
-const house = vi.hoisted(() => ({ ready: true, fails: false, asked: [] as string[] }))
-vi.mock('./house.js', () => ({
-  houseReady: () => house.ready,
-  houseReads: async (q: { prompt: string }) => {
+/** Leave the purse in house.ts at work. Only the provider is made up. */
+const house = vi.hoisted(() => ({ fails: false, asked: [] as string[] }))
+vi.mock('../../src/shared/ai/providers', async (real) => ({
+  ...await real<typeof import('../../src/shared/ai/providers')>(),
+  generate: async (_provider: string, _key: string, _model: string, q: { prompt: string }) => {
     house.asked.push(q.prompt)
     if (house.fails) throw new Error('busy')
-    return { text: '{"code":"HOM"}', inputTokens: 2_000, outputTokens: 100, provider: 'anthropic', model: 'claude-haiku-5-5' }
+    return { text: '{"code":"HOM"}', inputTokens: 2_000, outputTokens: 100 }
   },
-  houseAnswers: async (q: { question: string }, _how: string, tell: (b: unknown) => void) => {
+}))
+vi.mock('../../src/shared/ai/answer', async (real) => ({
+  ...await real<typeof import('../../src/shared/ai/answer')>(),
+  ask: async (_provider: string, _key: string, _model: string, q: { question: string }, tell: (b: unknown) => void) => {
     house.asked.push(q.question)
-    tell({ kind: 'by', model: 'claude-sonnet-5-5' })
     if (house.fails) throw new Error('busy')
     tell({ kind: 'text', text: 'About 150 ' })
     tell({ kind: 'text', text: 'million km.' })
-    return { provider: 'anthropic', model: 'claude-sonnet-5-5', inputTokens: 1_000, outputTokens: 200, searches: 1, end: 'whole' }
+    return { inputTokens: 1_000, outputTokens: 200, searches: 1, end: 'whole' }
   },
 }))
 
@@ -46,6 +48,7 @@ function madeUpStripe() {
     calls.push({ method: init.method, path, form, once: init.headers['idempotency-key'] ?? null })
     if (down.is) return new Response('{"error":{"code":"down"}}', { status: 503 })
     const answer = (x: unknown) => (x ? Response.json(x) : new Response('{"error":{"code":"resource_missing"}}', { status: 404 }))
+    if (path === '/events') return answer({ data: [] })
     if (path === '/prices' && init.method === 'GET') return answer({ data: prices })
     if (path === '/products') return answer({ id: 'prod_1' })
     if (path === '/prices') return prices.push({ id: 'price_1' }), answer(prices[0])
@@ -76,7 +79,7 @@ function madeUpStripe() {
     },
     says(sub: string) {
       const id = `evt_${String(events.size).padStart(10, '0')}`
-      events.set(id, { id, data: { object: { object: 'subscription', id: sub } } })
+      events.set(id, { id, type: 'customer.subscription.created', data: { object: { object: 'subscription', id: sub } } })
       return id
     },
   }
@@ -96,7 +99,9 @@ const reads = { system: 's', prompt: 'Water the ferns', maxTokens: 100 }
 const hear = (id: unknown) => app.request(`${BASE}/premium/stripe`, { method: 'POST', body: JSON.stringify({ id, type: 'customer.subscription.updated', data: { object: { status: 'active' } } }) })
 
 beforeEach(() => {
-  Object.assign(house, { ready: true, fails: false, asked: [] })
+  Object.assign(house, { fails: false, asked: [] })
+  vi.stubEnv('HOUSE_AI_KEY', 'sk-ant-made-up-for-testing')
+  vi.stubEnv('HOUSE_AI_MODEL', 'claude-haiku-5-5')
   vi.stubEnv('STRIPE_SECRET_KEY', 'rk_test_1')
 })
 afterEach(() => {
@@ -105,25 +110,25 @@ afterEach(() => {
 })
 
 describe('Premium', () => {
-  it('is for everybody while nothing is sold, and says so to anybody', async () => {
+  it('gives no free filings even while nothing is sold', async () => {
     vi.stubEnv('STRIPE_SECRET_KEY', '')
     const a = await person()
     const nobody = await (await app.request(`${BASE}/premium`)).json()
     expect(nobody).toMatchObject({ sells: false, on: false, price: '$5 a month' })
-    expect(locked(await a.premium(), Date.now(), Date.now())).toBe(false)
+    expect(locked(await a.premium(), Date.now(), Date.now(), false)).toBe(false)
     expect((await a.call('POST', '/premium/checkout')).status).toBe(503)
-    // The ten free filings are there as they were.
-    expect((await a.call('GET', '/ai/allowance')).body).toMatchObject({ used: 0, limit: 10, available: true, unlimited: false })
-    expect((await a.call('POST', '/ai/generate', reads)).body).toMatchObject({ text: '{"code":"HOM"}', used: 1, limit: 10 })
+    expect((await a.call('GET', '/ai/allowance')).body).toMatchObject({ used: 0, limit: 0, available: true, unlimited: false })
+    expect((await a.call('POST', '/ai/generate', reads)).status).toBe(402)
     house.fails = true
-    expect((await a.call('POST', '/ai/generate', reads)).status).toBe(502)
-    expect((await a.call('GET', '/ai/allowance')).body.used).toBe(1)
+    expect((await a.call('POST', '/ai/generate', reads)).status).toBe(402)
+    expect((await a.call('GET', '/ai/allowance')).body.used).toBe(0)
+    expect(house.asked).toEqual([])
   })
 
   it('is bought on Stripe\'s page, and on from the moment the browser comes back', async () => {
     const stripe = madeUpStripe()
     const a = await person(), b = await person()
-    expect(locked(await a.premium(), Date.now(), Date.now())).toBe(true)
+    expect(locked(await a.premium(), Date.now(), Date.now(), false)).toBe(true)
     expect((await a.call('POST', '/ai/generate', reads)).status).toBe(402)
     expect((await a.call('GET', '/ai/allowance')).body.limit).toBe(0)
 
@@ -133,6 +138,7 @@ describe('Premium', () => {
     expect(sold).toMatchObject({ mode: 'subscription', 'line_items[0][price]': 'price_1', client_reference_id: a.id, 'subscription_data[metadata][user]': a.id, 'managed_payments[enabled]': 'true' })
     expect(sold['subscription_data[trial_period_days]']).toBeUndefined()
     expect(stripe.calls.find((c) => c.path === '/prices' && c.method === 'POST')!.form).toMatchObject({ unit_amount: '500', currency: 'usd', 'recurring[interval]': 'month' })
+    expect(stripe.calls.find((c) => c.path === '/products')!.form.description).toBe("Mayorly's own AI, on every device of the account, with nothing to set up.")
     expect(stripe.calls.find((c) => c.path === '/products')!.form.tax_code).toBe('txcd_10105003')
 
     // Come back without paying, nothing is on; paid, it is, before Stripe has said a word.
@@ -142,7 +148,7 @@ describe('Premium', () => {
     const p = await a.premium()
     expect(p).toMatchObject({ on: true, via: 'paid', ends: false, late: false })
     expect(Date.parse(p.until!)).toBeGreaterThan(Date.now() + 29 * DAY * 1000)
-    expect(locked(await b.premium(), Date.now(), Date.now())).toBe(true)
+    expect(locked(await b.premium(), Date.now(), Date.now(), false)).toBe(true)
     expect((await a.call('POST', '/premium/checkout')).status).toBe(409)
     // The second to buy finds the price there, and Stripe is told where to say things only once.
     await b.call('POST', '/premium/checkout')
@@ -179,6 +185,20 @@ describe('Premium', () => {
     // Stripe out of reach: it has to say it again.
     stripe.down.is = true
     expect((await hear(stripe.says(sub.id))).status).toBe(503)
+  })
+
+  it('logs each event by the type Stripe returned, with nothing identifying the buyer', async () => {
+    const stripe = madeUpStripe(), a = await person('buyer@example.com')
+    const { sub } = stripe.paid(a.id)
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      await hear(stripe.says(sub.id))
+      await hear(stripe.says(sub.id))
+      expect(log.mock.calls.filter(([line]) => line === '[premium] Stripe said customer.subscription.created')).toHaveLength(2)
+      for (const part of ['subscription.updated', a.id, 'buyer@example.com', sub.customer, 'rk_test_1']) expect(JSON.stringify(log.mock.calls)).not.toContain(part)
+    } finally {
+      log.mockRestore()
+    }
   })
 
   it('asks again by itself when the time is over and nothing was heard', async () => {
@@ -247,6 +267,7 @@ describe('Premium', () => {
   it('answers a question as it is written, a line for each bit', async () => {
     const stripe = madeUpStripe()
     const a = await person()
+    vi.stubEnv('HOUSE_AI_MODEL', 'claude-sonnet-5-5')
     const q = { system: 'Answer.', question: 'How far is the sun?', before: [{ question: 'a', answer: 'b' }], web: true, how: 'quick' }
     expect((await a.call('POST', '/ai/ask', q)).status).toBe(402)
     await hear(stripe.says(stripe.paid(a.id).sub.id))

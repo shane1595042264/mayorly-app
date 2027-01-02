@@ -4,10 +4,9 @@ import { askAround, askOf, notThatModel, type Question } from '../../src/shared/
 import type { Room, Step } from '../../src/shared/meaning'
 import { MORE_TOKENS } from '../../src/shared/more'
 import { spent } from '../../src/shared/premium'
-import { costMicroUsd } from '../../src/shared/ai/catalog'
 import { openKeys } from './connector/keys.js'
-import { houseReads } from './house.js'
-import { premiumFor, spend } from './premium.js'
+import { houseReads, ShareUsed, type Purse } from './house.js'
+import { premiumFor, purseFor } from './premium.js'
 
 // What was said to Siri behind a locked screen, in words no command has, is read by an AI of the person's own, as it is
 // with Mayorly open (src/shared/ai/reader.ts). No page runs there, so the server asks: it opens the account's key vault
@@ -119,13 +118,13 @@ function oneByOne<T>(asks: (() => Promise<T | null>)[], until: number, hedgeMs: 
   })
 }
 
-/** Mayorly's own AI, out of the month's share of an account with Premium. */
-async function askHouse<T>(userId: string, q: Question<T>): Promise<T | null> {
+/** Mayorly's own AI, out of the account's share. */
+async function askHouse<T>(purse: Purse, q: Question<T>): Promise<T | null> {
   try {
-    const r = await houseReads({ system: q.system, prompt: q.prompt, maxTokens: q.maxTokens }, 'siri')
-    await spend(userId, costMicroUsd(r.provider, r.model, r.inputTokens, r.outputTokens))
+    const r = await houseReads({ system: q.system, prompt: q.prompt, maxTokens: q.maxTokens }, 'siri', purse)
     return q.read(r.text)
-  } catch {
+  } catch (err) {
+    if (err instanceof ShareUsed) return null
     console.warn('[siri] Mayorly\'s own AI: no answer')
     return null
   }
@@ -135,11 +134,10 @@ async function askHouse<T>(userId: string, q: Question<T>): Promise<T | null> {
 async function consult<T>(userId: string, q: Question<T>, prefer: unknown, withinMs: number, hedgeMs: number): Promise<T | null> {
   const until = Date.now() + withinMs
   const p = await premiumFor(userId, false)
-  if (p.sells && !p.on) return null
   const keys = (await openKeys(userId)).sort((a, b) => Number(rests(a)) - Number(rests(b)) || Number(b.provider === prefer) - Number(a.provider === prefer))
   const house = p.on && p.ai.ready && !spent(p)
   const asks = keys.map((k) => () => ask(k, q, until, keys.length === 1 && !house))
-  return oneByOne(house ? [...asks, () => askHouse(userId, q)] : asks, until, hedgeMs)
+  return oneByOne(house ? [...asks, () => askHouse(purseFor(userId, p), q)] : asks, until, hedgeMs)
 }
 
 /** The steps the words come to. */

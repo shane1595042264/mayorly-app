@@ -132,9 +132,9 @@ Everything is one file on your computer, written whole each time: `%APPDATA%\May
 
 **Signed in** (Google, or Apple on the iPhone) the same list is on every device. What two devices changed at the same time is put together field by field, and one of them at a time runs the timer: start something elsewhere and it goes on there. Settings that belong to one computer, such as its shortcuts, stay with it unless you make them the same everywhere. Delete account in Settings removes everything from the server at once and leaves what is on your computer.
 
-**The clerk** reads the lines you write with an AI of yours: a plan you pay for already, through Claude Code or the ChatGPT app on the computer, or a key from Anthropic, OpenAI, Google or xAI. Signed in without either, the first ten lines are read by ours. Without any of them a task goes where the word in front of it says, or waits in the tray. Keys are sealed on the computer and go, sealed, to your other devices when you are signed in.
+**The clerk** reads the lines you write with an AI of yours: a plan you pay for already, through Claude Code or the ChatGPT app on the computer, or a key from Anthropic, OpenAI, Google or xAI. Whoever has neither can have an AI of Mayorly's own (Premium, below). Without any of them a task goes where the word in front of it says, or waits in the tray. Keys are sealed on the computer and go, sealed, to your other devices when you are signed in.
 
-**What it costs.** Nothing. What has an AI in it is marked Premium and will be about five dollars a month one day, with Mayorly's own AI in it for whoever has none; it is not sold yet, and until then everybody has it. All the rest is free and stays so, the connector for Claude and ChatGPT among it: [docs/premium.md](docs/premium.md).
+**What it costs.** Nothing. All of it is free and stays so: what has an AI in it too, on the Claude or ChatGPT plan you have or with a key of your own, one AI leading your others, and the connector for Claude and ChatGPT. Premium is an AI of Mayorly's own, for whoever has none or wants nothing to set up: $5 a month, which you can end any day. There is nothing else to buy: [docs/premium.md](docs/premium.md).
 
 What goes where, in full, is the [privacy policy](server/site/privacy.md), which the app's Help links to as well.
 
