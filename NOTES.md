@@ -21,6 +21,7 @@ Add `<!-- iphone, android: Other words. -->` to give those devices their own wor
 - Every minute you work with no internet counts, also when Claude or another assistant starts something on that computer meanwhile. Up to half an hour of it could go missing.
 - Dragging the tomato to the very edge of a screen could end in an error that left it in your hand. It stays where you let it go. <!-- mac -->
 - <!-- iphone, android, web: The timer and its task are one card now, with the bar of the block between them. It takes less room, so you see more of what comes next. -->
+- The sofa in the Shelf's room is drawn now. It is the way to Leisure, as before: click it, or press C.
 - <!-- iphone, android, web: A timer that runs on through the night with your screen off stays with what there was to do then. It could put tomorrow's repeating task into the evening before. -->
 - <!-- iphone, android, web: The AI plans say when one of your AIs is on vacation, and until when. -->
 - <!-- iphone, android, web: They also say when the others wait because the one that leads works alone. -->
