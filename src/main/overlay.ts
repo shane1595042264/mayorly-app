@@ -33,6 +33,8 @@ const debug = process.env.MAYORLY_DEBUG ? (...a: unknown[]) => console.error('[o
 // src/shared/pet.ts, shared with the page, which draws the same boxes in the Windows overlay.
 /** Windows: how long after the system moved the overlay it is put back on its display. */
 const REFIT_SETTLE_MS = 250
+/** As Electron takes a place: it refuses a fraction, and -0, which is what rounding makes of -0.3. */
+const whole = (n: number) => Math.round(n) || 0
 /** How long lightning waits to be told where the windows are: a few milliseconds mostly, and its first dark beat is longer than this. */
 const WINDOWS_MS = 45
 /** How often the cursor is sampled near the pet: on macOS for hover, on Windows to take the pointer. */
@@ -673,7 +675,7 @@ export class Overlay {
       return
     }
     const from = (this.carriedFrom ??= this.win.getBounds())
-    this.win.setPosition(Math.round(from.x + dx), Math.round(from.y + dy))
+    this.win.setPosition(whole(from.x + dx), whole(from.y + dy))
     this.onMoving()
     if (done) this.carriedFrom = null
     this.holding = done ? 0 : Date.now()

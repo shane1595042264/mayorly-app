@@ -34,7 +34,12 @@ vi.mock('electron', async () => {
     hide() { this.visible = false }
     setBounds(b: any) { this.b = { ...b } }
     getBounds() { return this.b }
-    setPosition(x: number, y: number) { this.b = { ...this.b, x, y }; this.emit('move') }
+    /** Electron takes whole numbers alone here, and what rounding makes of -0.3 is none to it. */
+    setPosition(x: number, y: number) {
+      for (const [i, n] of [x, y].entries()) if (!Number.isInteger(n) || Object.is(n, -0)) throw new TypeError(`Error processing argument at index ${i}, conversion failure from `)
+      this.b = { ...this.b, x, y }
+      this.emit('move')
+    }
     ignores = false
     setIgnoreMouseEvents(on: boolean) { this.ignores = on }
     setAlwaysOnTop() {}
@@ -162,6 +167,22 @@ describe("a Mac's tomato carried by the page", () => {
     // The next one is counted from where it stands now.
     o.carryBy(10, 0, true)
     expect(win.getBounds().x).toBe(before.x - 390)
+  })
+
+  // On 2027-01-02 it got to the very edge with a fraction of a pixel to spare, and the step ended in an error.
+  it('goes to the very edge of a screen, whatever fraction of a pixel the hand is at', async () => {
+    for (const rest of [0, 0.2, 0.49, 0.5, 0.8]) {
+      const { o, win } = await overlay('darwin')
+      const { x, y } = win.getBounds()
+      o.carryBy(-x - rest, -y - rest, false)
+      expect(Object.is(win.getBounds().x, rest > 0.5 ? -1 : 0), String(rest)).toBe(true)
+      o.carryBy(-x - rest, -y - rest, true)
+      // Put down there, it is carried on from there.
+      vi.advanceTimersByTime(2000)
+      const at = win.getBounds().x
+      o.carryBy(30, 0, true)
+      expect(win.getBounds().x).toBe(at + 30)
+    }
   })
 
   it('has the pointer to itself from the press on: a made-up move says no button is down, and let go of it', async () => {
