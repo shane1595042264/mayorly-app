@@ -10,7 +10,7 @@ import { ALL_FREE, PREMIUM, lockedWords, premiumWords, samplePremium } from './p
 const PRICE = '$5 a month'
 const ROOT = join(__dirname, '..', '..')
 const read = (file: string) => readFileSync(join(ROOT, file), 'utf8')
-const all = (dir: string, ends: RegExp): string[] => readdirSync(join(ROOT, dir), { recursive: true, encoding: 'utf8' }).filter((f) => ends.test(f)).map((f) => join(dir, f))
+const all = (dir: string, ends: RegExp): string[] => readdirSync(join(ROOT, dir), { recursive: true, encoding: 'utf8' }).filter((f) => ends.test(f)).map((f) => `${dir}/${f.replace(/\\/g, '/')}`)
 
 /** What is said now. The older sections of NOTES.md tell what was so when they were written, and stay. */
 const NOW: Record<string, string> = Object.fromEntries([
