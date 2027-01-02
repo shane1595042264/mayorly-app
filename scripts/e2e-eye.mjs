@@ -75,8 +75,9 @@ try {
     const bad = result.said.some((s) => s.fail.length)
     if (result.still > (bad ? 100 : 500)) console.log(`This computer stood still for ${(result.still / 1000).toFixed(1)} s at a time meanwhile.`)
     if (bad) console.log(result.lines.slice(-40).join('\n'))
+    for (const was of result.again) console.log(`An extension had to be loaded twice, ${was}`)
     // A public repository's logs need a sign-in to read, its annotations do not.
-    if (process.env.GITHUB_ACTIONS) console.log(`::notice title=The sound of a stream::${result.said.map((s) => `${s.name}: ${s.fail.length ? `NOT: ${s.fail[0]}` : s.says}`).join('; ')}`)
+    if (process.env.GITHUB_ACTIONS) console.log(`::notice title=The sound of a stream::${result.said.map((s) => `${s.name}: ${s.fail.length ? `NOT: ${s.fail[0].split('\n')[0]}, ${s.fail.at(-1)}` : s.says}`).concat(result.again.map((was) => `an extension had to be loaded twice, ${was}`)).join('; ')}`)
     process.exitCode = bad || !result.said.length ? 1 : 0
   }
 } finally {

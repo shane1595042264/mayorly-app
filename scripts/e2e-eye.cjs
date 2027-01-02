@@ -70,6 +70,8 @@ const WORK = `<!doctype html><meta charset="utf-8"><title>How to mend a tap - Yo
 let rooms = 0
 // What is to be seen of each of them, for a check that did not hold.
 const seen = new Map()
+// What there was where an extension had to be loaded twice.
+const again = []
 /**
  * A browser with one stream in it, a desk on the stream's task, and the extension between them: this one, or one of those the
  * store has given out. `free`: the browser knows the site as one that is listened to, and gives its pages their sound from their
@@ -230,7 +232,16 @@ async function room({ ext = null, hidden = false, touch = true, real = null, fre
   const why = async () => `after ${Math.round((Date.now() - began) / 1000)} s: ${posts} words of the extension were heard, the last ${last ? `${((Date.now() - last) / 1000).toFixed(1)} s ago` : 'never'}; its script is ${(await page.executeJavaScript("document.documentElement.getAttribute('data-mayorly-eye') !== null")) ? 'in the page' : 'NOT in the page'}, its worker ${Object.keys(ses.serviceWorkers.getAllRunning()).length ? 'runs' : 'does NOT run'}${said.length ? `, and said: ${said.slice(-3).join(' / ')}` : ''}${(await page.executeJavaScript("document.documentElement.getAttribute('data-mayorly-trace')").then((x) => x && ` | ${x}`)) ?? ''}`
   seen.set(n, why)
   // Nothing below says anything of an extension that is not there yet: on a computer with too much to do its worker takes its time.
-  for (let i = 0; i < 600 && !posts; i++) await wait(100)
+  // In Electron the very first one may never come up, or its script after the page: then it is loaded once more, as one turns it
+  // off and on, and the result says so.
+  for (let i = 1; i <= 600 && !posts; i++) {
+    await wait(100)
+    if (i % 150) continue
+    const was = await why().catch(() => 'its page is gone')
+    lines.push(`[check] room ${n} heard nothing of the extension, so it is loaded again: ${was}`)
+    again.push(was)
+    await load(ext)
+  }
   if (!posts) throw new Error('nothing was heard of the extension')
   return { desk, page, win, ses, now, until, click, load, front, next, film, has, wait, leave: (most) => go(desk.alpha, true, most), back: (most) => go(desk.stream, false, most), update: async (ms) => { close(); await wait(ms); open() }, end: () => close() }
 }
@@ -504,7 +515,7 @@ app.whenReady().then(async () => {
       return { name, says, fail }
     }),
   )
-  writeFileSync(join(folder, 'result.json'), JSON.stringify({ said, still, lines: lines.slice(-400) }))
+  writeFileSync(join(folder, 'result.json'), JSON.stringify({ said, still, again, lines: lines.slice(-400) }))
   app.exit(0)
 })
 app.on('window-all-closed', () => {})

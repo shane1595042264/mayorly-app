@@ -296,6 +296,7 @@ describe('the phone breaks when a computer would', () => {
       // A computer's comes with a word before it and counts from its end: up to 25 seconds later each time, until a rest.
       const late = computer.filter((t, i) => !(t - phone[i] >= 0 && t - phone[i] <= (i + 1) * 25 * S + 2 * MIN))
       expect(late, `${phone.map((t) => t / MIN)} | ${computer.map((t) => t / MIN)}`).toEqual([])
-    }, 30_000)
+      // Four hours looked at second by second: eight seconds here, and far more on a computer with other things to do.
+    }, 180_000)
   }
 })
