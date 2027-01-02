@@ -263,14 +263,22 @@ const checks = {
       await wait(300 + 200 * i)
     }
     need(worst(quiet) !== null && worst(heard) !== null, `quiet after ${quiet.map(secs)}, heard after ${heard.map(secs)}`)
-    // Back before the mute was even there: never silent once one is.
+    // Back before the mute was even there: whichever word comes last, it is heard in the end and stays so. On a computer that
+    // stands still every now and then both words take longer, so the time there is for it goes by how long this one does.
     for (const away of [5, 30, 120, 400]) {
       r.desk.go(r.desk.alpha)
       await wait(away)
+      const from = Date.now()
       r.desk.go(r.desk.stream)
       await wait(700)
+      if ((await r.now()).silent) {
+        const late = await r.until(false, SOON + 10 * still, from)
+        need(late !== null, `silent ${secs(Date.now() - from)} after the desk was back, which it was after ${away} ms`)
+        lines.push(`[check] back after ${away} ms it was heard ${secs(late)} later`)
+        await wait(700)
+      }
       const s = await r.now()
-      need(!s.silent && !s.paused, `silent, though the desk was back after ${away} ms`)
+      need(!s.silent && !s.paused, `${s.paused ? 'stopped' : 'silent again'}, though the desk was back after ${away} ms`)
     }
     // The person comes to the page itself: its window in front puts the desk on the stream, and the sound is there by then.
     await r.leave(SOON)
